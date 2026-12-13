@@ -1,0 +1,5 @@
+{
+  "version": "2.4",
+  "notes": "Versione iniziale con aggiornamenti online.",
+  "files": ["Stellar_Launcher.ps1", "Stellar_Logo.png", "Stellar.ico", "Avvia_Stellar.vbs"]
+}

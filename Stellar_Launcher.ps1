@@ -16,6 +16,7 @@ $StatsFile    = Join-Path $DataDir "stats.json"
 $SettingsFile = Join-Path $DataDir "settings.json"
 $LibFile      = Join-Path $DataDir "library.json"
 $LogoFile     = Join-Path $AppDir "Stellar_Logo.png"
+$AppVersion   = "2.4"
 
 $BuiltIn = [pscustomobject]@{ Id = 'steam:2807960'; Name = 'Battlefield 6'; Source = 'Steam'
                               Launch = 'steam://rungameid/2807960'; Process = 'bf6'; Dir = '' }
@@ -312,7 +313,8 @@ $xaml = @'
           </StackPanel>
 
           <!-- CLOUD E COLLEGAMENTI -->
-          <StackPanel x:Name="pnlCloud" Visibility="Collapsed">
+          <ScrollViewer x:Name="pnlCloud" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,8,0">
             <Border Style="{StaticResource Tile}">
               <StackPanel>
                 <TextBlock Text="CLOUD GAMING" Foreground="#8B93A5" FontSize="12"/>
@@ -349,7 +351,20 @@ $xaml = @'
                 </WrapPanel>
               </StackPanel>
             </Border>
+            <Border Style="{StaticResource Tile}">
+              <StackPanel>
+                <TextBlock x:Name="lblVersion" Text="AGGIORNAMENTI ONLINE" Foreground="#8B93A5" FontSize="12"/>
+                <TextBlock Foreground="#C9CED8" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,8"
+                  Text="Indirizzo (https://...) della cartella online che contiene update.json. Usa solo indirizzi di cui ti fidi: gli aggiornamenti sono programmi che girano sul tuo PC."/>
+                <TextBox x:Name="txtUpdateUrl" Background="#0A0C10" Foreground="White" BorderThickness="0" Padding="8" FontSize="12"/>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                  <CheckBox x:Name="chkAutoUpdate" Content="Controlla all'apertura" IsChecked="True" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                  <Button x:Name="btnCheckUpdate" Style="{StaticResource Btn}" Content="Controlla ora" Background="#6D28D9" Padding="16,7"/>
+                </StackPanel>
+              </StackPanel>
+            </Border>
           </StackPanel>
+          </ScrollViewer>
 
           <!-- IL TUO PC -->
           <StackPanel x:Name="pnlSys" Visibility="Collapsed">
@@ -383,7 +398,7 @@ $names = @('ledBorder','imgLogo','navHome','navLib','navOpt','navTools','navClou
            'chkClose','chkLower','chkRam','chkGameMode','chkDvr','chkLed','txtCloseApps','txtLowerApps','btnProfMax','btnProfBal','btnSave',
            'btnRam','btnTemp','btnShader','btnDns','btnPing','btnTask','btnGfx','btnPlan','btnDriver','btnBfDir','btnUpdate','btnTop','txtTop',
            'btnGfn','btnXcloud','btnLuna','btnBackup','btnRestore','btnOneDrive',
-           'btnOpenSteam','btnOpenEpic','btnOpenXbox','btnOpenDiscord','btnOpenTwitch','btnSys','txtSys')
+           'lblVersion','txtUpdateUrl','chkAutoUpdate','btnCheckUpdate','btnOpenSteam','btnOpenEpic','btnOpenXbox','btnOpenDiscord','btnOpenTwitch','btnSys','txtSys')
 foreach ($n in $names) { Set-Variable -Name $n -Value $win.FindName($n) }
 
 $script:state     = 'idle'
@@ -442,6 +457,7 @@ function Save-Settings {
             chkClose = [bool]$chkClose.IsChecked; chkLower = [bool]$chkLower.IsChecked; chkRam = [bool]$chkRam.IsChecked
             chkGameMode = [bool]$chkGameMode.IsChecked; chkDvr = [bool]$chkDvr.IsChecked; chkLed = [bool]$chkLed.IsChecked
             selectedId = $script:selected.Id
+            updateUrl = $txtUpdateUrl.Text; autoUpdate = [bool]$chkAutoUpdate.IsChecked
         } | ConvertTo-Json | Set-Content $SettingsFile -Encoding UTF8
     } catch {}
 }
@@ -459,6 +475,8 @@ function Load-Settings {
         if ($null -ne $s.chkGameMode) { $chkGameMode.IsChecked = [bool]$s.chkGameMode }
         if ($null -ne $s.chkDvr)      { $chkDvr.IsChecked      = [bool]$s.chkDvr }
         if ($null -ne $s.chkLed)      { $chkLed.IsChecked      = [bool]$s.chkLed }
+        if ($null -ne $s.updateUrl)  { $txtUpdateUrl.Text = $s.updateUrl }
+        if ($null -ne $s.autoUpdate) { $chkAutoUpdate.IsChecked = [bool]$s.autoUpdate }
         if ($s.selectedId) {
             $f = $script:Library | Where-Object { $_.Id -eq $s.selectedId } | Select-Object -First 1
             if ($f) { $script:selected = $f }
@@ -891,6 +909,63 @@ function Finish-Game($msg) {
     $lblStatus.Text = $msg
 }
 
+# ---------- Aggiornamenti online ----------
+function Restart-App {
+    $win.Close()
+    Start-Process wscript.exe ('"' + (Join-Path $AppDir 'Avvia_Stellar.vbs') + '"')
+}
+
+function Get-RemoteManifest($base) {
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $r = Invoke-WebRequest -Uri ($base + 'update.json') -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
+        return ($r.Content | ConvertFrom-Json)
+    } catch { return $null }
+}
+
+function Apply-Update($base, $m) {
+    $files = @($m.files)
+    if ($files.Count -eq 0) { Log "Aggiornamento vuoto."; return }
+    $tmp = Join-Path $env:TEMP ('stellar_upd_' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    try {
+        foreach ($name in $files) {
+            if ($name -notmatch '^[A-Za-z0-9_\-]+\.(ps1|png|ico|vbs)$') { throw "Nome file non ammesso: $name" }
+            $dest = Join-Path $tmp $name
+            Invoke-WebRequest -Uri ($base + $name) -OutFile $dest -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop
+            if ($name -like '*.ps1') {
+                $errs = $null; $tok = $null
+                [void][System.Management.Automation.Language.Parser]::ParseFile($dest, [ref]$tok, [ref]$errs)
+                if ($errs.Count -gt 0) { throw "File non valido: $name" }
+            }
+        }
+        $cur = Join-Path $AppDir 'Stellar_Launcher.ps1'
+        if (Test-Path $cur) { Copy-Item $cur ($cur + '.bak') -Force }
+        foreach ($name in $files) { Copy-Item (Join-Path $tmp $name) (Join-Path $AppDir $name) -Force }
+        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        Log "Aggiornato alla versione $($m.version). Riavvio..."
+        Restart-App
+    } catch {
+        Log "Aggiornamento non riuscito: $_"
+        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Check-Update($silent) {
+    $base = $txtUpdateUrl.Text.Trim()
+    if (-not $base) { if (-not $silent) { Log "Inserisci prima l'indirizzo degli aggiornamenti." }; return }
+    if ($base -notmatch '^https://') { if (-not $silent) { Log "L'indirizzo deve iniziare con https://" }; return }
+    if (-not $base.EndsWith('/')) { $base += '/' }
+    $m = Get-RemoteManifest $base
+    if (-not $m -or -not $m.version) { if (-not $silent) { Log "Impossibile controllare gli aggiornamenti." }; return }
+    if ([string]$m.version -eq $AppVersion) { if (-not $silent) { Log "Sei già all'ultima versione ($AppVersion)." }; return }
+    $notes = ''
+    if ($m.notes) { $notes = "`r`n`r`n" + [string]$m.notes }
+    $msg = "Nuova versione disponibile: {0} (tu hai la {1}).{2}`r`n`r`nLa installo e riavvio Stellar? Tengo una copia di sicurezza (.bak)." -f $m.version, $AppVersion, $notes
+    $r = [Windows.MessageBox]::Show($msg, "Aggiornamento", [Windows.MessageBoxButton]::YesNo, [Windows.MessageBoxImage]::Question)
+    if ($r -eq 'Yes') { Save-Settings; Apply-Update $base $m }
+}
+
 # ---------- Timer ----------
 $statTimer = New-Object Windows.Threading.DispatcherTimer
 $statTimer.Interval = [TimeSpan]::FromSeconds(3)
@@ -1049,6 +1124,7 @@ $btnSys.Add_Click({ Refresh-Sys })
 $btnGfn.Add_Click({ Start-Process "https://play.geforcenow.com" })
 $btnXcloud.Add_Click({ Start-Process "https://www.xbox.com/play" })
 $btnLuna.Add_Click({ Start-Process "https://luna.amazon.com" })
+$btnCheckUpdate.Add_Click({ Check-Update $false })
 $btnOpenSteam.Add_Click({ try { Start-Process "steam://open/main" } catch { Log "Steam non trovato." } })
 $btnOpenEpic.Add_Click({ try { Start-Process "com.epicgames.launcher://" } catch { Log "Epic Games non trovato." } })
 $btnOpenXbox.Add_Click({ Start-Process "https://www.xbox.com/games" })
@@ -1122,5 +1198,13 @@ Select-Game $script:selected
 Update-Badge
 Update-Stats
 Update-Led
+$lblVersion.Text = "AGGIORNAMENTI ONLINE   ·   versione installata: $AppVersion"
+$startTimer = New-Object Windows.Threading.DispatcherTimer
+$startTimer.Interval = [TimeSpan]::FromSeconds(3)
+$startTimer.Add_Tick({
+    $startTimer.Stop()
+    if ($chkAutoUpdate.IsChecked -and $txtUpdateUrl.Text.Trim()) { Check-Update $true }
+})
 $statTimer.Start()
+$startTimer.Start()
 [void]$win.ShowDialog()
