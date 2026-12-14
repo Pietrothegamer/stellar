@@ -63,7 +63,7 @@ $xaml = @'
         Title="Stellar Launcher" Width="1204" Height="784" MinWidth="1060" MinHeight="704"
         WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         WindowStyle="None" AllowsTransparency="True" Background="#01000000"
-        FontFamily="Segoe UI Variable Display, Segoe UI">
+        FontFamily="Segoe UI Variable Text, Segoe UI">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="0" ResizeBorderThickness="14" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
@@ -136,8 +136,8 @@ $xaml = @'
       <GradientStop Color="#1A1229" Offset="1"/>
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="TileBg" StartPoint="0,0" EndPoint="0,1">
-      <GradientStop Color="#171026" Offset="0"/>
-      <GradientStop Color="#0F0A1A" Offset="1"/>
+      <GradientStop Color="#120C20" Offset="0"/>
+      <GradientStop Color="#0E0918" Offset="1"/>
     </LinearGradientBrush>
     <Style x:Key="Tab" TargetType="Button">
       <Setter Property="Foreground" Value="#9D8FC0"/>
@@ -152,6 +152,22 @@ $xaml = @'
             <Border Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,2" Padding="0,6,0,8">
               <ContentPresenter/>
             </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Link" TargetType="Button">
+      <Setter Property="Foreground" Value="#B9AED3"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="Transparent"><TextBlock x:Name="t" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"/></Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Foreground" Value="#E9D5FF"/><Setter TargetName="t" Property="TextDecorations" Value="Underline"/></Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -177,16 +193,23 @@ $xaml = @'
     </Style>
     <Style x:Key="Tile" TargetType="Border">
       <Setter Property="Background" Value="{StaticResource TileBg}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource GlowEdge}"/>
+      <Setter Property="BorderBrush" Value="#1F1633"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="14"/>
       <Setter Property="Padding" Value="16"/>
       <Setter Property="Margin" Value="0,0,0,12"/>
     </Style>
     <Style x:Key="Head" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="#9D8FC0"/>
-      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="#CFC6E6"/>
+      <Setter Property="FontFamily" Value="Bahnschrift"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="Display" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Bahnschrift"/>
+      <Setter Property="FontStretch" Value="SemiCondensed"/>
       <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="#F5F3FF"/>
     </Style>
     <Style x:Key="Switch" TargetType="CheckBox">
       <Setter Property="Cursor" Value="Hand"/>
@@ -261,10 +284,10 @@ $xaml = @'
   </Window.Resources>
 
   <Grid x:Name="rootGrid" Margin="12">
-  <Border x:Name="glow" CornerRadius="20" Background="#09060F">
+  <Border x:Name="glow" CornerRadius="20" Background="#07050D">
     <Border.Effect><DropShadowEffect Color="#A855F7" BlurRadius="30" ShadowDepth="0" Opacity="0.6"/></Border.Effect>
   </Border>
-  <Border x:Name="ledBorder" CornerRadius="20" Background="#09060F" BorderBrush="#7C3AED" BorderThickness="2">
+  <Border x:Name="ledBorder" CornerRadius="20" Background="#07050D" BorderBrush="#7C3AED" BorderThickness="2">
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="220"/>
@@ -288,8 +311,8 @@ $xaml = @'
           <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="4,0,0,22">
             <Image x:Name="imgLogo" Width="40" Height="40" Margin="0,0,10,0"/>
             <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="STELLAR" Foreground="White" FontSize="18" FontWeight="Bold"/>
-              <TextBlock Text="LAUNCHER" Foreground="#A855F7" FontSize="10" FontWeight="Bold"/>
+              <TextBlock Text="Stellar" Style="{StaticResource Display}" FontSize="24"/>
+              <TextBlock Text="launcher di Pietro" Foreground="#A78BFA" FontSize="11" Margin="1,-3,0,0"/>
             </StackPanel>
           </StackPanel>
           <StackPanel Grid.Row="1">
@@ -306,13 +329,13 @@ $xaml = @'
             <Grid Margin="0,0,0,4"><Border x:Name="pillSys" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
               <Button x:Name="navSys" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="▣" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Il tuo PC"/></StackPanel></Button></Grid>
 
-            <TextBlock Text="STEAM" Style="{StaticResource Head}" Margin="6,20,0,6"/>
+            <TextBlock Text="Steam" Style="{StaticResource Head}" Margin="6,20,0,6"/>
             <WrapPanel>
               <Button x:Name="scSteamStore" Style="{StaticResource Ghost}" Content="Negozio" Margin="0,0,6,6"/>
               <Button x:Name="scSteamFriends" Style="{StaticResource Ghost}" Content="Amici" Margin="0,0,6,6"/>
               <Button x:Name="scSteamDl" Style="{StaticResource Ghost}" Content="Download" Margin="0,0,6,6"/>
             </WrapPanel>
-            <TextBlock Text="EPIC GAMES" Style="{StaticResource Head}" Margin="6,10,0,6"/>
+            <TextBlock Text="Epic Games" Style="{StaticResource Head}" Margin="6,10,0,6"/>
             <WrapPanel>
               <Button x:Name="scEpicStore" Style="{StaticResource Ghost}" Content="Negozio" Margin="0,0,6,6"/>
               <Button x:Name="scEpicLib" Style="{StaticResource Ghost}" Content="Libreria" Margin="0,0,6,6"/>
@@ -335,9 +358,9 @@ $xaml = @'
 
         <Grid Grid.Row="0" Margin="0,0,0,12">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock x:Name="lblTitle" Text="Home" Foreground="White" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+            <TextBlock x:Name="lblTitle" Text="Home" Style="{StaticResource Display}" FontSize="22" VerticalAlignment="Center"/>
             <Border x:Name="badge" CornerRadius="6" Padding="8,2" Margin="14,2,0,0" Background="#2A2140" VerticalAlignment="Center">
-              <TextBlock x:Name="lblBadge" Text="PRONTO" Foreground="White" FontSize="11" FontWeight="Bold"/>
+              <TextBlock x:Name="lblBadge" Text="Pronto" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
             </Border>
           </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -355,33 +378,34 @@ $xaml = @'
           <ScrollViewer x:Name="pnlHome" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="0,0,8,0">
             <StackPanel Margin="2,0,0,14">
-              <TextBlock x:Name="lblWelcome" Text="Bentornato" Foreground="White" FontSize="28" FontWeight="Bold"/>
+              <TextBlock x:Name="lblWelcome" Text="Bentornato" Style="{StaticResource Display}" FontSize="34"/>
               <TextBlock x:Name="lblWelcomeSub" Text="" Foreground="#9D8FC0" FontSize="13" Margin="0,2,0,0"/>
             </StackPanel>
 
             <!-- In evidenza: carosello -->
-            <Grid Height="290" Margin="0,0,0,8">
-              <Border x:Name="heroBg" CornerRadius="18" Background="#2A1650"/>
-              <Border CornerRadius="18" BorderBrush="{StaticResource GlowEdge}" BorderThickness="1">
+            <Grid Height="320" Margin="0,0,0,8">
+              <Border x:Name="heroBg" CornerRadius="22" Background="#2A1650"/>
+              <Border CornerRadius="22" BorderBrush="{StaticResource GlowEdge}" BorderThickness="1">
                 <Border.Background>
                   <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#F2090510" Offset="0"/>
-                    <GradientStop Color="#99140A26" Offset="0.55"/>
-                    <GradientStop Color="#00140A26" Offset="1"/>
+                    <GradientStop Color="#F707050D" Offset="0"/>
+                    <GradientStop Color="#B307050D" Offset="0.45"/>
+                    <GradientStop Color="#0007050D" Offset="1"/>
                   </LinearGradientBrush>
                 </Border.Background>
               </Border>
+              <Canvas x:Name="heroStars" IsHitTestVisible="False" ClipToBounds="True"/>
               <Button x:Name="heroPrev" Style="{StaticResource Btn}" Content="‹" FontSize="26" Width="36" Height="60" Background="#99140A26" HorizontalAlignment="Left" Margin="-6,0,0,0"/>
               <Button x:Name="heroNext" Style="{StaticResource Btn}" Content="›" FontSize="26" Width="36" Height="60" Background="#99140A26" HorizontalAlignment="Right" Margin="0,0,-6,0"/>
               <StackPanel VerticalAlignment="Bottom" Margin="40,0,40,22">
                 <Border Background="#A855F7" CornerRadius="5" Padding="8,2" HorizontalAlignment="Left" Margin="0,0,0,8">
-                  <TextBlock x:Name="lblGameSrc" Text="STEAM" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                  <TextBlock x:Name="lblGameSrc" Text="Steam" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
                 </Border>
-                <TextBlock x:Name="lblGameName" Text="BATTLEFIELD 6" Foreground="White" FontSize="36" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="lblGameName" Text="Battlefield 6" Style="{StaticResource Display}" FontSize="48" TextTrimming="CharacterEllipsis" Margin="0,0,0,-2"/>
                 <TextBlock x:Name="lblTotal" Text="" Foreground="#D8C8FA" FontSize="12" Margin="0,2,0,2"/>
                 <TextBlock x:Name="lblStatus" Text="Pronto." Foreground="#E9D5FF" FontSize="13" Margin="0,0,0,12"/>
                 <StackPanel Orientation="Horizontal">
-                  <Button x:Name="btnStart" Style="{StaticResource Btn}" Content="▶  AVVIA OTTIMIZZATO"
+                  <Button x:Name="btnStart" Style="{StaticResource Btn}" Content="▶  Avvia ottimizzato"
                           Background="#A855F7" Foreground="White" FontSize="16" FontWeight="Bold" Width="260" Height="48" Margin="0,0,10,0"/>
                   <Button x:Name="btnPlain" Style="{StaticResource Btn}" Content="Avvia normale"
                           Background="#B32A1B47" Foreground="#E9D5FF" FontSize="13" Width="140" Height="48" Margin="0,0,10,0"/>
@@ -398,46 +422,30 @@ $xaml = @'
             </Grid>
             <StackPanel x:Name="heroDots" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,16"/>
 
-            <!-- Schede con i numeri -->
-            <Grid Margin="0,0,-12,14">
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <Border Style="{StaticResource Tile}" Margin="0,0,12,0">
-                <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <Grid Width="56" Height="56" VerticalAlignment="Top">
-                    <Ellipse Stroke="#261C3D" StrokeThickness="6"/>
-                    <Path x:Name="arcScore" Stroke="#A855F7" StrokeThickness="6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                    <TextBlock x:Name="lblScore" Text="0%" Foreground="White" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Grid>
-                  <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                    <TextBlock x:Name="lblStatOpt" Text="-" Foreground="White" FontSize="24" FontWeight="Bold"/>
-                    <TextBlock Text="ottimizzazioni attive" Foreground="#9D8FC0" FontSize="12"/>
-                    <Button x:Name="btnGoOpt" Style="{StaticResource Ghost}" Content="Gestisci" HorizontalAlignment="Left" Margin="0,10,0,0"/>
-                  </StackPanel>
+            <!-- Numeri: una striscia, senza riquadri -->
+            <Grid Margin="4,0,4,22">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1"/><ColumnDefinition/><ColumnDefinition Width="1"/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <StackPanel Orientation="Horizontal">
+                <Grid Width="58" Height="58" Margin="0,0,14,0" VerticalAlignment="Center">
+                  <Ellipse Stroke="#261C3D" StrokeThickness="5"/>
+                  <Path x:Name="arcScore" Stroke="#A855F7" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                  <TextBlock x:Name="lblScore" Text="0%" Style="{StaticResource Display}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Grid>
-              </Border>
-              <Grid Grid.Column="1"><Border Style="{StaticResource Tile}" Margin="0,0,12,0">
-                <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <Border Width="46" Height="46" CornerRadius="23" Background="#2A1B47" VerticalAlignment="Top"><TextBlock Text="▦" FontFamily="Segoe UI Symbol" FontSize="20" Foreground="#C084FC" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                  <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                    <TextBlock x:Name="lblStatGames" Text="-" Foreground="White" FontSize="24" FontWeight="Bold"/>
-                    <TextBlock Text="giochi in libreria" Foreground="#9D8FC0" FontSize="12"/>
-                    <Button x:Name="btnStatLib" Style="{StaticResource Ghost}" Content="Apri la libreria" HorizontalAlignment="Left" Margin="0,10,0,0"/>
-                  </StackPanel>
-                </Grid>
-              </Border></Grid>
-              <Grid Grid.Column="2"><Border Style="{StaticResource Tile}" Margin="0,0,12,0">
-                <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <Border Width="46" Height="46" CornerRadius="23" Background="#2A1B47" VerticalAlignment="Top"><TextBlock Text="◷" FontFamily="Segoe UI Symbol" FontSize="20" Foreground="#C084FC" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                  <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                    <TextBlock x:Name="lblStatHours" Text="-" Foreground="White" FontSize="24" FontWeight="Bold"/>
-                    <TextBlock Text="ore giocate in tutto" Foreground="#9D8FC0" FontSize="12"/>
-                    <Button x:Name="btnStatHours" Style="{StaticResource Ghost}" Content="Più giocati" HorizontalAlignment="Left" Margin="0,10,0,0"/>
-                  </StackPanel>
-                </Grid>
-              </Border></Grid>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="lblStatOpt" Text="-" Style="{StaticResource Display}" FontSize="34"/>
+                  <Button x:Name="btnGoOpt" Style="{StaticResource Link}" Content="ottimizzazioni accese"/>
+                </StackPanel>
+              </StackPanel>
+              <Rectangle Grid.Column="1" Fill="#241A3A" Margin="0,8"/>
+              <StackPanel Grid.Column="2" Margin="28,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="lblStatGames" Text="-" Style="{StaticResource Display}" FontSize="34"/>
+                <Button x:Name="btnStatLib" Style="{StaticResource Link}" Content="giochi pronti da avviare"/>
+              </StackPanel>
+              <Rectangle Grid.Column="3" Fill="#241A3A" Margin="0,8"/>
+              <StackPanel Grid.Column="4" Margin="28,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="lblStatHours" Text="-" Style="{StaticResource Display}" FontSize="34"/>
+                <Button x:Name="btnStatHours" Style="{StaticResource Link}" Content="ore di gioco in tutto"/>
+              </StackPanel>
             </Grid>
 
             <!-- Ottimizzazioni rapide + prestazioni -->
@@ -446,7 +454,7 @@ $xaml = @'
               <Border Style="{StaticResource Tile}" Margin="0">
                 <StackPanel>
                   <Grid Margin="0,0,0,10">
-                    <TextBlock Text="LE TUE OTTIMIZZAZIONI" Style="{StaticResource Head}" VerticalAlignment="Center"/>
+                    <TextBlock Text="Le tue ottimizzazioni" Style="{StaticResource Head}" VerticalAlignment="Center"/>
                     <Button x:Name="btnOptAll" Style="{StaticResource Ghost}" Content="Tutte ›" HorizontalAlignment="Right" Margin="0"/>
                   </Grid>
                   <StackPanel x:Name="spQuickOpt"/>
@@ -455,9 +463,9 @@ $xaml = @'
               <Border Grid.Column="2" Style="{StaticResource Tile}" Margin="0">
                 <StackPanel>
                   <Grid>
-                    <TextBlock Text="PRESTAZIONI IN TEMPO REALE" Style="{StaticResource Head}"/>
+                    <TextBlock Text="Il PC in questo momento" Style="{StaticResource Head}"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                      <TextBlock Text="SESSIONE  " Style="{StaticResource Head}" VerticalAlignment="Center"/>
+                      <TextBlock Text="Sessione  " Style="{StaticResource Head}" VerticalAlignment="Center"/>
                       <TextBlock x:Name="lblSession" Text="00:00:00" Foreground="White" FontSize="12" FontWeight="Bold"/>
                     </StackPanel>
                   </Grid>
@@ -477,27 +485,27 @@ $xaml = @'
                       <Grid Width="80" Height="80">
                         <Ellipse Stroke="#261C3D" StrokeThickness="8"/>
                         <Path x:Name="arcCpu" Stroke="#A855F7" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        <TextBlock x:Name="lblCpu" Text="0%" Foreground="White" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="lblCpu" Text="0%" Style="{StaticResource Display}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Grid>
-                      <TextBlock Text="CPU" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                      <TextBlock Text="CPU" Style="{StaticResource Head}" FontSize="13" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                       <TextBlock x:Name="lblCpuSub" Text="" Foreground="#9D8FC0" FontSize="10" HorizontalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel HorizontalAlignment="Center">
                       <Grid Width="80" Height="80">
                         <Ellipse Stroke="#261C3D" StrokeThickness="8"/>
                         <Path x:Name="arcRam" Stroke="#C084FC" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        <TextBlock x:Name="lblRam" Text="0%" Foreground="White" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="lblRam" Text="0%" Style="{StaticResource Display}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Grid>
-                      <TextBlock Text="RAM" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                      <TextBlock Text="RAM" Style="{StaticResource Head}" FontSize="13" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                       <TextBlock x:Name="lblRamSub" Text="" Foreground="#9D8FC0" FontSize="10" HorizontalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel HorizontalAlignment="Center">
                       <Grid Width="80" Height="80">
                         <Ellipse Stroke="#261C3D" StrokeThickness="8"/>
                         <Path x:Name="arcGpu" Stroke="#E879F9" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        <TextBlock x:Name="lblGpu" Text="0%" Foreground="White" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="lblGpu" Text="0%" Style="{StaticResource Display}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                       </Grid>
-                      <TextBlock Text="GPU" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                      <TextBlock Text="GPU" Style="{StaticResource Head}" FontSize="13" HorizontalAlignment="Center" Margin="0,6,0,0"/>
                       <TextBlock x:Name="lblGpuSub" Text="" Foreground="#9D8FC0" FontSize="10" HorizontalAlignment="Center"/>
                     </StackPanel>
                   </UniformGrid>
@@ -506,7 +514,7 @@ $xaml = @'
             </Grid>
 
             <!-- Scorciatoie -->
-            <TextBlock Text="SCORCIATOIE" Style="{StaticResource Head}" Margin="2,0,0,8"/>
+            <TextBlock Text="Scorciatoie" Style="{StaticResource Head}" Margin="2,0,0,8"/>
             <WrapPanel Margin="0,0,0,8">
               <Button x:Name="qsRam" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="▤" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Libera RAM" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
               <Button x:Name="qsTemp" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="✂" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Pulisci file" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
@@ -520,14 +528,14 @@ $xaml = @'
             </WrapPanel>
 
             <Grid Margin="0,0,0,8">
-              <TextBlock Text="GIOCATI DI RECENTE" Style="{StaticResource Head}" VerticalAlignment="Center"/>
+              <TextBlock Text="Giocati di recente" Style="{StaticResource Head}" VerticalAlignment="Center"/>
               <Button x:Name="btnAllGames" Style="{StaticResource Ghost}" Content="Tutta la libreria ›" HorizontalAlignment="Right" Margin="0"/>
             </Grid>
             <Grid Height="186" Margin="0,0,0,10">
               <WrapPanel x:Name="wpRecent" ClipToBounds="True"/>
               <TextBlock x:Name="lblNoRecent" Text="Qui compariranno gli ultimi giochi aperti." Foreground="#6E6290" FontSize="12" Visibility="Collapsed"/>
             </Grid>
-            <TextBlock Text="ATTIVITÀ DI STELLAR" Style="{StaticResource Head}" Margin="2,0,0,8"/>
+            <TextBlock Text="Cosa ha fatto Stellar" Style="{StaticResource Head}" Margin="2,0,0,8"/>
             <TextBox x:Name="txtLog" Height="90" IsReadOnly="True" Background="#0D0916" Foreground="#C4A6FF"
                      BorderThickness="0" FontFamily="Consolas" FontSize="12" Padding="10"
                      VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
@@ -564,7 +572,7 @@ $xaml = @'
                   </StackPanel>
                 </Border>
                 <WrapPanel Grid.Column="1">
-                  <TextBlock Text="ORDINA" Style="{StaticResource Head}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                  <TextBlock Text="Ordina per" Style="{StaticResource Head}" VerticalAlignment="Center" Margin="0,0,8,6"/>
                   <Button x:Name="sName"   Tag="Nome"    Style="{StaticResource Ghost}" Content="Nome" Margin="0,0,4,6"/>
                   <Button x:Name="sRecent" Tag="Recenti" Style="{StaticResource Ghost}" Content="Recenti" Margin="0,0,4,6"/>
                   <Button x:Name="sHours"  Tag="Ore"     Style="{StaticResource Ghost}" Content="Ore giocate" Margin="0,0,14,6"/>
@@ -588,7 +596,7 @@ $xaml = @'
               <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel>
-                  <TextBlock Text="IL TUO ACCOUNT" Style="{StaticResource Head}" Margin="0,0,0,12"/>
+                  <TextBlock Text="Il tuo account" Style="{StaticResource Head}" Margin="0,0,0,12"/>
                   <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                     <Grid Width="42" Height="42">
                       <Ellipse>
@@ -610,7 +618,7 @@ $xaml = @'
                     <Button x:Name="btnAddGame" Style="{StaticResource Ghost}" Content="+ Gioco" Margin="0,0,6,6"/>
                   </WrapPanel>
                   <Rectangle Height="1" Fill="#2A1B47" Margin="0,10,0,12"/>
-                  <TextBlock Text="ATTIVITÀ RECENTE" Style="{StaticResource Head}" Margin="0,0,0,10"/>
+                  <TextBlock Text="Giocato di recente" Style="{StaticResource Head}" Margin="0,0,0,10"/>
                 </StackPanel>
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                   <StackPanel x:Name="spActivity"/>
@@ -623,7 +631,7 @@ $xaml = @'
           <!-- OTTIMIZZAZIONI -->
           <ScrollViewer x:Name="pnlOpt" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="0,0,8,0">
-            <TextBlock Text="QUANDO PREMI AVVIA OTTIMIZZATO" Style="{StaticResource Head}" Margin="2,0,0,8"/>
+            <TextBlock Text="Quando premi Avvia ottimizzato" Style="{StaticResource Head}" Margin="2,0,0,8"/>
             <Border Style="{StaticResource Row}">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -684,7 +692,7 @@ $xaml = @'
                 <CheckBox x:Name="chkDvr" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="True" VerticalAlignment="Center"/>
               </Grid>
             </Border>
-            <TextBlock Text="WINDOWS (CAMBIANO SUBITO, SPEGNI PER TORNARE COME PRIMA)" Style="{StaticResource Head}" Margin="2,12,0,8"/>
+            <TextBlock Text="Windows: cambiano subito, spegni per tornare come prima" Style="{StaticResource Head}" Margin="2,12,0,8"/>
             <Border Style="{StaticResource Row}">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -715,7 +723,7 @@ $xaml = @'
                 <CheckBox x:Name="chkAnim" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="False" VerticalAlignment="Center"/>
               </Grid>
             </Border>
-            <TextBlock Text="SICUREZZA" Style="{StaticResource Head}" Margin="2,12,0,8"/>
+            <TextBlock Text="Sicurezza" Style="{StaticResource Head}" Margin="2,12,0,8"/>
             <Border Style="{StaticResource Row}">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -726,7 +734,7 @@ $xaml = @'
                 <Button x:Name="btnRestorePt" Grid.Column="1" Style="{StaticResource Btn}" Content="Crea" Background="#7C3AED" FontSize="12" Padding="18,7" VerticalAlignment="Center"/>
               </Grid>
             </Border>
-            <TextBlock Text="LISTE DEI PROGRAMMI" Style="{StaticResource Head}" Margin="2,12,0,8"/>
+            <TextBlock Text="Liste dei programmi" Style="{StaticResource Head}" Margin="2,12,0,8"/>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
                 <TextBlock Text="Da chiudere (nomi separati da virgola, senza .exe)" Foreground="#E2DAF5" FontSize="12"/>
@@ -735,7 +743,7 @@ $xaml = @'
                 <TextBox x:Name="txtLowerApps" Margin="0,6,0,0" Background="#0D0916" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="8" FontSize="13"/>
               </StackPanel>
             </Border>
-            <TextBlock Text="ASPETTO" Style="{StaticResource Head}" Margin="2,4,0,8"/>
+            <TextBlock Text="Aspetto" Style="{StaticResource Head}" Margin="2,4,0,8"/>
             <Border Style="{StaticResource Row}">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -772,7 +780,7 @@ $xaml = @'
             <Border Style="{StaticResource Tile}">
               <StackPanel>
                 <Grid>
-                  <TextBlock Text="PROGRAMMI CHE USANO PIÙ RAM" Style="{StaticResource Head}" VerticalAlignment="Center"/>
+                  <TextBlock Text="Programmi che usano più RAM" Style="{StaticResource Head}" VerticalAlignment="Center"/>
                   <Button x:Name="btnTop" Style="{StaticResource Ghost}" Content="Aggiorna" HorizontalAlignment="Right" Margin="0"/>
                 </Grid>
                 <TextBox x:Name="txtTop" Height="200" IsReadOnly="True" Margin="0,10,0,0" Background="#0D0916" Foreground="#E2DAF5"
@@ -786,7 +794,7 @@ $xaml = @'
           <StackPanel Margin="0,0,8,0">
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="STEAM ED EPIC GAMES" Style="{StaticResource Head}" Margin="0,0,0,10"/>
+                <TextBlock Text="Steam ed Epic Games" Style="{StaticResource Head}" Margin="0,0,0,10"/>
                 <WrapPanel>
                   <Button x:Name="btnOpenSteam" Style="{StaticResource Btn}" Content="Apri Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
                   <Button x:Name="scSteamLib" Style="{StaticResource Btn}" Content="Libreria Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
@@ -801,7 +809,7 @@ $xaml = @'
             </Border>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="CLOUD GAMING" Style="{StaticResource Head}"/>
+                <TextBlock Text="Cloud gaming" Style="{StaticResource Head}"/>
                 <TextBlock Foreground="#E2DAF5" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"
                   Text="Giochi in streaming, senza bisogno di un PC potente. GeForce NOW ha un piano gratuito con sessioni da 1 ora, pubblicità e coda. Xbox Cloud Gaming è gratis solo per alcuni titoli free-to-play. Condizioni e giochi supportati cambiano spesso: controlla sui siti."/>
                 <WrapPanel>
@@ -813,7 +821,7 @@ $xaml = @'
             </Border>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="SALVATAGGI E BACKUP" Style="{StaticResource Head}"/>
+                <TextBlock Text="Salvataggi e backup" Style="{StaticResource Head}"/>
                 <TextBlock Foreground="#E2DAF5" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"
                   Text="Steam, Epic ed EA salvano i progressi nel cloud da soli, se l'opzione è attiva nel loro launcher. Qui puoi salvare un backup delle impostazioni di Stellar (libreria, ore di gioco, preferiti, ottimizzazioni) in una cartella sincronizzata, ad esempio OneDrive."/>
                 <WrapPanel>
@@ -825,7 +833,7 @@ $xaml = @'
             </Border>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="ALTRI COLLEGAMENTI" Style="{StaticResource Head}" Margin="0,0,0,10"/>
+                <TextBlock Text="Altri collegamenti" Style="{StaticResource Head}" Margin="0,0,0,10"/>
                 <WrapPanel>
                   <Button x:Name="btnOpenXbox"    Style="{StaticResource Btn}" Content="Xbox (sito)" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,0"/>
                   <Button x:Name="btnOpenDiscord" Style="{StaticResource Btn}" Content="Apri Discord" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,0"/>
@@ -835,7 +843,7 @@ $xaml = @'
             </Border>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock x:Name="lblVersion" Text="AGGIORNAMENTI ONLINE" Style="{StaticResource Head}"/>
+                <TextBlock x:Name="lblVersion" Text="Aggiornamenti online" Style="{StaticResource Head}"/>
                 <TextBlock Foreground="#E2DAF5" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,8"
                   Text="Indirizzo (https://...) della cartella online che contiene update.json. Usa solo indirizzi di cui ti fidi: gli aggiornamenti sono programmi che girano sul tuo PC."/>
                 <TextBox x:Name="txtUpdateUrl" Background="#0D0916" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="8" FontSize="12"/>
@@ -853,7 +861,7 @@ $xaml = @'
             <Border Style="{StaticResource Tile}">
               <StackPanel>
                 <Grid>
-                  <TextBlock Text="COMPONENTI RILEVATI" Style="{StaticResource Head}" VerticalAlignment="Center"/>
+                  <TextBlock Text="Componenti del PC" Style="{StaticResource Head}" VerticalAlignment="Center"/>
                   <Button x:Name="btnSys" Style="{StaticResource Ghost}" Content="Aggiorna" HorizontalAlignment="Right" Margin="0"/>
                 </Grid>
                 <TextBox x:Name="txtSys" Height="400" IsReadOnly="True" Margin="0,10,0,0" Background="#0D0916" Foreground="#E2DAF5"
@@ -882,7 +890,7 @@ $xaml = @'
 $win = [Windows.Markup.XamlReader]::Parse($xaml)
 $names = @('ledBorder','imgLogo','navHome','navLib','navOpt','navTools','navCloud','navSys',
            'pillHome','pillLib','pillOpt','pillTools','pillCloud','pillSys','rootGrid','glow',
-           'lblWelcome','lblWelcomeSub','arcCpu','arcRam','arcGpu','arcScore','lblScore','lblCpuSub','lblRamSub','btnGoOpt','heroPrev','heroNext','heroDots','lblStatOpt','lblStatGames','lblStatHours','btnStatLib','btnStatHours','btnOptAll','spQuickOpt',
+           'lblWelcome','lblWelcomeSub','arcCpu','arcRam','arcGpu','arcScore','lblScore','lblCpuSub','lblRamSub','btnGoOpt','heroPrev','heroNext','heroDots','heroStars','lblStatOpt','lblStatGames','lblStatHours','btnStatLib','btnStatHours','btnOptAll','spQuickOpt',
            'qsRam','qsTemp','qsShader','qsPing','qsDns','qsTask','qsSteam','qsEpic','qsDiscord','lblAvatar','dotOnline','lblAccName','lblAccState','btnAccFriends','btnAccChat','spActivity','barAdd','barDl','barFriends',
            'cvCpu','polyCpu','polyCpuFill','chkPower','chkMouse','chkTransp','chkAnim','btnRestorePt','sName','sRecent','sHours','vGrid','vList',
            'pnlHome','pnlLib','pnlOpt','pnlTools','pnlCloud','pnlSys',
@@ -960,7 +968,7 @@ function Show-Total {
     $g = $script:selected
     if (-not $g) { return }
     $i = Get-GameInfo $g
-    $lblTotal.Text = "Giocato: " + (Fmt-Hours $i.Sec) + "   ·   Ultima volta: " + (Fmt-Ago $i.Last) + "   ·   Totale con Stellar: " + (Fmt-Hours $script:totalSec)
+    $lblTotal.Text = $(if ($i.Sec -gt 0) { "Ci hai giocato " + (Fmt-Hours $i.Sec) + ", l'ultima volta " + (Fmt-Ago $i.Last) + "." } else { "Non ci hai ancora giocato." })
 }
 
 function Save-Settings {
@@ -1463,7 +1471,7 @@ function New-GameCard($g, $w, $h, $small) {
         $tag = New-Object Windows.Controls.Border
         $tag.Background = Brush '#CC09060F'; $tag.CornerRadius = 6; $tag.Padding = '6,2'
         $tag.HorizontalAlignment = 'Left'; $tag.VerticalAlignment = 'Bottom'; $tag.Margin = '6'
-        $tt = New-Object Windows.Controls.TextBlock; $tt.Text = 'DA INSTALLARE'; $tt.FontSize = 10; $tt.FontWeight = 'Bold'; $tt.Foreground = Brush '#E9DDFF'
+        $tt = New-Object Windows.Controls.TextBlock; $tt.Text = 'Da installare'; $tt.FontSize = 10; $tt.FontWeight = 'Bold'; $tt.Foreground = Brush '#E9DDFF'
         $tag.Child = $tt
         [void]$grid.Children.Add($tag)
     }
@@ -1482,7 +1490,7 @@ function New-GameCard($g, $w, $h, $small) {
     $t1.TextTrimming = 'CharacterEllipsis'
     [void]$os.Children.Add($t1)
     $t2 = New-Object Windows.Controls.TextBlock
-    $t2.Text = $(if ($i.Sec -gt 0) { (Fmt-Hours $i.Sec) + '  ·  ' + (Fmt-Ago $i.Last) } else { $g.Source + '  ·  mai giocato' })
+    $t2.Text = $(if ($i.Sec -gt 0) { (Fmt-Hours $i.Sec) + ', ' + (Fmt-Ago $i.Last) } else { $g.Source + ', mai giocato' })
     $t2.FontSize = 10; $t2.Foreground = Brush '#C4B5FD'; $t2.TextTrimming = 'CharacterEllipsis'
     [void]$os.Children.Add($t2)
     $ov.Child = $os
@@ -1533,7 +1541,7 @@ function Render-Recent {
         $bt.Style = $win.Resources['Nav']; $bt.Height = 48; $bt.Margin = '-8,0,0,2'; $bt.Tag = $it.G
         $st = New-Object Windows.Controls.StackPanel
         $a1 = New-Object Windows.Controls.TextBlock; $a1.Text = $it.G.Name; $a1.Foreground = Brush '#FFFFFF'; $a1.FontSize = 12; $a1.FontWeight = 'SemiBold'; $a1.TextTrimming = 'CharacterEllipsis'; $a1.MaxWidth = 190
-        $a2 = New-Object Windows.Controls.TextBlock; $a2.Text = "Giocato " + (Fmt-Ago $it.Last) + "  ·  " + (Fmt-Hours $it.Sec); $a2.Foreground = Brush '#9D8FC0'; $a2.FontSize = 11; $a2.FontWeight = 'Normal'
+        $a2 = New-Object Windows.Controls.TextBlock; $a2.Text = (Fmt-Ago $it.Last).Substring(0,1).ToUpper() + (Fmt-Ago $it.Last).Substring(1) + ", " + (Fmt-Hours $it.Sec); $a2.Foreground = Brush '#9D8FC0'; $a2.FontSize = 11; $a2.FontWeight = 'Normal'
         [void]$st.Children.Add($a1); [void]$st.Children.Add($a2)
         $bt.Content = $st
         $bt.Add_Click({ param($s, $e) Select-Game $s.Tag })
@@ -1571,6 +1579,33 @@ function Render-Recent {
     }
     $vis = $(if ($script:heroList.Count -gt 1) { 'Visible' } else { 'Collapsed' })
     $heroPrev.Visibility = $vis; $heroNext.Visibility = $vis
+}
+# Cielo stellato nel riquadro del gioco: disegnato una volta, sempre uguale
+function Draw-Stars {
+    $heroStars.Children.Clear()
+    $w = $heroStars.ActualWidth; $h = $heroStars.ActualHeight
+    if ($w -lt 50) { return }
+    $rnd = New-Object System.Random 7
+    for ($k = 0; $k -lt 110; $k++) {
+        $x = $rnd.NextDouble(); $y = $rnd.NextDouble()
+        # più fitte a destra, dove l'immagine è più scura
+        $x = [math]::Sqrt($x)
+        $d = 0.8 + 2.2 * [math]::Pow($rnd.NextDouble(), 3)
+        $e = New-Object Windows.Shapes.Ellipse
+        $e.Width = $d; $e.Height = $d
+        $e.Fill = Brush $(if ($rnd.NextDouble() -lt 0.25) { '#E9D5FF' } else { '#FFFFFF' })
+        $e.Opacity = 0.25 + 0.65 * $rnd.NextDouble()
+        [Windows.Controls.Canvas]::SetLeft($e, $x * $w); [Windows.Controls.Canvas]::SetTop($e, $y * $h)
+        [void]$heroStars.Children.Add($e)
+    }
+    # una sola stella più grande, con alone
+    $big = New-Object Windows.Shapes.Ellipse
+    $big.Width = 5; $big.Height = 5; $big.Fill = Brush '#FFFFFF'
+    $gl = New-Object Windows.Media.Effects.DropShadowEffect
+    $gl.Color = [Windows.Media.ColorConverter]::ConvertFromString('#C084FC'); $gl.BlurRadius = 18; $gl.ShadowDepth = 0; $gl.Opacity = 1
+    $big.Effect = $gl
+    [Windows.Controls.Canvas]::SetLeft($big, $w * 0.86); [Windows.Controls.Canvas]::SetTop($big, $h * 0.18)
+    [void]$heroStars.Children.Add($big)
 }
 function Move-Hero($dir) {
     $l = @($script:heroList)
@@ -1646,7 +1681,7 @@ function Update-GameActions($g) {
     $inst = Is-Installed $g
     $isSteam = [bool](Get-SteamAppId $g)
     $btnFav.Content = $(if ($script:favs.Contains($g.Id)) { [string][char]0x2605 } else { [string][char]0x2606 })
-    $btnStart.Content = $(if ($inst) { [string][char]0x25B6 + "  AVVIA OTTIMIZZATO" } else { "INSTALLA CON STEAM" })
+    $btnStart.Content = $(if ($inst) { [string][char]0x25B6 + "  Avvia ottimizzato" } else { "Installa con Steam" })
     $btnPlain.Visibility = $(if ($inst) { 'Visible' } else { 'Collapsed' })
     $btnGFolder.Visibility = $(if ($inst -and $g.Dir) { 'Visible' } else { 'Collapsed' })
     $btnGVerify.Visibility = $(if ($inst -and $isSteam) { 'Visible' } else { 'Collapsed' })
@@ -1693,7 +1728,7 @@ function Render-Library {
         else { [void]$wpGames.Children.Add((New-GameCard $it.G 156 234 $false)) }
     }
     $nInst = @($script:Library | Where-Object { Is-Installed $_ }).Count
-    $lblLibInfo.Text = ("{0} mostrati  ·  {1} installati  ·  {2} in tutto" -f $items.Count, $nInst, @($script:Library).Count)
+    $lblLibInfo.Text = ("{0} giochi mostrati su {2}, di cui {1} installati." -f $items.Count, $nInst, @($script:Library).Count)
     foreach ($fb in @($fAll, $fFav, $fInst, $fSteam, $fEpic, $fXbox, $fGog, $fManual)) {
         $act = ($fb.Tag -eq $script:filter)
         $fb.Foreground = Brush $(if ($act) { '#FFFFFF' } else { '#9D8FC0' })
@@ -1746,12 +1781,12 @@ function New-GameRow($g) {
     $t1.Text = $(if ($script:favs.Contains($g.Id)) { [string][char]0x2605 + '  ' + $g.Name } else { $g.Name })
     $t1.Foreground = Brush '#FFFFFF'; $t1.FontSize = 14; $t1.FontWeight = 'SemiBold'; $t1.TextTrimming = 'CharacterEllipsis'
     $t2 = New-Object Windows.Controls.TextBlock
-    $t2.Text = $g.Source + $(if ($inst) { '' } else { '  ·  da installare' })
+    $t2.Text = $g.Source + $(if ($inst) { '' } else { ', da installare' })
     $t2.Foreground = Brush '#9D8FC0'; $t2.FontSize = 12
     [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2)
     [void]$gr.Children.Add($sp)
     $t3 = New-Object Windows.Controls.TextBlock
-    $t3.Text = $(if ($i.Sec -gt 0) { (Fmt-Hours $i.Sec) + '  ·  ' + (Fmt-Ago $i.Last) } else { 'mai giocato' })
+    $t3.Text = $(if ($i.Sec -gt 0) { (Fmt-Hours $i.Sec) + ', ' + (Fmt-Ago $i.Last) } else { 'mai giocato' })
     $t3.Foreground = Brush '#C4B5FD'; $t3.FontSize = 12; $t3.VerticalAlignment = 'Center'
     [Windows.Controls.Grid]::SetColumn($t3, 2)
     [void]$gr.Children.Add($t3)
@@ -1773,8 +1808,8 @@ function New-GameRow($g) {
 function Select-Game($g) {
     if (-not $g) { return }
     $script:selected = $g
-    $lblGameName.Text = $g.Name.ToUpper()
-    $lblGameSrc.Text  = $g.Source.ToUpper() + $(if (Is-Installed $g) { '' } else { '  ·  NON INSTALLATO' })
+    $lblGameName.Text = $g.Name
+    $lblGameSrc.Text  = $g.Source + $(if (Is-Installed $g) { '' } else { ', da installare' })
     Show-Total
     Update-GameActions $g
     Save-Settings
@@ -1936,7 +1971,7 @@ function Update-Stats {
             $g = Get-GpuInfo
             if ($g) {
                 Set-Arc $arcGpu $g.Util 80 8; $lblGpu.Text = "$($g.Util)%"
-                $lblGpuSub.Text = ("{0}°C · VRAM {1:N1}/{2:N1} GB" -f $g.Temp, ($g.Used / 1024), ($g.Total / 1024))
+                $lblGpuSub.Text = ("{0}°C, VRAM {1:N1}/{2:N1} GB" -f $g.Temp, ($g.Used / 1024), ($g.Total / 1024))
             } else { Set-Arc $arcGpu 0 80 8; $lblGpu.Text = "N/D"; $lblGpuSub.Text = "solo schede NVIDIA" }
         }
     }
@@ -2007,9 +2042,9 @@ function Update-Led {
 }
 function Update-Badge {
     switch ($script:state) {
-        'running' { $lblBadge.Text = 'IN GIOCO';  $badge.Background = Brush '#E91916' }
-        'idle'    { $lblBadge.Text = 'PRONTO';    $badge.Background = Brush '#2B3038' }
-        default   { $lblBadge.Text = 'AVVIO...';  $badge.Background = Brush '#B7791F' }
+        'running' { $lblBadge.Text = 'In gioco';  $badge.Background = Brush '#E91916' }
+        'idle'    { $lblBadge.Text = 'Pronto';    $badge.Background = Brush '#2A2140' }
+        default   { $lblBadge.Text = 'Avvio...';  $badge.Background = Brush '#B7791F' }
     }
 }
 function Set-State($s) { $script:state = $s; Update-Badge; Update-Led }
@@ -2294,6 +2329,7 @@ $btnGoOpt.Add_Click({ Show-Panel 'Opt' })
 $btnOptAll.Add_Click({ Show-Panel 'Opt' })
 $btnStatLib.Add_Click({ Show-Panel 'Lib' })
 $btnStatHours.Add_Click({ $script:sort = 'Ore'; Save-Settings; Show-Panel 'Lib' })
+$heroStars.Add_SizeChanged({ Draw-Stars })
 $heroPrev.Add_Click({ Move-Hero -1 })
 $heroNext.Add_Click({ Move-Hero 1 })
 $qsRam.Add_Click({ Click-Btn $btnRam })
@@ -2496,7 +2532,7 @@ Update-SteamButton
 Update-Badge
 Update-Stats
 Update-Led
-$lblVersion.Text = "AGGIORNAMENTI ONLINE   ·   versione installata: $AppVersion"
+$lblVersion.Text = "Aggiornamenti online (versione installata: $AppVersion)"
 $lblVerSide.Text = "Stellar $AppVersion"
 $startTimer = New-Object Windows.Threading.DispatcherTimer
 $startTimer.Interval = [TimeSpan]::FromSeconds(3)
