@@ -1,5 +1,5 @@
 {
-  "version": "2.5",
-  "notes": "Nuovo pulsante Collega Steam: i giochi Steam installati si caricano da soli. Piano energetico corretto e aggiornamenti automatici da GitHub.",
+  "version": "2.5.5",
+  "notes": "Nuova grafica viola e nero, finestra ingrandibile, copertine dei giochi, ore e ultima partita, giocati di recente, preferiti, pulsanti del gioco (cartella, verifica, negozio, disinstalla), giochi Steam non installati, scorciatoie Steam ed Epic, Collega Steam.",
   "files": ["Stellar_Launcher.ps1", "Stellar_Logo.png", "Stellar.ico", "Avvia_Stellar.vbs"]
 }

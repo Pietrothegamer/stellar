@@ -1,6 +1,34 @@
 ﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Text;
+namespace Stellar {
+  // Lettore dei file .vdf di Steam (testo con "chiave" "valore" e blocchi { })
+  public static class Vdf {
+    public static Dictionary<string, object> Parse(string s) { int i = 0; return Obj(s, ref i); }
+    static Dictionary<string, object> Obj(string s, ref int i) {
+      var d = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+      string key = null;
+      while (i < s.Length) {
+        char c = s[i];
+        if (c == '"') { string t = Str(s, ref i); if (key == null) key = t; else { d[key] = t; key = null; } }
+        else if (c == '{') { i++; var o = Obj(s, ref i); if (key != null) { d[key] = o; key = null; } }
+        else if (c == '}') { i++; return d; }
+        else if (c == '/' && i + 1 < s.Length && s[i + 1] == '/') { while (i < s.Length && s[i] != '\n') i++; }
+        else i++;
+      }
+      return d;
+    }
+    static string Str(string s, ref int i) {
+      i++; var sb = new StringBuilder();
+      while (i < s.Length && s[i] != '"') { if (s[i] == '\\' && i + 1 < s.Length) i++; sb.Append(s[i]); i++; }
+      i++; return sb.ToString();
+    }
+  }
+}
+'@
 Add-Type -Namespace Win -Name Mem -MemberDefinition '[DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);'
 
 # ---- IMPOSTAZIONI DI BASE (quasi tutto si cambia dentro il launcher) ----
@@ -16,7 +44,7 @@ $StatsFile    = Join-Path $DataDir "stats.json"
 $SettingsFile = Join-Path $DataDir "settings.json"
 $LibFile      = Join-Path $DataDir "library.json"
 $LogoFile     = Join-Path $AppDir "Stellar_Logo.png"
-$AppVersion   = "2.5"
+$AppVersion   = "2.5.5"
 $DefaultUpdateUrl = "https://raw.githubusercontent.com/Pietrothegamer/stellar/main/"
 $PlanHigh     = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"   # Prestazioni elevate
 $PlanUltimate = "e9a42b02-d5df-448d-aa00-03f14749eb61"   # Prestazioni ottimali
@@ -27,10 +55,13 @@ $BuiltIn = [pscustomobject]@{ Id = 'steam:2807960'; Name = 'Battlefield 6'; Sour
 $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Stellar Launcher" Width="1000" Height="710"
-        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Title="Stellar Launcher" Width="1180" Height="760" MinWidth="1020" MinHeight="680"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         FontFamily="Segoe UI">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="0" ResizeBorderThickness="7" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
   <Window.Resources>
     <Style x:Key="Btn" TargetType="Button">
       <Setter Property="Foreground" Value="White"/>
@@ -51,216 +82,305 @@ $xaml = @'
         </Setter.Value>
       </Setter>
     </Style>
+    <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource Btn}">
+      <Setter Property="Background" Value="#24193A"/>
+      <Setter Property="Foreground" Value="#E9DDFF"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="12,7"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+    </Style>
     <Style x:Key="Card" TargetType="Button">
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" CornerRadius="12" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
-                    BorderBrush="#2A2F3A" BorderThickness="1">
-              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            <Border x:Name="b" CornerRadius="12" Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2" Padding="2">
+              <ContentPresenter/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#A855F7"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#C084FC"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-    <Style x:Key="Rail" TargetType="Button">
-      <Setter Property="Width" Value="50"/>
-      <Setter Property="Height" Value="50"/>
-      <Setter Property="FontSize" Value="20"/>
-      <Setter Property="FontFamily" Value="Segoe UI Symbol"/>
-      <Setter Property="Foreground" Value="#C9CED8"/>
+    <Style x:Key="Nav" TargetType="Button">
+      <Setter Property="Height" Value="42"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="#B9AED3"/>
+      <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="b" CornerRadius="25" Background="{TemplateBinding Background}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Border x:Name="b" CornerRadius="10" Background="{TemplateBinding Background}" Padding="14,0">
+              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="CornerRadius" Value="16"/></Trigger>
-              <Trigger Property="Tag" Value="active"><Setter TargetName="b" Property="CornerRadius" Value="16"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
     <Style x:Key="Tile" TargetType="Border">
-      <Setter Property="Background" Value="#14171E"/>
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="Padding" Value="14"/>
-      <Setter Property="Margin" Value="0,0,0,10"/>
+      <Setter Property="Background" Value="#130E1F"/>
+      <Setter Property="BorderBrush" Value="#231939"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="16"/>
+      <Setter Property="Margin" Value="0,0,0,12"/>
+    </Style>
+    <Style x:Key="Head" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="#9D8FC0"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontWeight" Value="Bold"/>
     </Style>
     <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#D5D9E2"/>
+      <Setter Property="Foreground" Value="#E2DAF5"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="Margin" Value="0,5"/>
     </Style>
     <Style TargetType="ProgressBar">
       <Setter Property="Foreground" Value="#A855F7"/>
-      <Setter Property="Background" Value="#262A33"/>
+      <Setter Property="Background" Value="#261C3D"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Height" Value="8"/>
+      <Setter Property="Height" Value="6"/>
       <Setter Property="Maximum" Value="100"/>
+    </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="MinWidth" Value="8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+              <Track.Thumb>
+                <Thumb>
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb"><Border CornerRadius="4" Background="#3B2A66"/></ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
   </Window.Resources>
 
-  <Border x:Name="ledBorder" CornerRadius="20" Background="#0B0D12" BorderBrush="#7C3AED" BorderThickness="2">
+  <Border x:Name="ledBorder" CornerRadius="20" Background="#09060F" BorderBrush="#7C3AED" BorderThickness="2">
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="84"/>
+        <ColumnDefinition Width="220"/>
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <!-- Barra laterale stile Discord -->
-      <Border Grid.Column="0" Background="#07080B" CornerRadius="18,0,0,18">
-        <StackPanel Margin="0,16,0,0" HorizontalAlignment="Center">
-          <Image x:Name="imgLogo" Width="54" Height="54" Margin="0,0,0,12"/>
-          <Rectangle Width="32" Height="2" Fill="#1E222B" Margin="0,0,0,14" RadiusX="1" RadiusY="1"/>
-          <Grid Margin="0,0,0,10">
-            <Border x:Name="pillHome" Width="4" Height="26" CornerRadius="0,3,3,0" Background="White" HorizontalAlignment="Left" Margin="-17,0,0,0" Visibility="Collapsed"/>
-            <Button x:Name="navHome" Style="{StaticResource Rail}" Content="⌂" ToolTip="Home"/>
-          </Grid>
-          <Grid Margin="0,0,0,10">
-            <Border x:Name="pillLib" Width="4" Height="26" CornerRadius="0,3,3,0" Background="White" HorizontalAlignment="Left" Margin="-17,0,0,0" Visibility="Collapsed"/>
-            <Button x:Name="navLib" Style="{StaticResource Rail}" Content="▦" ToolTip="Libreria giochi"/>
-          </Grid>
-          <Grid Margin="0,0,0,10">
-            <Border x:Name="pillOpt" Width="4" Height="26" CornerRadius="0,3,3,0" Background="White" HorizontalAlignment="Left" Margin="-17,0,0,0" Visibility="Collapsed"/>
-            <Button x:Name="navOpt" Style="{StaticResource Rail}" Content="⚡" ToolTip="Ottimizzazioni"/>
-          </Grid>
-          <Grid Margin="0,0,0,10">
-            <Border x:Name="pillTools" Width="4" Height="26" CornerRadius="0,3,3,0" Background="White" HorizontalAlignment="Left" Margin="-17,0,0,0" Visibility="Collapsed"/>
-            <Button x:Name="navTools" Style="{StaticResource Rail}" Content="⚙" ToolTip="Strumenti"/>
-          </Grid>
-          <Grid Margin="0,0,0,10">
-            <Border x:Name="pillCloud" Width="4" Height="26" CornerRadius="0,3,3,0" Background="White" HorizontalAlignment="Left" Margin="-17,0,0,0" Visibility="Collapsed"/>
-            <Button x:Name="navCloud" Style="{StaticResource Rail}" Content="☁" ToolTip="Cloud e collegamenti"/>
-          </Grid>
-          <Grid Margin="0,0,0,10">
-            <Border x:Name="pillSys" Width="4" Height="26" CornerRadius="0,3,3,0" Background="White" HorizontalAlignment="Left" Margin="-17,0,0,0" Visibility="Collapsed"/>
-            <Button x:Name="navSys" Style="{StaticResource Rail}" Content="▣" ToolTip="Il tuo PC"/>
-          </Grid>
-        </StackPanel>
+      <!-- Barra laterale -->
+      <Border Grid.Column="0" CornerRadius="18,0,0,18" BorderBrush="#1C142C" BorderThickness="0,0,1,0">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#140B24" Offset="0"/>
+            <GradientStop Color="#07050C" Offset="1"/>
+          </LinearGradientBrush>
+        </Border.Background>
+        <Grid Margin="14,18,14,16">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="4,0,0,22">
+            <Image x:Name="imgLogo" Width="40" Height="40" Margin="0,0,10,0"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="STELLAR" Foreground="White" FontSize="18" FontWeight="Bold"/>
+              <TextBlock Text="LAUNCHER" Foreground="#A855F7" FontSize="10" FontWeight="Bold"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Row="1">
+            <Grid Margin="0,0,0,4"><Border x:Name="pillHome" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
+              <Button x:Name="navHome" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="⌂" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Home"/></StackPanel></Button></Grid>
+            <Grid Margin="0,0,0,4"><Border x:Name="pillLib" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
+              <Button x:Name="navLib" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="▦" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Libreria"/></StackPanel></Button></Grid>
+            <Grid Margin="0,0,0,4"><Border x:Name="pillOpt" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
+              <Button x:Name="navOpt" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="⚡" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Ottimizzazioni"/></StackPanel></Button></Grid>
+            <Grid Margin="0,0,0,4"><Border x:Name="pillTools" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
+              <Button x:Name="navTools" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="⚙" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Strumenti"/></StackPanel></Button></Grid>
+            <Grid Margin="0,0,0,4"><Border x:Name="pillCloud" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
+              <Button x:Name="navCloud" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="☁" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Collegamenti"/></StackPanel></Button></Grid>
+            <Grid Margin="0,0,0,4"><Border x:Name="pillSys" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
+              <Button x:Name="navSys" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="▣" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Il tuo PC"/></StackPanel></Button></Grid>
+
+            <TextBlock Text="STEAM" Style="{StaticResource Head}" Margin="6,20,0,6"/>
+            <WrapPanel>
+              <Button x:Name="scSteamStore" Style="{StaticResource Ghost}" Content="Negozio" Margin="0,0,6,6"/>
+              <Button x:Name="scSteamFriends" Style="{StaticResource Ghost}" Content="Amici" Margin="0,0,6,6"/>
+              <Button x:Name="scSteamDl" Style="{StaticResource Ghost}" Content="Download" Margin="0,0,6,6"/>
+            </WrapPanel>
+            <TextBlock Text="EPIC GAMES" Style="{StaticResource Head}" Margin="6,10,0,6"/>
+            <WrapPanel>
+              <Button x:Name="scEpicStore" Style="{StaticResource Ghost}" Content="Negozio" Margin="0,0,6,6"/>
+              <Button x:Name="scEpicLib" Style="{StaticResource Ghost}" Content="Libreria" Margin="0,0,6,6"/>
+            </WrapPanel>
+          </StackPanel>
+          <StackPanel Grid.Row="2">
+            <Button x:Name="btnSteamLink" Style="{StaticResource Btn}" Content="Collega Steam" Background="#2A1B47" FontSize="12" Height="38" Margin="0,0,0,8"/>
+            <TextBlock x:Name="lblVerSide" Text="" Foreground="#6E6290" FontSize="11" HorizontalAlignment="Center"/>
+          </StackPanel>
+        </Grid>
       </Border>
 
       <!-- Contenuto -->
-      <Grid Grid.Column="1" Margin="26,16,26,20">
+      <Grid Grid.Column="1" Margin="24,14,22,18">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <Grid Grid.Row="0" Margin="0,0,0,12">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock x:Name="lblTitle" Text="Home" Foreground="White" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
-            <Border x:Name="badge" CornerRadius="5" Padding="8,2" Margin="14,2,0,0" Background="#2B3038" VerticalAlignment="Center">
+            <Border x:Name="badge" CornerRadius="6" Padding="8,2" Margin="14,2,0,0" Background="#2A2140" VerticalAlignment="Center">
               <TextBlock x:Name="lblBadge" Text="PRONTO" Foreground="White" FontSize="11" FontWeight="Bold"/>
             </Border>
           </StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <TextBlock x:Name="lblToast" Text="" Foreground="#C4A6FF" FontSize="12" Margin="0,0,14,0" MaxWidth="360"
+            <TextBlock x:Name="lblToast" Text="" Foreground="#C4A6FF" FontSize="12" Margin="0,0,14,0" MaxWidth="420"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-            <Button x:Name="btnMin" Style="{StaticResource Btn}" Content="—" Width="34" Height="30" Background="#1B1F27" Foreground="#9AA3B2" Margin="0,0,6,0"/>
-            <Button x:Name="btnClose" Style="{StaticResource Btn}" Content="✕" Width="34" Height="30" Background="#1B1F27" Foreground="#9AA3B2"/>
+            <Button x:Name="btnMin" Style="{StaticResource Btn}" Content="—" Width="34" Height="30" Background="#1A1328" Foreground="#B9AED3" Margin="0,0,6,0"/>
+            <Button x:Name="btnMax" Style="{StaticResource Btn}" Content="☐" FontFamily="Segoe UI Symbol" ToolTip="Ingrandisci" Width="34" Height="30" Background="#1A1328" Foreground="#B9AED3" Margin="0,0,6,0"/>
+            <Button x:Name="btnClose" Style="{StaticResource Btn}" Content="✕" Width="34" Height="30" Background="#1A1328" Foreground="#B9AED3"/>
           </StackPanel>
         </Grid>
 
         <Grid Grid.Row="1">
 
           <!-- HOME -->
-          <StackPanel x:Name="pnlHome">
-            <Border CornerRadius="16" Padding="26" Height="215" Margin="0,0,0,12" BorderBrush="#3B2A66" BorderThickness="1">
-              <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                  <GradientStop Color="#5B21B6" Offset="0"/>
-                  <GradientStop Color="#1E1038" Offset="0.55"/>
-                  <GradientStop Color="#0F1217" Offset="1"/>
-                </LinearGradientBrush>
-              </Border.Background>
-              <StackPanel VerticalAlignment="Bottom">
+          <ScrollViewer x:Name="pnlHome" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="0,0,6,0">
+            <Grid Height="270" Margin="0,0,0,14">
+              <Border x:Name="heroBg" CornerRadius="18" Background="#2A1650"/>
+              <Border CornerRadius="18" BorderBrush="#3B2A66" BorderThickness="1">
+                <Border.Background>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#F2090510" Offset="0"/>
+                    <GradientStop Color="#B3140A26" Offset="0.5"/>
+                    <GradientStop Color="#1A140A26" Offset="1"/>
+                  </LinearGradientBrush>
+                </Border.Background>
+              </Border>
+              <StackPanel VerticalAlignment="Bottom" Margin="26,0,26,20">
                 <TextBlock x:Name="lblGameSrc" Text="STEAM" Foreground="#C4A6FF" FontSize="12" FontWeight="Bold"/>
-                <TextBlock x:Name="lblGameName" Text="BATTLEFIELD 6" Foreground="White" FontSize="32" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-                <TextBlock x:Name="lblStatus" Text="Pronto." Foreground="#E9D5FF" FontSize="13" Margin="0,2,0,12"/>
+                <TextBlock x:Name="lblGameName" Text="BATTLEFIELD 6" Foreground="White" FontSize="34" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="lblTotal" Text="" Foreground="#D8C8FA" FontSize="12" Margin="0,2,0,2"/>
+                <TextBlock x:Name="lblStatus" Text="Pronto." Foreground="#E9D5FF" FontSize="13" Margin="0,0,0,12"/>
                 <StackPanel Orientation="Horizontal">
                   <Button x:Name="btnStart" Style="{StaticResource Btn}" Content="▶  AVVIA OTTIMIZZATO"
-                          Background="#A855F7" Foreground="White" FontSize="16" FontWeight="Bold" Width="300" Height="50" Margin="0,0,10,0"/>
-                  <Button x:Name="btnPlain" Style="{StaticResource Btn}" Content="Avvia senza ottimizzazioni"
-                          Background="#2A2140" Foreground="#E9D5FF" FontSize="13" Width="210" Height="50"/>
+                          Background="#A855F7" Foreground="White" FontSize="16" FontWeight="Bold" Width="270" Height="48" Margin="0,0,10,0"/>
+                  <Button x:Name="btnPlain" Style="{StaticResource Btn}" Content="Avvia normale"
+                          Background="#2A1B47" Foreground="#E9D5FF" FontSize="13" Width="140" Height="48" Margin="0,0,10,0"/>
+                  <Button x:Name="btnFav" Style="{StaticResource Btn}" Content="☆" FontFamily="Segoe UI Symbol" ToolTip="Preferito"
+                          Background="#2A1B47" Foreground="#FDE68A" FontSize="20" Width="48" Height="48"/>
                 </StackPanel>
-                <TextBlock x:Name="lblTotal" Text="" Foreground="#CDB8F5" FontSize="12" Margin="0,8,0,0"/>
+                <WrapPanel Margin="0,10,0,0">
+                  <Button x:Name="btnGFolder" Style="{StaticResource Ghost}" Content="Apri cartella"/>
+                  <Button x:Name="btnGVerify" Style="{StaticResource Ghost}" Content="Verifica file"/>
+                  <Button x:Name="btnGStore" Style="{StaticResource Ghost}" Content="Pagina del negozio"/>
+                  <Button x:Name="btnGUninstall" Style="{StaticResource Ghost}" Content="Disinstalla"/>
+                </WrapPanel>
               </StackPanel>
-            </Border>
+            </Grid>
+
+            <Grid Margin="0,0,0,8">
+              <TextBlock Text="GIOCATI DI RECENTE" Style="{StaticResource Head}" VerticalAlignment="Center"/>
+              <Button x:Name="btnAllGames" Style="{StaticResource Ghost}" Content="Tutta la libreria ›" HorizontalAlignment="Right" Margin="0"/>
+            </Grid>
+            <Grid Height="176" Margin="0,0,0,10">
+              <WrapPanel x:Name="wpRecent" ClipToBounds="True"/>
+              <TextBlock x:Name="lblNoRecent" Text="Qui compariranno gli ultimi giochi aperti." Foreground="#6E6290" FontSize="12" Visibility="Collapsed"/>
+            </Grid>
 
             <UniformGrid Columns="4">
-              <Border Style="{StaticResource Tile}" Margin="0,0,10,10">
+              <Border Style="{StaticResource Tile}" Margin="0,0,10,12">
                 <StackPanel>
-                  <TextBlock Text="CPU" Foreground="#8B93A5" FontSize="12"/>
-                  <TextBlock x:Name="lblCpu" Text="0%" Foreground="White" FontSize="22" FontWeight="Bold"/>
+                  <TextBlock Text="CPU" Style="{StaticResource Head}"/>
+                  <TextBlock x:Name="lblCpu" Text="0%" Foreground="White" FontSize="20" FontWeight="Bold"/>
                   <ProgressBar x:Name="barCpu" Margin="0,6,0,0"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource Tile}" Margin="0,0,10,10">
+              <Border Style="{StaticResource Tile}" Margin="0,0,10,12">
                 <StackPanel>
-                  <TextBlock Text="RAM" Foreground="#8B93A5" FontSize="12"/>
-                  <TextBlock x:Name="lblRam" Text="-" Foreground="White" FontSize="15" FontWeight="Bold" Margin="0,5,0,3"/>
+                  <TextBlock Text="RAM" Style="{StaticResource Head}"/>
+                  <TextBlock x:Name="lblRam" Text="-" Foreground="White" FontSize="14" FontWeight="Bold" Margin="0,5,0,3"/>
                   <ProgressBar x:Name="barRam" Margin="0,6,0,0"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource Tile}" Margin="0,0,10,10">
+              <Border Style="{StaticResource Tile}" Margin="0,0,10,12">
                 <StackPanel>
-                  <TextBlock Text="GPU" Foreground="#8B93A5" FontSize="12"/>
-                  <TextBlock x:Name="lblGpu" Text="N/D" Foreground="White" FontSize="22" FontWeight="Bold"/>
+                  <TextBlock Text="GPU" Style="{StaticResource Head}"/>
+                  <TextBlock x:Name="lblGpu" Text="N/D" Foreground="White" FontSize="20" FontWeight="Bold"/>
                   <ProgressBar x:Name="barGpu" Margin="0,6,0,0"/>
-                  <TextBlock x:Name="lblGpuSub" Text="" Foreground="#8B93A5" FontSize="11" Margin="0,4,0,0"/>
+                  <TextBlock x:Name="lblGpuSub" Text="" Foreground="#9D8FC0" FontSize="11" Margin="0,4,0,0"/>
                 </StackPanel>
               </Border>
-              <Border Style="{StaticResource Tile}" Margin="0,0,0,10">
+              <Border Style="{StaticResource Tile}" Margin="0,0,0,12">
                 <StackPanel>
-                  <TextBlock Text="SESSIONE" Foreground="#8B93A5" FontSize="12"/>
+                  <TextBlock Text="SESSIONE" Style="{StaticResource Head}"/>
                   <TextBlock x:Name="lblSession" Text="00:00:00" Foreground="White" FontSize="20" FontWeight="Bold" Margin="0,4,0,0"/>
                 </StackPanel>
               </Border>
             </UniformGrid>
 
-            <TextBox x:Name="txtLog" Height="125" IsReadOnly="True" Background="#08090D" Foreground="#C4A6FF"
+            <TextBox x:Name="txtLog" Height="96" IsReadOnly="True" Background="#0D0916" Foreground="#C4A6FF"
                      BorderThickness="0" FontFamily="Consolas" FontSize="12" Padding="10"
                      VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
           </StackPanel>
+          </ScrollViewer>
 
           <!-- LIBRERIA -->
-          <StackPanel x:Name="pnlLib" Visibility="Collapsed">
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-              <TextBlock Text="Cerca" Foreground="#8B93A5" VerticalAlignment="Center" Margin="0,0,8,0"/>
-              <TextBox x:Name="txtSearch" Width="190" Background="#0A0C10" Foreground="White" BorderThickness="0" Padding="8,6" FontSize="13" Margin="0,0,14,0"/>
-              <Button x:Name="fAll"    Tag="Tutti"   Style="{StaticResource Btn}" Content="Tutti"   Padding="14,6" Margin="0,0,6,0" Background="#A855F7" FontSize="12"/>
-              <Button x:Name="fSteam"  Tag="Steam"   Style="{StaticResource Btn}" Content="Steam"   Padding="14,6" Margin="0,0,6,0" Background="#1B1F27" FontSize="12"/>
-              <Button x:Name="fEpic"   Tag="Epic"    Style="{StaticResource Btn}" Content="Epic"    Padding="14,6" Margin="0,0,6,0" Background="#1B1F27" FontSize="12"/>
-              <Button x:Name="fXbox"   Tag="Xbox"    Style="{StaticResource Btn}" Content="Xbox"    Padding="14,6" Margin="0,0,6,0" Background="#1B1F27" FontSize="12"/>
-              <Button x:Name="fGog"    Tag="GOG"     Style="{StaticResource Btn}" Content="GOG"     Padding="14,6" Margin="0,0,6,0" Background="#1B1F27" FontSize="12"/>
-              <Button x:Name="fManual" Tag="Manuale" Style="{StaticResource Btn}" Content="Manuali" Padding="14,6" Background="#1B1F27" FontSize="12"/>
+          <Grid x:Name="pnlLib" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+              <Border Background="#130E1F" CornerRadius="10" BorderBrush="#231939" BorderThickness="1" Margin="0,0,12,0">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="⌕" FontFamily="Segoe UI Symbol" Foreground="#9D8FC0" FontSize="15" VerticalAlignment="Center" Margin="10,0,4,0"/>
+                  <TextBox x:Name="txtSearch" Width="190" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="4,7" FontSize="13"/>
+                </StackPanel>
+              </Border>
+              <Button x:Name="fAll"     Tag="Tutti"      Style="{StaticResource Ghost}" Content="Tutti" Margin="0,0,6,0"/>
+              <Button x:Name="fFav"     Tag="Preferiti"  Style="{StaticResource Ghost}" Content="★ Preferiti" Margin="0,0,6,0"/>
+              <Button x:Name="fInst"    Tag="Installati" Style="{StaticResource Ghost}" Content="Installati" Margin="0,0,6,0"/>
+              <Button x:Name="fSteam"   Tag="Steam"      Style="{StaticResource Ghost}" Content="Steam" Margin="0,0,6,0"/>
+              <Button x:Name="fEpic"    Tag="Epic"       Style="{StaticResource Ghost}" Content="Epic" Margin="0,0,6,0"/>
+              <Button x:Name="fXbox"    Tag="Xbox"       Style="{StaticResource Ghost}" Content="Xbox" Margin="0,0,6,0"/>
+              <Button x:Name="fGog"     Tag="GOG"        Style="{StaticResource Ghost}" Content="GOG" Margin="0,0,6,0"/>
+              <Button x:Name="fManual"  Tag="Manuale"    Style="{StaticResource Ghost}" Content="Manuali" Margin="0"/>
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-              <Button x:Name="btnSteamLink" Style="{StaticResource Btn}" Content="Collega Steam" Background="#1B2838" Padding="16,8" Margin="0,0,8,0"/>
-              <Button x:Name="btnScan" Style="{StaticResource Btn}" Content="Scansiona libreria" Background="#6D28D9" Padding="16,8" Margin="0,0,8,0"/>
-              <Button x:Name="btnAddGame" Style="{StaticResource Btn}" Content="Aggiungi un gioco (.exe)" Background="#2A2F3A" Padding="16,8" Margin="0,0,8,0"/>
-              <Button x:Name="btnRemoveGame" Style="{StaticResource Btn}" Content="Rimuovi selezionato" Background="#2A2F3A" Padding="16,8" Margin="0,0,14,0"/>
-              <TextBlock x:Name="lblLibInfo" Text="" Foreground="#8B93A5" VerticalAlignment="Center" FontSize="12"/>
-            </StackPanel>
-            <ScrollViewer Height="430" VerticalScrollBarVisibility="Auto">
-              <WrapPanel x:Name="wpGames"/>
+            <Grid Grid.Row="1" Margin="0,0,0,10">
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="btnScan" Style="{StaticResource Btn}" Content="Aggiorna libreria" Background="#7C3AED" FontSize="12" Padding="14,7" Margin="0,0,8,0"/>
+                <Button x:Name="btnOwned" Style="{StaticResource Ghost}" Content="Giochi Steam non installati"/>
+                <Button x:Name="btnAddGame" Style="{StaticResource Ghost}" Content="+ Aggiungi .exe"/>
+                <Button x:Name="btnRemoveGame" Style="{StaticResource Ghost}" Content="Rimuovi selezionato"/>
+              </StackPanel>
+              <TextBlock x:Name="lblLibInfo" Text="" Foreground="#9D8FC0" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12"/>
+            </Grid>
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+              <WrapPanel x:Name="wpGames" Margin="0,0,4,0"/>
             </ScrollViewer>
-          </StackPanel>
+          </Grid>
 
           <!-- OTTIMIZZAZIONI -->
           <StackPanel x:Name="pnlOpt" Visibility="Collapsed">
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="COSA FARE QUANDO PREMI AVVIA OTTIMIZZATO" Foreground="#8B93A5" FontSize="12" Margin="0,0,0,6"/>
+                <TextBlock Text="COSA FARE QUANDO PREMI AVVIA OTTIMIZZATO" Style="{StaticResource Head}" Margin="0,0,0,6"/>
                 <CheckBox x:Name="chkClose" Content="Chiudi i programmi inutili (lista qui sotto)" IsChecked="True"/>
                 <CheckBox x:Name="chkLower" Content="Abbassa la priorità dei programmi da tenere aperti (es. Discord)" IsChecked="True"/>
                 <CheckBox x:Name="chkRam" Content="Libera RAM dai programmi in background" IsChecked="True"/>
@@ -270,100 +390,113 @@ $xaml = @'
             </Border>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="PROGRAMMI DA CHIUDERE (nomi separati da virgola, senza .exe)" Foreground="#8B93A5" FontSize="12"/>
-                <TextBox x:Name="txtCloseApps" Margin="0,6,0,12" Background="#0A0C10" Foreground="White" BorderThickness="0" Padding="8" FontSize="13"/>
-                <TextBlock Text="PROGRAMMI CON PRIORITÀ BASSA" Foreground="#8B93A5" FontSize="12"/>
-                <TextBox x:Name="txtLowerApps" Margin="0,6,0,0" Background="#0A0C10" Foreground="White" BorderThickness="0" Padding="8" FontSize="13"/>
+                <TextBlock Text="PROGRAMMI DA CHIUDERE (nomi separati da virgola, senza .exe)" Style="{StaticResource Head}"/>
+                <TextBox x:Name="txtCloseApps" Margin="0,6,0,12" Background="#0D0916" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="8" FontSize="13"/>
+                <TextBlock Text="PROGRAMMI CON PRIORITÀ BASSA" Style="{StaticResource Head}"/>
+                <TextBox x:Name="txtLowerApps" Margin="0,6,0,0" Background="#0D0916" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="8" FontSize="13"/>
               </StackPanel>
             </Border>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="ASPETTO" Foreground="#8B93A5" FontSize="12" Margin="0,0,0,4"/>
+                <TextBlock Text="ASPETTO" Style="{StaticResource Head}" Margin="0,0,0,4"/>
                 <CheckBox x:Name="chkLed" Content="Bordo LED animato (si ferma da solo mentre giochi)" IsChecked="True"/>
               </StackPanel>
             </Border>
             <StackPanel Orientation="Horizontal">
-              <Button x:Name="btnProfMax" Style="{StaticResource Btn}" Content="Profilo: massime prestazioni" Background="#6D28D9" Padding="16,10" Margin="0,0,10,0"/>
-              <Button x:Name="btnProfBal" Style="{StaticResource Btn}" Content="Profilo: equilibrato" Background="#2A2F3A" Padding="16,10" Margin="0,0,10,0"/>
-              <Button x:Name="btnSave" Style="{StaticResource Btn}" Content="Salva impostazioni" Background="#2A2F3A" Padding="16,10"/>
+              <Button x:Name="btnProfMax" Style="{StaticResource Btn}" Content="Profilo: massime prestazioni" Background="#7C3AED" Padding="16,10" Margin="0,0,10,0"/>
+              <Button x:Name="btnProfBal" Style="{StaticResource Btn}" Content="Profilo: equilibrato" Background="#2A1B47" Padding="16,10" Margin="0,0,10,0"/>
+              <Button x:Name="btnSave" Style="{StaticResource Btn}" Content="Salva impostazioni" Background="#2A1B47" Padding="16,10"/>
             </StackPanel>
           </StackPanel>
 
           <!-- STRUMENTI -->
           <StackPanel x:Name="pnlTools" Visibility="Collapsed">
             <WrapPanel>
-              <Button x:Name="btnRam"    Style="{StaticResource Btn}" Content="Libera RAM ora" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,10,10"/>
-              <Button x:Name="btnTemp"   Style="{StaticResource Btn}" Content="Pulisci file temporanei" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,10,10"/>
-              <Button x:Name="btnShader" Style="{StaticResource Btn}" Content="Pulisci cache shader" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,10,10"/>
-              <Button x:Name="btnDns"    Style="{StaticResource Btn}" Content="Svuota cache DNS" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,0,10"/>
-              <Button x:Name="btnPing"   Style="{StaticResource Btn}" Content="Test connessione (ping)" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,10,10"/>
-              <Button x:Name="btnTask"   Style="{StaticResource Btn}" Content="Gestione attività" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,10,10"/>
-              <Button x:Name="btnGfx"    Style="{StaticResource Btn}" Content="Impostazioni grafiche" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,10,10"/>
-              <Button x:Name="btnPlan"   Style="{StaticResource Btn}" Content="Opzioni di alimentazione" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,0,10"/>
-              <Button x:Name="btnDriver" Style="{StaticResource Btn}" Content="Driver NVIDIA (sito)" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,10,10"/>
-              <Button x:Name="btnBfDir"  Style="{StaticResource Btn}" Content="Cartella impostazioni BF6" Background="#2A2F3A" Width="205" Height="44" Margin="0,0,10,10"/>
-              <Button x:Name="btnUpdate" Style="{StaticResource Btn}" Content="Aggiorna da Download" Background="#6D28D9" Width="205" Height="44" Margin="0,0,0,10"/>
+              <Button x:Name="btnRam"    Style="{StaticResource Btn}" Content="Libera RAM ora" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
+              <Button x:Name="btnTemp"   Style="{StaticResource Btn}" Content="Pulisci file temporanei" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
+              <Button x:Name="btnShader" Style="{StaticResource Btn}" Content="Pulisci cache shader" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
+              <Button x:Name="btnDns"    Style="{StaticResource Btn}" Content="Svuota cache DNS" Background="#1D1530" Width="212" Height="46" Margin="0,0,0,10"/>
+              <Button x:Name="btnPing"   Style="{StaticResource Btn}" Content="Test connessione (ping)" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
+              <Button x:Name="btnTask"   Style="{StaticResource Btn}" Content="Gestione attività" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
+              <Button x:Name="btnGfx"    Style="{StaticResource Btn}" Content="Impostazioni grafiche" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
+              <Button x:Name="btnPlan"   Style="{StaticResource Btn}" Content="Opzioni di alimentazione" Background="#1D1530" Width="212" Height="46" Margin="0,0,0,10"/>
+              <Button x:Name="btnDriver" Style="{StaticResource Btn}" Content="Driver NVIDIA (sito)" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
+              <Button x:Name="btnBfDir"  Style="{StaticResource Btn}" Content="Cartella impostazioni BF6" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
+              <Button x:Name="btnUpdate" Style="{StaticResource Btn}" Content="Aggiorna da Download" Background="#7C3AED" Width="212" Height="46" Margin="0,0,0,10"/>
             </WrapPanel>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
                 <Grid>
-                  <TextBlock Text="PROGRAMMI CHE USANO PIÙ RAM" Foreground="#8B93A5" FontSize="12" VerticalAlignment="Center"/>
-                  <Button x:Name="btnTop" Style="{StaticResource Btn}" Content="Aggiorna" Background="#2A2F3A" Padding="14,5" HorizontalAlignment="Right"/>
+                  <TextBlock Text="PROGRAMMI CHE USANO PIÙ RAM" Style="{StaticResource Head}" VerticalAlignment="Center"/>
+                  <Button x:Name="btnTop" Style="{StaticResource Ghost}" Content="Aggiorna" HorizontalAlignment="Right" Margin="0"/>
                 </Grid>
-                <TextBox x:Name="txtTop" Height="185" IsReadOnly="True" Margin="0,10,0,0" Background="#08090D" Foreground="#C9CED8"
+                <TextBox x:Name="txtTop" Height="200" IsReadOnly="True" Margin="0,10,0,0" Background="#0D0916" Foreground="#E2DAF5"
                          BorderThickness="0" FontFamily="Consolas" FontSize="13" Padding="10"/>
               </StackPanel>
             </Border>
           </StackPanel>
 
-          <!-- CLOUD E COLLEGAMENTI -->
+          <!-- COLLEGAMENTI -->
           <ScrollViewer x:Name="pnlCloud" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="0,0,8,0">
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="CLOUD GAMING" Foreground="#8B93A5" FontSize="12"/>
-                <TextBlock Foreground="#C9CED8" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"
+                <TextBlock Text="STEAM ED EPIC GAMES" Style="{StaticResource Head}" Margin="0,0,0,10"/>
+                <WrapPanel>
+                  <Button x:Name="btnOpenSteam" Style="{StaticResource Btn}" Content="Apri Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
+                  <Button x:Name="scSteamLib" Style="{StaticResource Btn}" Content="Libreria Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
+                  <Button x:Name="scSteamStore2" Style="{StaticResource Btn}" Content="Negozio Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
+                  <Button x:Name="scSteamFriends2" Style="{StaticResource Btn}" Content="Amici e chat" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
+                  <Button x:Name="scSteamDl2" Style="{StaticResource Btn}" Content="Download Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
+                  <Button x:Name="btnOpenEpic" Style="{StaticResource Btn}" Content="Apri Epic Games" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
+                  <Button x:Name="scEpicStore2" Style="{StaticResource Btn}" Content="Negozio Epic" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
+                  <Button x:Name="scEpicLib2" Style="{StaticResource Btn}" Content="Libreria Epic" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Tile}">
+              <StackPanel>
+                <TextBlock Text="CLOUD GAMING" Style="{StaticResource Head}"/>
+                <TextBlock Foreground="#E2DAF5" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"
                   Text="Giochi in streaming, senza bisogno di un PC potente. GeForce NOW ha un piano gratuito con sessioni da 1 ora, pubblicità e coda. Xbox Cloud Gaming è gratis solo per alcuni titoli free-to-play. Condizioni e giochi supportati cambiano spesso: controlla sui siti."/>
                 <WrapPanel>
-                  <Button x:Name="btnGfn"  Style="{StaticResource Btn}" Content="GeForce NOW" Background="#2A2F3A" Width="190" Height="42" Margin="0,0,10,0"/>
-                  <Button x:Name="btnXcloud" Style="{StaticResource Btn}" Content="Xbox Cloud Gaming" Background="#2A2F3A" Width="190" Height="42" Margin="0,0,10,0"/>
-                  <Button x:Name="btnLuna" Style="{StaticResource Btn}" Content="Amazon Luna" Background="#2A2F3A" Width="190" Height="42"/>
+                  <Button x:Name="btnGfn"  Style="{StaticResource Btn}" Content="GeForce NOW" Background="#1D1530" Width="190" Height="42" Margin="0,0,10,0"/>
+                  <Button x:Name="btnXcloud" Style="{StaticResource Btn}" Content="Xbox Cloud Gaming" Background="#1D1530" Width="190" Height="42" Margin="0,0,10,0"/>
+                  <Button x:Name="btnLuna" Style="{StaticResource Btn}" Content="Amazon Luna" Background="#1D1530" Width="190" Height="42"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="SALVATAGGI E BACKUP" Foreground="#8B93A5" FontSize="12"/>
-                <TextBlock Foreground="#C9CED8" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"
-                  Text="Steam, Epic ed EA salvano i progressi nel cloud da soli, se l'opzione è attiva nel loro launcher. Qui puoi salvare un backup delle impostazioni di Stellar (libreria, ore di gioco, ottimizzazioni) in una cartella sincronizzata, ad esempio OneDrive."/>
+                <TextBlock Text="SALVATAGGI E BACKUP" Style="{StaticResource Head}"/>
+                <TextBlock Foreground="#E2DAF5" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"
+                  Text="Steam, Epic ed EA salvano i progressi nel cloud da soli, se l'opzione è attiva nel loro launcher. Qui puoi salvare un backup delle impostazioni di Stellar (libreria, ore di gioco, preferiti, ottimizzazioni) in una cartella sincronizzata, ad esempio OneDrive."/>
                 <WrapPanel>
-                  <Button x:Name="btnBackup" Style="{StaticResource Btn}" Content="Esporta backup" Background="#6D28D9" Width="190" Height="42" Margin="0,0,10,0"/>
-                  <Button x:Name="btnRestore" Style="{StaticResource Btn}" Content="Importa backup" Background="#2A2F3A" Width="190" Height="42" Margin="0,0,10,0"/>
-                  <Button x:Name="btnOneDrive" Style="{StaticResource Btn}" Content="Apri OneDrive" Background="#2A2F3A" Width="190" Height="42"/>
+                  <Button x:Name="btnBackup" Style="{StaticResource Btn}" Content="Esporta backup" Background="#7C3AED" Width="190" Height="42" Margin="0,0,10,0"/>
+                  <Button x:Name="btnRestore" Style="{StaticResource Btn}" Content="Importa backup" Background="#1D1530" Width="190" Height="42" Margin="0,0,10,0"/>
+                  <Button x:Name="btnOneDrive" Style="{StaticResource Btn}" Content="Apri OneDrive" Background="#1D1530" Width="190" Height="42"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock Text="COLLEGAMENTI RAPIDI" Foreground="#8B93A5" FontSize="12" Margin="0,0,0,10"/>
+                <TextBlock Text="ALTRI COLLEGAMENTI" Style="{StaticResource Head}" Margin="0,0,0,10"/>
                 <WrapPanel>
-                  <Button x:Name="btnOpenSteam"   Style="{StaticResource Btn}" Content="Apri Steam" Background="#2A2F3A" Width="140" Height="40" Margin="0,0,10,0"/>
-                  <Button x:Name="btnOpenEpic"    Style="{StaticResource Btn}" Content="Apri Epic Games" Background="#2A2F3A" Width="140" Height="40" Margin="0,0,10,0"/>
-                  <Button x:Name="btnOpenXbox"    Style="{StaticResource Btn}" Content="Xbox (sito)" Background="#2A2F3A" Width="140" Height="40" Margin="0,0,10,0"/>
-                  <Button x:Name="btnOpenDiscord" Style="{StaticResource Btn}" Content="Apri Discord" Background="#2A2F3A" Width="140" Height="40" Margin="0,0,10,0"/>
-                  <Button x:Name="btnOpenTwitch"  Style="{StaticResource Btn}" Content="Twitch (sito)" Background="#2A2F3A" Width="140" Height="40"/>
+                  <Button x:Name="btnOpenXbox"    Style="{StaticResource Btn}" Content="Xbox (sito)" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,0"/>
+                  <Button x:Name="btnOpenDiscord" Style="{StaticResource Btn}" Content="Apri Discord" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,0"/>
+                  <Button x:Name="btnOpenTwitch"  Style="{StaticResource Btn}" Content="Twitch (sito)" Background="#1D1530" Width="150" Height="40"/>
                 </WrapPanel>
               </StackPanel>
             </Border>
             <Border Style="{StaticResource Tile}">
               <StackPanel>
-                <TextBlock x:Name="lblVersion" Text="AGGIORNAMENTI ONLINE" Foreground="#8B93A5" FontSize="12"/>
-                <TextBlock Foreground="#C9CED8" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,8"
+                <TextBlock x:Name="lblVersion" Text="AGGIORNAMENTI ONLINE" Style="{StaticResource Head}"/>
+                <TextBlock Foreground="#E2DAF5" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,8"
                   Text="Indirizzo (https://...) della cartella online che contiene update.json. Usa solo indirizzi di cui ti fidi: gli aggiornamenti sono programmi che girano sul tuo PC."/>
-                <TextBox x:Name="txtUpdateUrl" Background="#0A0C10" Foreground="White" BorderThickness="0" Padding="8" FontSize="12"/>
+                <TextBox x:Name="txtUpdateUrl" Background="#0D0916" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="8" FontSize="12"/>
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                   <CheckBox x:Name="chkAutoUpdate" Content="Controlla all'apertura" IsChecked="True" Margin="0,0,16,0" VerticalAlignment="Center"/>
-                  <Button x:Name="btnCheckUpdate" Style="{StaticResource Btn}" Content="Controlla ora" Background="#6D28D9" Padding="16,7"/>
+                  <Button x:Name="btnCheckUpdate" Style="{StaticResource Btn}" Content="Controlla ora" Background="#7C3AED" Padding="16,7"/>
                 </StackPanel>
               </StackPanel>
             </Border>
@@ -375,10 +508,10 @@ $xaml = @'
             <Border Style="{StaticResource Tile}">
               <StackPanel>
                 <Grid>
-                  <TextBlock Text="COMPONENTI RILEVATI" Foreground="#8B93A5" FontSize="12" VerticalAlignment="Center"/>
-                  <Button x:Name="btnSys" Style="{StaticResource Btn}" Content="Aggiorna" Background="#2A2F3A" Padding="14,5" HorizontalAlignment="Right"/>
+                  <TextBlock Text="COMPONENTI RILEVATI" Style="{StaticResource Head}" VerticalAlignment="Center"/>
+                  <Button x:Name="btnSys" Style="{StaticResource Ghost}" Content="Aggiorna" HorizontalAlignment="Right" Margin="0"/>
                 </Grid>
-                <TextBox x:Name="txtSys" Height="360" IsReadOnly="True" Margin="0,10,0,0" Background="#08090D" Foreground="#C9CED8"
+                <TextBox x:Name="txtSys" Height="400" IsReadOnly="True" Margin="0,10,0,0" Background="#0D0916" Foreground="#E2DAF5"
                          BorderThickness="0" FontFamily="Consolas" FontSize="13" Padding="12" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
               </StackPanel>
             </Border>
@@ -395,10 +528,13 @@ $win = [Windows.Markup.XamlReader]::Parse($xaml)
 $names = @('ledBorder','imgLogo','navHome','navLib','navOpt','navTools','navCloud','navSys',
            'pillHome','pillLib','pillOpt','pillTools','pillCloud','pillSys',
            'pnlHome','pnlLib','pnlOpt','pnlTools','pnlCloud','pnlSys',
-           'lblTitle','badge','lblBadge','lblToast','btnMin','btnClose',
-           'lblGameSrc','lblGameName','lblStatus','lblTotal','btnStart','btnPlain',
+           'lblTitle','badge','lblBadge','lblToast','btnMin','btnMax','btnClose','lblVerSide',
+           'heroBg','lblGameSrc','lblGameName','lblStatus','lblTotal','btnStart','btnPlain','btnFav',
+           'btnGFolder','btnGVerify','btnGStore','btnGUninstall','btnAllGames','wpRecent','lblNoRecent',
            'lblCpu','barCpu','lblRam','barRam','lblGpu','barGpu','lblGpuSub','lblSession','txtLog',
-           'txtSearch','fAll','fSteam','fEpic','fXbox','fGog','fManual','btnSteamLink','btnScan','btnAddGame','btnRemoveGame','lblLibInfo','wpGames',
+           'txtSearch','fAll','fFav','fInst','fSteam','fEpic','fXbox','fGog','fManual','btnSteamLink','btnScan','btnOwned','btnAddGame','btnRemoveGame','lblLibInfo','wpGames',
+           'scSteamStore','scSteamFriends','scSteamDl','scEpicStore','scEpicLib',
+           'scSteamLib','scSteamStore2','scSteamFriends2','scSteamDl2','scEpicStore2','scEpicLib2',
            'chkClose','chkLower','chkRam','chkGameMode','chkDvr','chkLed','txtCloseApps','txtLowerApps','btnProfMax','btnProfBal','btnSave',
            'btnRam','btnTemp','btnShader','btnDns','btnPing','btnTask','btnGfx','btnPlan','btnDriver','btnBfDir','btnUpdate','btnTop','txtTop',
            'btnGfn','btnXcloud','btnLuna','btnBackup','btnRestore','btnOneDrive',
@@ -425,6 +561,14 @@ $script:gameSec   = @{}
 $script:ledAngle  = 0.0
 $script:steamLinked = $false
 $script:steamName = ''
+$script:steamRoot = $null
+$script:steamApps = @{}     # appid -> ore e ultima partita lette da Steam
+$script:owned     = @()     # giochi Steam del tuo account non installati
+$script:lastPlayed = @{}    # id gioco -> data ultima partita
+$script:favs      = New-Object 'System.Collections.Generic.HashSet[string]'
+$script:imgCache  = @{}
+$script:assetCache = @{}
+$NamesFile = Join-Path $DataDir "steam_names.json"
 
 # ---------- Utilità ----------
 function Brush($hex) { (New-Object Windows.Media.BrushConverter).ConvertFromString($hex) }
@@ -440,19 +584,20 @@ function Load-Stats {
         $o = Get-Content $StatsFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
         if ($null -ne $o.total) { $script:totalSec = [double]$o.total }
         if ($o.games) { foreach ($pr in $o.games.PSObject.Properties) { $script:gameSec[$pr.Name] = [double]$pr.Value } }
+        if ($o.last)  { foreach ($pr in $o.last.PSObject.Properties)  { $script:lastPlayed[$pr.Name] = [string]$pr.Value } }
     } catch {}
 }
 function Save-Stats {
     try {
         New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
-        @{ total = $script:totalSec; games = $script:gameSec } | ConvertTo-Json -Depth 3 | Set-Content $StatsFile -Encoding UTF8
+        @{ total = $script:totalSec; games = $script:gameSec; last = $script:lastPlayed } | ConvertTo-Json -Depth 3 | Set-Content $StatsFile -Encoding UTF8
     } catch {}
 }
 function Show-Total {
     $g = $script:selected
-    $mine = 0.0
-    if ($g -and $script:gameSec.ContainsKey($g.Id)) { $mine = $script:gameSec[$g.Id] }
-    $lblTotal.Text = "Su questo gioco: " + (Fmt-Hours $mine) + "   ·   Totale: " + (Fmt-Hours $script:totalSec)
+    if (-not $g) { return }
+    $i = Get-GameInfo $g
+    $lblTotal.Text = "Giocato: " + (Fmt-Hours $i.Sec) + "   ·   Ultima volta: " + (Fmt-Ago $i.Last) + "   ·   Totale con Stellar: " + (Fmt-Hours $script:totalSec)
 }
 
 function Save-Settings {
@@ -466,6 +611,7 @@ function Save-Settings {
             updateUrl = $txtUpdateUrl.Text; autoUpdate = [bool]$chkAutoUpdate.IsChecked
             perfPlan = $script:perfPlan
             steamLinked = $script:steamLinked; steamName = $script:steamName
+            favs = @($script:favs)
         } | ConvertTo-Json | Set-Content $SettingsFile -Encoding UTF8
     } catch {}
 }
@@ -488,6 +634,7 @@ function Load-Settings {
         if ($s.perfPlan) { $script:perfPlan = [string]$s.perfPlan }
         if ($null -ne $s.steamLinked) { $script:steamLinked = [bool]$s.steamLinked }
         if ($s.steamName) { $script:steamName = [string]$s.steamName }
+        if ($s.favs) { foreach ($f in @($s.favs)) { if ($f) { [void]$script:favs.Add([string]$f) } } }
         if ($null -ne $s.autoUpdate) { $chkAutoUpdate.IsChecked = [bool]$s.autoUpdate }
         if ($s.selectedId) {
             $f = $script:Library | Where-Object { $_.Id -eq $s.selectedId } | Select-Object -First 1
@@ -629,7 +776,7 @@ function Get-XboxGames {
 function Rebuild-Library {
     $list = New-Object System.Collections.Generic.List[object]
     $ids = @{}
-    $all = @($BuiltIn) + @($script:scanned) + @($script:manual)
+    $all = @($BuiltIn) + @($script:scanned) + @($script:manual) + @($script:owned)
     foreach ($g in $all) {
         if ($g -and $g.Id -and -not $ids.ContainsKey($g.Id)) { $ids[$g.Id] = $true; $list.Add($g) }
     }
@@ -638,7 +785,7 @@ function Rebuild-Library {
 function Save-Library {
     try {
         New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
-        @{ scanned = @($script:scanned); manual = @($script:manual) } | ConvertTo-Json -Depth 4 | Set-Content $LibFile -Encoding UTF8
+        @{ scanned = @($script:scanned); manual = @($script:manual); owned = @($script:owned) } | ConvertTo-Json -Depth 4 | Set-Content $LibFile -Encoding UTF8
     } catch {}
 }
 function Load-Library {
@@ -647,6 +794,7 @@ function Load-Library {
             $j = Get-Content $LibFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
             $script:scanned = @(@($j.scanned) | Where-Object { $_ })
             $script:manual  = @(@($j.manual)  | Where-Object { $_ })
+            $script:owned   = @(@($j.owned)   | Where-Object { $_ })
         } catch {}
     }
     Rebuild-Library
@@ -658,43 +806,342 @@ function Scan-Library {
         foreach ($g in @(& $fn)) { if ($g) { $res.Add($g) } }
     }
     $script:scanned = @($res)
-    Save-Library; Rebuild-Library; Render-Library
+    Load-SteamLocal
+    Save-Library; Rebuild-Library; Render-Library; Render-Recent
     Log ("Libreria aggiornata: {0} giochi trovati" -f $res.Count)
 }
 
-function New-GameCard($g) {
+# ---------- Dati di Steam sul PC (ore, ultima partita, giochi del tuo account) ----------
+function Load-SteamLocal {
+    $script:steamApps = @{}
+    if (-not $script:steamRoot) { $script:steamRoot = Get-SteamRoot }
+    if (-not $script:steamRoot) { return }
+    $u = Get-SteamUser
+    if (-not $u) { return }
+    try {
+        $acc = [string](([uint64]$u.Id) - [uint64]76561197960265728)
+        $f = Join-Path $script:steamRoot "userdata\$acc\config\localconfig.vdf"
+        if (-not (Test-Path $f)) { return }
+        $d = [Stellar.Vdf]::Parse([IO.File]::ReadAllText($f))
+        $apps = $d['UserLocalConfigStore']['Software']['Valve']['Steam']['apps']
+        if (-not $apps) { return }
+        foreach ($k in @($apps.Keys)) {
+            $a = $apps[$k]
+            if ($a -isnot [System.Collections.IDictionary]) { continue }
+            $pt = 0; $lp = [long]0
+            if ($a.ContainsKey('Playtime'))   { [void][int]::TryParse([string]$a['Playtime'], [ref]$pt) }
+            if ($a.ContainsKey('LastPlayed')) { [void][long]::TryParse([string]$a['LastPlayed'], [ref]$lp) }
+            $script:steamApps[[string]$k] = @{ Playtime = $pt; LastPlayed = $lp }
+        }
+    } catch {}
+}
+function Load-Names {
+    $h = @{}
+    if (Test-Path $NamesFile) {
+        try {
+            $j = Get-Content $NamesFile -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($p in $j.PSObject.Properties) { $h[$p.Name] = @{ name = [string]$p.Value.name; type = [string]$p.Value.type } }
+        } catch {}
+    }
+    return $h
+}
+function Save-Names($h) {
+    try { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null; $h | ConvertTo-Json -Depth 3 | Set-Content $NamesFile -Encoding UTF8 } catch {}
+}
+# Giochi del tuo account Steam che non sono installati su questo PC
+function Get-SteamOwned {
+    Load-SteamLocal
+    if ($script:steamApps.Count -eq 0) { Log "Prima premi Collega Steam (con Steam aperto e il tuo account dentro)."; return }
+    $installed = @{}
+    foreach ($g in @($BuiltIn) + @($script:scanned)) { if ($g) { $installed[$g.Id] = $true } }
+    $names = Load-Names
+    $todo = @($script:steamApps.Keys | Where-Object { -not $installed.ContainsKey("steam:$_") -and -not $names.ContainsKey($_) })
+    $max = 60; $n = 0
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    foreach ($id in $todo) {
+        if ($n -ge $max) { break }
+        $n++
+        $lblLibInfo.Text = "Cerco i nomi dei giochi... $n / $([math]::Min($max, $todo.Count))"; Flush-UI
+        try {
+            $r = Invoke-RestMethod -Uri "https://store.steampowered.com/api/appdetails?appids=$id&filters=basic" -TimeoutSec 8 -ErrorAction Stop
+            $e = $r."$id"
+            if ($e -and $e.success -and $e.data) { $names[$id] = @{ name = [string]$e.data.name; type = [string]$e.data.type } }
+            else { $names[$id] = @{ name = ''; type = 'none' } }
+        } catch { $n--; break }
+    }
+    Save-Names $names
+    $list = New-Object System.Collections.Generic.List[object]
+    foreach ($id in @($script:steamApps.Keys)) {
+        if ($installed.ContainsKey("steam:$id")) { continue }
+        $nm = $names[$id]
+        if (-not $nm -or $nm.type -ne 'game' -or -not $nm.name) { continue }
+        $list.Add([pscustomobject]@{ Id = "steam:$id"; Name = $nm.name; Source = 'Steam'; Launch = "steam://rungameid/$id"
+                                     Process = ''; Dir = ''; Installed = $false })
+    }
+    $script:owned = @($list)
+    Save-Library; Rebuild-Library; Render-Library
+    $left = $todo.Count - $n
+    $msg = "Giochi Steam non installati trovati: {0}" -f $list.Count
+    if ($left -gt 0) { $msg += " (premi di nuovo per controllarne altri $left)" }
+    Log $msg
+}
+
+# ---------- Copertine e informazioni ----------
+function Is-Installed($g) { -not ($g.PSObject.Properties['Installed'] -and $g.Installed -eq $false) }
+function Get-SteamAppId($g) { if ($g -and ([string]$g.Id) -like 'steam:*') { return ([string]$g.Id).Substring(6) }; return $null }
+function Find-SteamAsset($id, $file) {
+    $key = "$id|$file"
+    if ($script:assetCache.ContainsKey($key)) { return $script:assetCache[$key] }
+    $res = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/$id/$file"
+    if ($script:steamRoot) {
+        $lc = Join-Path $script:steamRoot 'appcache\librarycache'
+        $flat = Join-Path $lc ("{0}_{1}" -f $id, $file)
+        if (Test-Path $flat) { $res = $flat }
+        else {
+            $d = Join-Path $lc $id
+            if (Test-Path $d) {
+                $f = Get-ChildItem $d -Recurse -Filter $file -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($f) { $res = $f.FullName }
+            }
+        }
+    }
+    $script:assetCache[$key] = $res
+    return $res
+}
+function Get-Bitmap($src, $w) {
+    if (-not $src) { return $null }
+    $key = "$src|$w"
+    if ($script:imgCache.ContainsKey($key)) { return $script:imgCache[$key] }
+    try {
+        $bi = New-Object Windows.Media.Imaging.BitmapImage
+        $bi.BeginInit()
+        $bi.UriSource = New-Object Uri $src
+        if ($w) { $bi.DecodePixelWidth = $w }
+        if ($src -notlike 'http*') { $bi.CacheOption = 'OnLoad' }
+        $bi.EndInit()
+        $script:imgCache[$key] = $bi
+        return $bi
+    } catch { return $null }
+}
+function Get-ExeIcon($path) {
+    $key = "ico|$path"
+    if ($script:imgCache.ContainsKey($key)) { return $script:imgCache[$key] }
+    try {
+        if (-not $path -or -not (Test-Path $path)) { return $null }
+        $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
+        $src = [System.Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon($ico.Handle, [System.Windows.Int32Rect]::Empty,
+                   [System.Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions())
+        $script:imgCache[$key] = $src
+        return $src
+    } catch { return $null }
+}
+function Get-GameInfo($g) {
+    $sec = 0.0; $last = $null
+    if ($script:gameSec.ContainsKey($g.Id)) { $sec = [double]$script:gameSec[$g.Id] }
+    if ($script:lastPlayed.ContainsKey($g.Id)) {
+        try { $last = [datetime]::Parse($script:lastPlayed[$g.Id], [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime() } catch {}
+    }
+    $id = Get-SteamAppId $g
+    if ($id -and $script:steamApps.ContainsKey($id)) {
+        $a = $script:steamApps[$id]
+        if (($a.Playtime * 60.0) -gt $sec) { $sec = $a.Playtime * 60.0 }
+        if ($a.LastPlayed -gt 0) {
+            $d = [DateTimeOffset]::FromUnixTimeSeconds($a.LastPlayed).LocalDateTime
+            if (-not $last -or $d -gt $last) { $last = $d }
+        }
+    }
+    return @{ Sec = $sec; Last = $last }
+}
+function Fmt-Ago($d) {
+    if (-not $d) { return "mai" }
+    $days = ((Get-Date).Date - $d.Date).Days
+    if ($days -le 0) { return "oggi" }
+    if ($days -eq 1) { return "ieri" }
+    if ($days -lt 7) { return "$days giorni fa" }
+    return $d.ToString('d MMM yyyy', [Globalization.CultureInfo]::GetCultureInfo('it-IT'))
+}
+function New-Grad($c1, $c2) {
+    $a = [Windows.Media.ColorConverter]::ConvertFromString($c1); $b = [Windows.Media.ColorConverter]::ConvertFromString($c2)
+    return (New-Object Windows.Media.LinearGradientBrush -ArgumentList $a, $b, 55.0)
+}
+function Toggle-Fav($g) {
+    if (-not $g) { return }
+    if ($script:favs.Contains($g.Id)) { [void]$script:favs.Remove($g.Id); Log "Tolto dai preferiti: $($g.Name)" }
+    else { [void]$script:favs.Add($g.Id); Log "Aggiunto ai preferiti: $($g.Name)" }
+    Save-Settings
+    Update-GameActions $script:selected
+    Render-Library; Render-Recent
+}
+
+function New-GameCard($g, $w, $h, $small) {
+    $inst = Is-Installed $g
     $b = New-Object Windows.Controls.Button
     $b.Style = $win.Resources['Card']
-    $b.Width = 190; $b.Height = 74
     $b.Margin = '0,0,10,10'
-    $b.Padding = '14,8,14,8'
     $sel = ($script:selected -and $script:selected.Id -eq $g.Id)
-    $b.Background = Brush $(if ($sel) { '#3B2A66' } else { '#14171E' })
+    $b.BorderBrush = Brush $(if ($sel) { '#A855F7' } else { '#00000000' })
     $sp = New-Object Windows.Controls.StackPanel
+    $grid = New-Object Windows.Controls.Grid
+    $grid.Width = $w; $grid.Height = $h
+
+    # Sfondo di riserva: colore + nome, se la copertina non c'e'
+    $ph = New-Object Windows.Controls.Border
+    $ph.CornerRadius = 10
+    $cols = switch ($g.Source) { 'Steam' { '#3B1F6E', '#120A22' } 'Epic' { '#2E2A3F', '#0E0C15' } 'Xbox' { '#1F3B2A', '#0A140E' } 'GOG' { '#4C1D95', '#160A2A' } default { '#5B21B6', '#140A26' } }
+    $ph.Background = New-Grad $cols[0] $cols[1]
+    $pst = New-Object Windows.Controls.StackPanel
+    $pst.VerticalAlignment = 'Center'; $pst.Margin = '10'
+    if ($g.Source -eq 'Manuale' -or $g.Source -eq 'GOG') {
+        $ic = Get-ExeIcon ([string]$g.Launch)
+        if ($ic) { $im = New-Object Windows.Controls.Image; $im.Source = $ic; $im.Width = 40; $im.Height = 40; $im.Margin = '0,0,0,8'; [void]$pst.Children.Add($im) }
+    }
+    $tn = New-Object Windows.Controls.TextBlock
+    $tn.Text = $g.Name; $tn.Foreground = Brush '#F3EEFF'; $tn.FontWeight = 'Bold'; $tn.TextWrapping = 'Wrap'; $tn.TextAlignment = 'Center'
+    $tn.FontSize = $(if ($small) { 12 } else { 15 })
+    [void]$pst.Children.Add($tn)
+    $ph.Child = $pst
+    [void]$grid.Children.Add($ph)
+
+    # Copertina vera (Steam): presa dalla cache di Steam sul PC, altrimenti da internet
+    $id = Get-SteamAppId $g
+    if ($id) {
+        $bmp = Get-Bitmap (Find-SteamAsset $id 'library_600x900.jpg') 300
+        if ($bmp) {
+            $cv = New-Object Windows.Controls.Border
+            $cv.CornerRadius = 10
+            $ib = New-Object Windows.Media.ImageBrush -ArgumentList $bmp
+            $ib.Stretch = 'UniformToFill'
+            $cv.Background = $ib
+            [void]$grid.Children.Add($cv)
+        }
+    }
+    if ($script:favs.Contains($g.Id)) {
+        $st = New-Object Windows.Controls.TextBlock
+        $st.Text = [string][char]0x2605; $st.FontFamily = 'Segoe UI Symbol'; $st.Foreground = Brush '#FDE68A'; $st.FontSize = 16
+        $st.HorizontalAlignment = 'Right'; $st.VerticalAlignment = 'Top'; $st.Margin = '0,6,8,0'
+        [void]$grid.Children.Add($st)
+    }
+    if (-not $inst) {
+        $grid.Opacity = 0.55
+        $tag = New-Object Windows.Controls.Border
+        $tag.Background = Brush '#CC09060F'; $tag.CornerRadius = 6; $tag.Padding = '6,2'
+        $tag.HorizontalAlignment = 'Left'; $tag.VerticalAlignment = 'Bottom'; $tag.Margin = '6'
+        $tt = New-Object Windows.Controls.TextBlock; $tt.Text = 'DA INSTALLARE'; $tt.FontSize = 10; $tt.FontWeight = 'Bold'; $tt.Foreground = Brush '#E9DDFF'
+        $tag.Child = $tt
+        [void]$grid.Children.Add($tag)
+    }
+    [void]$sp.Children.Add($grid)
+
     $t1 = New-Object Windows.Controls.TextBlock
-    $t1.Text = $g.Name; $t1.Foreground = Brush '#FFFFFF'; $t1.FontSize = 13; $t1.FontWeight = 'SemiBold'
-    $t1.TextTrimming = 'CharacterEllipsis'; $t1.MaxWidth = 160
-    $t2 = New-Object Windows.Controls.TextBlock
-    $t2.Text = $g.Source; $t2.FontSize = 11; $t2.Margin = '0,3,0,0'
-    $col = switch ($g.Source) { 'Steam' { '#66C0F4' } 'Epic' { '#E5E7EB' } 'Xbox' { '#52B043' } 'GOG' { '#B388FF' } default { '#9AA3B2' } }
-    $t2.Foreground = Brush $col
-    [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2)
+    $t1.Text = $g.Name; $t1.Foreground = Brush '#FFFFFF'; $t1.FontSize = $(if ($small) { 11 } else { 13 }); $t1.FontWeight = 'SemiBold'
+    $t1.TextTrimming = 'CharacterEllipsis'; $t1.MaxWidth = $w; $t1.Margin = '2,6,2,0'
+    [void]$sp.Children.Add($t1)
+    if (-not $small) {
+        $i = Get-GameInfo $g
+        $t2 = New-Object Windows.Controls.TextBlock
+        $t2.Text = "{0}  ·  {1}" -f $g.Source, $(if ($i.Sec -gt 0) { (Fmt-Hours $i.Sec) + ', ' + (Fmt-Ago $i.Last) } else { 'mai giocato' })
+        $t2.FontSize = 11; $t2.Margin = '2,2,2,2'; $t2.Foreground = Brush '#9D8FC0'
+        $t2.TextTrimming = 'CharacterEllipsis'; $t2.MaxWidth = $w
+        [void]$sp.Children.Add($t2)
+    }
     $b.Content = $sp
     $b.Tag = $g
+    $b.ToolTip = $g.Name
     $b.Add_Click({ param($s, $e) Select-Game $s.Tag })
+
+    # Menu con il tasto destro
+    $cm = New-Object Windows.Controls.ContextMenu
+    $items = @(
+        @{ T = $(if ($inst) { 'Gioca (ottimizzato)' } else { 'Installa' }); A = { param($s, $e) Select-Game $s.Tag; Start-Game $s.Tag $true } },
+        @{ T = $(if ($script:favs.Contains($g.Id)) { 'Togli dai preferiti' } else { 'Aggiungi ai preferiti' }); A = { param($s, $e) Toggle-Fav $s.Tag } },
+        @{ T = 'Apri cartella'; A = { param($s, $e) Open-GameFolder $s.Tag } }
+    )
+    if ($id) { $items += @{ T = 'Pagina del negozio'; A = { param($s, $e) Open-Uri ("steam://store/" + (Get-SteamAppId $s.Tag)) 'Steam' } } }
+    if ($g.Source -eq 'Manuale') { $items += @{ T = 'Rimuovi da Stellar'; A = { param($s, $e) Remove-Manual $s.Tag } } }
+    foreach ($it in $items) {
+        $mi = New-Object Windows.Controls.MenuItem
+        $mi.Header = $it.T; $mi.Tag = $g
+        $mi.Add_Click($it.A)
+        [void]$cm.Items.Add($mi)
+    }
+    $b.ContextMenu = $cm
     return $b
+}
+
+
+function Render-Recent {
+    $wpRecent.Children.Clear()
+    $items = @($script:Library | ForEach-Object {
+        $i = Get-GameInfo $_
+        if ($i.Last) { [pscustomobject]@{ G = $_; Last = $i.Last } }
+    } | Sort-Object Last -Descending | Select-Object -First 8)
+    foreach ($it in $items) { [void]$wpRecent.Children.Add((New-GameCard $it.G 100 150 $true)) }
+    $lblNoRecent.Visibility = $(if ($items.Count -gt 0) { 'Collapsed' } else { 'Visible' })
+}
+
+function Open-Uri($u, $what) { try { Start-Process $u } catch { Log "$what non trovato su questo PC." } }
+function Open-GameFolder($g) {
+    if ($g -and $g.Dir -and (Test-Path ([string]$g.Dir))) { Start-Process explorer.exe ([string]$g.Dir) }
+    else { Log "Cartella del gioco non trovata." }
+}
+function Remove-Manual($g) {
+    if ($g -and $g.Source -eq 'Manuale') {
+        $script:manual = @(@($script:manual) | Where-Object { $_ -and $_.Id -ne $g.Id })
+        Save-Library; Rebuild-Library
+        if ($script:selected -and $script:selected.Id -eq $g.Id) { $script:selected = $BuiltIn }
+        Render-Library; Render-Recent
+        Log "Gioco rimosso: $($g.Name)"
+    } else { Log "Si possono rimuovere solo i giochi aggiunti a mano." }
+}
+function Uninstall-Game($g) {
+    if (-not $g) { return }
+    $id = Get-SteamAppId $g
+    switch ($g.Source) {
+        'Steam'   { Open-Uri "steam://uninstall/$id" 'Steam' }
+        'Epic'    { Open-Uri 'com.epicgames.launcher://library' 'Epic Games'; Log "In Epic: tre puntini sul gioco, poi Disinstalla." }
+        'Manuale' { Remove-Manual $g }
+        default   { Open-Uri 'ms-settings:appsfeatures' 'Impostazioni'; Log "Cerca il gioco nell'elenco e premi Disinstalla." }
+    }
+}
+function Update-GameActions($g) {
+    if (-not $g) { return }
+    $inst = Is-Installed $g
+    $isSteam = [bool](Get-SteamAppId $g)
+    $btnFav.Content = $(if ($script:favs.Contains($g.Id)) { [string][char]0x2605 } else { [string][char]0x2606 })
+    $btnStart.Content = $(if ($inst) { [string][char]0x25B6 + "  AVVIA OTTIMIZZATO" } else { "INSTALLA CON STEAM" })
+    $btnPlain.Visibility = $(if ($inst) { 'Visible' } else { 'Collapsed' })
+    $btnGFolder.Visibility = $(if ($inst -and $g.Dir) { 'Visible' } else { 'Collapsed' })
+    $btnGVerify.Visibility = $(if ($inst -and $isSteam) { 'Visible' } else { 'Collapsed' })
+    $btnGStore.Visibility = $(if ($isSteam) { 'Visible' } else { 'Collapsed' })
+    $btnGUninstall.Visibility = $(if ($inst) { 'Visible' } else { 'Collapsed' })
+    $btnGUninstall.Content = $(if ($g.Source -eq 'Manuale') { 'Rimuovi da Stellar' } else { 'Disinstalla' })
+    # Immagine grande del gioco sullo sfondo
+    $hero = $null
+    if ($isSteam) { $hero = Get-Bitmap (Find-SteamAsset (Get-SteamAppId $g) 'library_hero.jpg') 1400 }
+    if ($hero) {
+        $ib = New-Object Windows.Media.ImageBrush -ArgumentList $hero
+        $ib.Stretch = 'UniformToFill'; $ib.AlignmentX = 'Right'
+        $heroBg.Background = $ib
+    } else { $heroBg.Background = New-Grad '#4C1D95' '#0B0714' }
 }
 
 function Render-Library {
     $wpGames.Children.Clear()
     $q = $txtSearch.Text.Trim()
+    $f = $script:filter
     $items = @($script:Library | Where-Object {
-        ($script:filter -eq 'Tutti' -or $_.Source -eq $script:filter) -and (-not $q -or $_.Name -like "*$q*")
-    } | Sort-Object Name)
-    foreach ($g in $items) { [void]$wpGames.Children.Add((New-GameCard $g)) }
-    $lblLibInfo.Text = ("{0} giochi mostrati su {1}" -f $items.Count, @($script:Library).Count)
-    foreach ($fb in @($fAll, $fSteam, $fEpic, $fXbox, $fGog, $fManual)) {
-        $fb.Background = Brush $(if ($fb.Tag -eq $script:filter) { '#A855F7' } else { '#1B1F27' })
+        $g = $_
+        $ok = $true
+        if ($f -eq 'Preferiti') { $ok = $script:favs.Contains($g.Id) }
+        elseif ($f -eq 'Installati') { $ok = (Is-Installed $g) }
+        elseif ($f -ne 'Tutti') { $ok = ($g.Source -eq $f) }
+        $ok -and (-not $q -or $g.Name -like "*$q*")
+    } | Sort-Object @{ Expression = { -not (Is-Installed $_) } }, @{ Expression = { -not $script:favs.Contains($_.Id) } }, Name)
+    foreach ($g in $items) { [void]$wpGames.Children.Add((New-GameCard $g 150 225 $false)) }
+    $nInst = @($script:Library | Where-Object { Is-Installed $_ }).Count
+    $lblLibInfo.Text = ("{0} mostrati  ·  {1} installati  ·  {2} in tutto" -f $items.Count, $nInst, @($script:Library).Count)
+    foreach ($fb in @($fAll, $fFav, $fInst, $fSteam, $fEpic, $fXbox, $fGog, $fManual)) {
+        $fb.Background = Brush $(if ($fb.Tag -eq $script:filter) { '#A855F7' } else { '#24193A' })
     }
 }
 
@@ -702,10 +1149,12 @@ function Select-Game($g) {
     if (-not $g) { return }
     $script:selected = $g
     $lblGameName.Text = $g.Name.ToUpper()
-    $lblGameSrc.Text  = $g.Source.ToUpper()
+    $lblGameSrc.Text  = $g.Source.ToUpper() + $(if (Is-Installed $g) { '' } else { '  ·  NON INSTALLATO' })
     Show-Total
+    Update-GameActions $g
     Save-Settings
     Show-Panel 'Home'
+    Render-Recent
     $lblToast.Text = "Selezionato: " + $g.Name
 }
 
@@ -882,10 +1331,10 @@ function Show-Panel($k) {
     foreach ($key in @($panels.Keys)) {
         if ($key -eq $k) {
             $panels[$key].Visibility = 'Visible'; $pills[$key].Visibility = 'Visible'
-            $navs[$key].Background = Brush '#A855F7'; $navs[$key].Foreground = Brush '#FFFFFF'; $navs[$key].Tag = 'active'
+            $navs[$key].Background = Brush '#2A1B47'; $navs[$key].Foreground = Brush '#FFFFFF'; $navs[$key].Tag = 'active'
         } else {
             $panels[$key].Visibility = 'Collapsed'; $pills[$key].Visibility = 'Collapsed'
-            $navs[$key].Background = Brush '#181C24'; $navs[$key].Foreground = Brush '#C9CED8'; $navs[$key].Tag = ''
+            $navs[$key].Background = Brush '#00000000'; $navs[$key].Foreground = Brush '#B9AED3'; $navs[$key].Tag = ''
         }
     }
     $lblTitle.Text = $titles[$k]
@@ -957,6 +1406,12 @@ function Run-Optimizations {
 
 function Start-Game($g, $optimize) {
     if (-not $g) { return }
+    if (-not (Is-Installed $g)) {
+        $id = Get-SteamAppId $g
+        if ($id) { Open-Uri "steam://install/$id" 'Steam'; Log "Steam apre l'installazione di $($g.Name). Quando finisce premi Aggiorna libreria." }
+        return
+    }
+    $script:lastPlayed[$g.Id] = (Get-Date).ToUniversalTime().ToString('o'); Save-Stats
     $script:cur = $g
     $script:optimized = [bool]$optimize
     $btnStart.IsEnabled = $false; $btnPlain.IsEnabled = $false
@@ -977,7 +1432,9 @@ function End-Session {
         $script:totalSec += $sec
         $id = $script:cur.Id
         if ($script:gameSec.ContainsKey($id)) { $script:gameSec[$id] += $sec } else { $script:gameSec[$id] = $sec }
+        $script:lastPlayed[$id] = (Get-Date).ToUniversalTime().ToString('o')
         Save-Stats
+        Render-Recent
         $script:sessionStart = $null
         Show-Total
     }
@@ -1117,7 +1574,7 @@ $chkLed.Add_Click({ Update-Led; Save-Settings })
 $btnScan.Add_Click({ Scan-Library })
 $btnSteamLink.Add_Click({ Connect-Steam })
 $txtSearch.Add_TextChanged({ Render-Library })
-foreach ($fb in @($fAll, $fSteam, $fEpic, $fXbox, $fGog, $fManual)) {
+foreach ($fb in @($fAll, $fFav, $fInst, $fSteam, $fEpic, $fXbox, $fGog, $fManual)) {
     $fb.Add_Click({ param($s, $e) $script:filter = $s.Tag; Render-Library })
 }
 $btnAddGame.Add_Click({
@@ -1134,17 +1591,20 @@ $btnAddGame.Add_Click({
         Log "Gioco aggiunto: $name"
     }
 })
-$btnRemoveGame.Add_Click({
-    $g = $script:selected
-    if ($g -and $g.Source -eq 'Manuale') {
-        $script:manual = @(@($script:manual) | Where-Object { $_ -and $_.Id -ne $g.Id })
-        Save-Library; Rebuild-Library
-        $script:selected = $BuiltIn
-        Select-Game $BuiltIn
-        Show-Panel 'Lib'
-        Log "Gioco rimosso: $($g.Name)"
-    } else { Log "Si possono rimuovere solo i giochi aggiunti a mano." }
-})
+$btnRemoveGame.Add_Click({ Remove-Manual $script:selected })
+$btnOwned.Add_Click({ Get-SteamOwned })
+$btnAllGames.Add_Click({ Show-Panel 'Lib' })
+$btnFav.Add_Click({ Toggle-Fav $script:selected })
+$btnGFolder.Add_Click({ Open-GameFolder $script:selected })
+$btnGVerify.Add_Click({ $id = Get-SteamAppId $script:selected; if ($id) { Open-Uri "steam://validate/$id" 'Steam' } })
+$btnGStore.Add_Click({ $id = Get-SteamAppId $script:selected; if ($id) { Open-Uri "steam://store/$id" 'Steam' } })
+$btnGUninstall.Add_Click({ Uninstall-Game $script:selected })
+foreach ($b in @($scSteamStore, $scSteamStore2))     { $b.Add_Click({ Open-Uri 'steam://store' 'Steam' }) }
+foreach ($b in @($scSteamFriends, $scSteamFriends2)) { $b.Add_Click({ Open-Uri 'steam://open/friends' 'Steam' }) }
+foreach ($b in @($scSteamDl, $scSteamDl2))           { $b.Add_Click({ Open-Uri 'steam://open/downloads' 'Steam' }) }
+$scSteamLib.Add_Click({ Open-Uri 'steam://open/games' 'Steam' })
+foreach ($b in @($scEpicStore, $scEpicStore2))       { $b.Add_Click({ Open-Uri 'com.epicgames.launcher://store' 'Epic Games' }) }
+foreach ($b in @($scEpicLib, $scEpicLib2))           { $b.Add_Click({ Open-Uri 'com.epicgames.launcher://library' 'Epic Games' }) }
 
 # Strumenti
 $btnRam.Add_Click({ $c = Trim-Ram; Log "RAM alleggerita su $c programmi"; Update-Stats; Refresh-Top })
@@ -1268,8 +1728,19 @@ $navCloud.Add_Click({ Show-Panel 'Cloud' })
 $navSys.Add_Click({ Show-Panel 'Sys' })
 $btnClose.Add_Click({ $win.Close() })
 $btnMin.Add_Click({ $win.WindowState = 'Minimized' })
-$win.Add_StateChanged({ Update-Led })
-$win.Add_MouseLeftButtonDown({ try { $win.DragMove() } catch {} })
+function Toggle-Max { if ($win.WindowState -eq 'Maximized') { $win.WindowState = 'Normal' } else { $win.WindowState = 'Maximized' } }
+$btnMax.Add_Click({ Toggle-Max })
+# Ingrandita: non copre la barra delle applicazioni e toglie gli angoli arrotondati
+$win.MaxHeight = [System.Windows.SystemParameters]::WorkArea.Height + 14
+$win.Add_StateChanged({
+    if ($win.WindowState -eq 'Maximized') { $ledBorder.Margin = '7'; $ledBorder.CornerRadius = 0; $btnMax.Content = [string][char]0x2750; $btnMax.ToolTip = 'Rimpicciolisci' }
+    else { $ledBorder.Margin = '0'; $ledBorder.CornerRadius = 20; $btnMax.Content = [string][char]0x2610; $btnMax.ToolTip = 'Ingrandisci' }
+    Update-Led
+})
+$win.Add_MouseLeftButtonDown({ param($s, $e)
+    if ($e.ClickCount -eq 2) { Toggle-Max; return }
+    if ($win.WindowState -ne 'Maximized') { try { $win.DragMove() } catch {} }
+})
 $win.Add_Closing({ Save-Settings; Save-Stats; $timer.Stop(); $statTimer.Stop(); $ledTimer.Stop(); End-Session; Restore-Power })
 
 # ---------- Avvio ----------
@@ -1282,15 +1753,18 @@ if (Test-Path $LogoFile) {
     } catch {}
 }
 Init-Led
+$script:steamRoot = Get-SteamRoot
 Load-Library
 Load-Settings
 Load-Stats
+Load-SteamLocal
 Select-Game $script:selected
 Update-SteamButton
 Update-Badge
 Update-Stats
 Update-Led
 $lblVersion.Text = "AGGIORNAMENTI ONLINE   ·   versione installata: $AppVersion"
+$lblVerSide.Text = "Stellar $AppVersion"
 $startTimer = New-Object Windows.Threading.DispatcherTimer
 $startTimer.Interval = [TimeSpan]::FromSeconds(3)
 $startTimer.Add_Tick({

@@ -2,6 +2,8 @@
 
 Libreria giochi per Windows (Steam, Epic, GOG, Xbox e giochi aggiunti a mano) con ottimizzazione automatica del PC prima di giocare.
 
+Funzioni principali (2.5.5): copertine dei giochi, ore giocate e ultima partita, giocati di recente, preferiti, pulsanti del gioco (cartella, verifica file, negozio, disinstalla), giochi Steam del tuo account non installati, scorciatoie a Steam ed Epic, collegamento all'account Steam già aperto sul PC, finestra ingrandibile.
+
 ## Installazione (una volta sola)
 
 1. Su questa pagina premi **Code** e poi **Download ZIP**.
@@ -17,4 +19,4 @@ All'apertura il launcher controlla questo repository e, se c'è una versione pi�
 
 ## Dove sono i dati
 
-`%APPDATA%\StellarLauncher\`: `library.json` (giochi), `stats.json` (ore di gioco), `settings.json` (impostazioni). Gli aggiornamenti e la reinstallazione non li toccano.
+`%APPDATA%\StellarLauncher\`: `library.json` (giochi), `stats.json` (ore di gioco e ultime partite), `settings.json` (impostazioni e preferiti), `steam_names.json` (nomi dei giochi Steam, si ricrea da solo). Gli aggiornamenti e la reinstallazione non li toccano.
