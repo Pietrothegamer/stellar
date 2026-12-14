@@ -1,5 +1,5 @@
 {
   "version": "2.5",
-  "notes": "Piano energetico corretto (funziona anche sui portatili) e aggiornamenti automatici da GitHub solo verso versioni più nuove.",
+  "notes": "Nuovo pulsante Collega Steam: i giochi Steam installati si caricano da soli. Piano energetico corretto e aggiornamenti automatici da GitHub.",
   "files": ["Stellar_Launcher.ps1", "Stellar_Logo.png", "Stellar.ico", "Avvia_Stellar.vbs"]
 }

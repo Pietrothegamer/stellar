@@ -245,6 +245,7 @@ $xaml = @'
               <Button x:Name="fManual" Tag="Manuale" Style="{StaticResource Btn}" Content="Manuali" Padding="14,6" Background="#1B1F27" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+              <Button x:Name="btnSteamLink" Style="{StaticResource Btn}" Content="Collega Steam" Background="#1B2838" Padding="16,8" Margin="0,0,8,0"/>
               <Button x:Name="btnScan" Style="{StaticResource Btn}" Content="Scansiona libreria" Background="#6D28D9" Padding="16,8" Margin="0,0,8,0"/>
               <Button x:Name="btnAddGame" Style="{StaticResource Btn}" Content="Aggiungi un gioco (.exe)" Background="#2A2F3A" Padding="16,8" Margin="0,0,8,0"/>
               <Button x:Name="btnRemoveGame" Style="{StaticResource Btn}" Content="Rimuovi selezionato" Background="#2A2F3A" Padding="16,8" Margin="0,0,14,0"/>
@@ -397,7 +398,7 @@ $names = @('ledBorder','imgLogo','navHome','navLib','navOpt','navTools','navClou
            'lblTitle','badge','lblBadge','lblToast','btnMin','btnClose',
            'lblGameSrc','lblGameName','lblStatus','lblTotal','btnStart','btnPlain',
            'lblCpu','barCpu','lblRam','barRam','lblGpu','barGpu','lblGpuSub','lblSession','txtLog',
-           'txtSearch','fAll','fSteam','fEpic','fXbox','fGog','fManual','btnScan','btnAddGame','btnRemoveGame','lblLibInfo','wpGames',
+           'txtSearch','fAll','fSteam','fEpic','fXbox','fGog','fManual','btnSteamLink','btnScan','btnAddGame','btnRemoveGame','lblLibInfo','wpGames',
            'chkClose','chkLower','chkRam','chkGameMode','chkDvr','chkLed','txtCloseApps','txtLowerApps','btnProfMax','btnProfBal','btnSave',
            'btnRam','btnTemp','btnShader','btnDns','btnPing','btnTask','btnGfx','btnPlan','btnDriver','btnBfDir','btnUpdate','btnTop','txtTop',
            'btnGfn','btnXcloud','btnLuna','btnBackup','btnRestore','btnOneDrive',
@@ -422,6 +423,8 @@ $script:Library   = @()
 $script:totalSec  = 0.0
 $script:gameSec   = @{}
 $script:ledAngle  = 0.0
+$script:steamLinked = $false
+$script:steamName = ''
 
 # ---------- Utilità ----------
 function Brush($hex) { (New-Object Windows.Media.BrushConverter).ConvertFromString($hex) }
@@ -462,6 +465,7 @@ function Save-Settings {
             selectedId = $script:selected.Id
             updateUrl = $txtUpdateUrl.Text; autoUpdate = [bool]$chkAutoUpdate.IsChecked
             perfPlan = $script:perfPlan
+            steamLinked = $script:steamLinked; steamName = $script:steamName
         } | ConvertTo-Json | Set-Content $SettingsFile -Encoding UTF8
     } catch {}
 }
@@ -482,6 +486,8 @@ function Load-Settings {
         if ($null -ne $s.chkLed)      { $chkLed.IsChecked      = [bool]$s.chkLed }
         if ($s.updateUrl -and ([string]$s.updateUrl).Trim()) { $txtUpdateUrl.Text = $s.updateUrl }
         if ($s.perfPlan) { $script:perfPlan = [string]$s.perfPlan }
+        if ($null -ne $s.steamLinked) { $script:steamLinked = [bool]$s.steamLinked }
+        if ($s.steamName) { $script:steamName = [string]$s.steamName }
         if ($null -ne $s.autoUpdate) { $chkAutoUpdate.IsChecked = [bool]$s.autoUpdate }
         if ($s.selectedId) {
             $f = $script:Library | Where-Object { $_.Id -eq $s.selectedId } | Select-Object -First 1
@@ -491,15 +497,61 @@ function Load-Settings {
 }
 
 # ---------- Libreria giochi ----------
-function Get-SteamGames {
-    $res = New-Object System.Collections.Generic.List[object]
+function Get-SteamRoot {
     $root = $null
     try { $root = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath } catch {}
     if (-not $root) {
         foreach ($c in @("${env:ProgramFiles(x86)}\Steam", "$env:ProgramFiles\Steam")) { if ($c -and (Test-Path $c)) { $root = $c; break } }
     }
+    if (-not $root) { return $null }
+    return ($root -replace '/', '\')
+}
+# Account con cui Steam e' aperto su questo PC (letto da loginusers.vdf: nessuna password)
+function Get-SteamUser {
+    $root = Get-SteamRoot
+    if (-not $root) { return $null }
+    $f = Join-Path $root 'config\loginusers.vdf'
+    if (-not (Test-Path $f)) { return $null }
+    $txt = Get-Content $f -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+    $best = $null
+    foreach ($m in [regex]::Matches([string]$txt, '"(\d{17})"\s*\{([^}]*)\}')) {
+        $body = $m.Groups[2].Value
+        $u = [pscustomobject]@{
+            Id     = $m.Groups[1].Value
+            Name   = [regex]::Match($body, '"PersonaName"\s*"([^"]*)"').Groups[1].Value
+            Recent = ($body -match '"(?i:MostRecent)"\s*"1"')
+        }
+        if (-not $best -or $u.Recent) { $best = $u }
+    }
+    return $best
+}
+function Update-SteamButton {
+    if ($script:steamLinked -and $script:steamName) { $btnSteamLink.Content = "Steam: " + $script:steamName }
+    else { $btnSteamLink.Content = "Collega Steam" }
+}
+function Connect-Steam {
+    if (-not (Get-SteamRoot)) {
+        Log "Steam non è installato su questo PC. Apro la pagina per scaricarlo."
+        Start-Process "https://store.steampowered.com/about/"; return
+    }
+    $u = Get-SteamUser
+    if (-not $u) {
+        Log "Accedi a Steam nella finestra che si apre, poi premi di nuovo Collega Steam."
+        try { Start-Process "steam://open/main" } catch {}
+        return
+    }
+    $script:steamLinked = $true
+    $script:steamName = if ($u.Name) { $u.Name } else { $u.Id }
+    Save-Settings; Update-SteamButton
+    Scan-Library
+    $n = @($script:Library | Where-Object { $_.Source -eq 'Steam' }).Count
+    Log ("Steam collegato ({0}): {1} giochi Steam pronti da ottimizzare" -f $script:steamName, $n)
+}
+
+function Get-SteamGames {
+    $res = New-Object System.Collections.Generic.List[object]
+    $root = Get-SteamRoot
     if (-not $root) { return $res }
-    $root = $root -replace '/', '\'
     $libs = New-Object System.Collections.Generic.List[string]
     $libs.Add($root)
     $vdf = Join-Path $root 'steamapps\libraryfolders.vdf'
@@ -1063,6 +1115,7 @@ $chkLed.Add_Click({ Update-Led; Save-Settings })
 
 # Libreria
 $btnScan.Add_Click({ Scan-Library })
+$btnSteamLink.Add_Click({ Connect-Steam })
 $txtSearch.Add_TextChanged({ Render-Library })
 foreach ($fb in @($fAll, $fSteam, $fEpic, $fXbox, $fGog, $fManual)) {
     $fb.Add_Click({ param($s, $e) $script:filter = $s.Tag; Render-Library })
@@ -1233,6 +1286,7 @@ Load-Library
 Load-Settings
 Load-Stats
 Select-Game $script:selected
+Update-SteamButton
 Update-Badge
 Update-Stats
 Update-Led
@@ -1241,6 +1295,8 @@ $startTimer = New-Object Windows.Threading.DispatcherTimer
 $startTimer.Interval = [TimeSpan]::FromSeconds(3)
 $startTimer.Add_Tick({
     $startTimer.Stop()
+    # Steam collegato: ricarico i giochi installati a ogni avvio, cosi' i nuovi compaiono da soli
+    if ($script:steamLinked) { try { Scan-Library } catch {} }
     if ($chkAutoUpdate.IsChecked -and $txtUpdateUrl.Text.Trim()) { Check-Update $true }
 })
 $statTimer.Start()
