@@ -16,7 +16,10 @@ $StatsFile    = Join-Path $DataDir "stats.json"
 $SettingsFile = Join-Path $DataDir "settings.json"
 $LibFile      = Join-Path $DataDir "library.json"
 $LogoFile     = Join-Path $AppDir "Stellar_Logo.png"
-$AppVersion   = "2.4"
+$AppVersion   = "2.5"
+$DefaultUpdateUrl = "https://raw.githubusercontent.com/Pietrothegamer/stellar/main/"
+$PlanHigh     = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"   # Prestazioni elevate
+$PlanUltimate = "e9a42b02-d5df-448d-aa00-03f14749eb61"   # Prestazioni ottimali
 
 $BuiltIn = [pscustomobject]@{ Id = 'steam:2807960'; Name = 'Battlefield 6'; Source = 'Steam'
                               Launch = 'steam://rungameid/2807960'; Process = 'bf6'; Dir = '' }
@@ -458,12 +461,14 @@ function Save-Settings {
             chkGameMode = [bool]$chkGameMode.IsChecked; chkDvr = [bool]$chkDvr.IsChecked; chkLed = [bool]$chkLed.IsChecked
             selectedId = $script:selected.Id
             updateUrl = $txtUpdateUrl.Text; autoUpdate = [bool]$chkAutoUpdate.IsChecked
+            perfPlan = $script:perfPlan
         } | ConvertTo-Json | Set-Content $SettingsFile -Encoding UTF8
     } catch {}
 }
 function Load-Settings {
     $txtCloseApps.Text = ($DefaultClose -join ", ")
     $txtLowerApps.Text = ($DefaultLower -join ", ")
+    $txtUpdateUrl.Text = $DefaultUpdateUrl
     if (-not (Test-Path $SettingsFile)) { return }
     try {
         $s = Get-Content $SettingsFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
@@ -475,7 +480,8 @@ function Load-Settings {
         if ($null -ne $s.chkGameMode) { $chkGameMode.IsChecked = [bool]$s.chkGameMode }
         if ($null -ne $s.chkDvr)      { $chkDvr.IsChecked      = [bool]$s.chkDvr }
         if ($null -ne $s.chkLed)      { $chkLed.IsChecked      = [bool]$s.chkLed }
-        if ($null -ne $s.updateUrl)  { $txtUpdateUrl.Text = $s.updateUrl }
+        if ($s.updateUrl -and ([string]$s.updateUrl).Trim()) { $txtUpdateUrl.Text = $s.updateUrl }
+        if ($s.perfPlan) { $script:perfPlan = [string]$s.perfPlan }
         if ($null -ne $s.autoUpdate) { $chkAutoUpdate.IsChecked = [bool]$s.autoUpdate }
         if ($s.selectedId) {
             $f = $script:Library | Where-Object { $_.Id -eq $s.selectedId } | Select-Object -First 1
@@ -652,6 +658,34 @@ function Select-Game($g) {
 }
 
 # ---------- Funzioni di sistema ----------
+function Get-ActivePlan {
+    [regex]::Match((powercfg /getactivescheme | Out-String), '[a-fA-F0-9]{8}-[a-fA-F0-9\-]{27}').Value.ToLower()
+}
+function Get-PlanList {
+    @([regex]::Matches((powercfg /list | Out-String), '[a-fA-F0-9]{8}-[a-fA-F0-9\-]{27}') | ForEach-Object { $_.Value.ToLower() })
+}
+# Trova un piano "prestazioni" che esiste davvero su questo PC (molti portatili hanno solo "Bilanciato").
+function Find-PerfPlan {
+    $list = Get-PlanList
+    foreach ($g in @($script:perfPlan, $PlanUltimate, $PlanHigh)) { if ($g -and ($list -contains $g)) { return $g } }
+    # Non c'e': provo a crearlo copiando il modello di Windows (una volta sola, poi lo ricordo nelle impostazioni)
+    foreach ($tpl in @($PlanHigh, $PlanUltimate)) {
+        $out = powercfg /duplicatescheme $tpl 2>$null | Out-String
+        $g = [regex]::Match($out, '[a-fA-F0-9]{8}-[a-fA-F0-9\-]{27}').Value.ToLower()
+        if ($g -and ((Get-PlanList) -contains $g)) { $script:perfPlan = $g; Save-Settings; return $g }
+    }
+    return $null
+}
+function Set-PerfPower {
+    $script:oldPlan = $null
+    $before = Get-ActivePlan
+    $target = Find-PerfPlan
+    if (-not $target) { Log "Piano energetico: questo PC non ha un piano Prestazioni elevate, resta quello attuale."; return }
+    if ($before -eq $target) { Log "Piano energetico: già su Prestazioni elevate."; return }
+    powercfg /setactive $target 2>$null
+    if ((Get-ActivePlan) -eq $target) { $script:oldPlan = $before; Log "Piano energetico: Prestazioni elevate" }
+    else { Log "Piano energetico: Windows non ha permesso il cambio, resta quello attuale." }
+}
 function Restore-Power {
     if ($script:oldPlan) { powercfg /setactive $script:oldPlan 2>$null; $script:oldPlan = $null; Log "Piano energetico ripristinato." }
 }
@@ -836,9 +870,7 @@ function Invoke-GameLaunch($g) {
 }
 
 function Run-Optimizations {
-    $script:oldPlan = [regex]::Match((powercfg /getactivescheme), '[a-f0-9]{8}-[a-f0-9\-]{27}').Value
-    powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c 2>$null
-    Log "Piano energetico: Prestazioni elevate"
+    Set-PerfPower
 
     if ($chkGameMode.IsChecked) {
         try {
@@ -951,6 +983,12 @@ function Apply-Update($base, $m) {
     }
 }
 
+# $true solo se la versione online e' PIU' NUOVA di quella installata (mai tornare indietro)
+function Test-NewerVersion($remote, $local) {
+    $r = $null; $l = $null
+    if ([version]::TryParse(([string]$remote).Trim(), [ref]$r) -and [version]::TryParse(([string]$local).Trim(), [ref]$l)) { return ($r -gt $l) }
+    return $false
+}
 function Check-Update($silent) {
     $base = $txtUpdateUrl.Text.Trim()
     if (-not $base) { if (-not $silent) { Log "Inserisci prima l'indirizzo degli aggiornamenti." }; return }
@@ -958,7 +996,7 @@ function Check-Update($silent) {
     if (-not $base.EndsWith('/')) { $base += '/' }
     $m = Get-RemoteManifest $base
     if (-not $m -or -not $m.version) { if (-not $silent) { Log "Impossibile controllare gli aggiornamenti." }; return }
-    if ([string]$m.version -eq $AppVersion) { if (-not $silent) { Log "Sei già all'ultima versione ($AppVersion)." }; return }
+    if (-not (Test-NewerVersion $m.version $AppVersion)) { if (-not $silent) { Log "Sei già all'ultima versione ($AppVersion)." }; return }
     $notes = ''
     if ($m.notes) { $notes = "`r`n`r`n" + [string]$m.notes }
     $msg = "Nuova versione disponibile: {0} (tu hai la {1}).{2}`r`n`r`nLa installo e riavvio Stellar? Tengo una copia di sicurezza (.bak)." -f $m.version, $AppVersion, $notes

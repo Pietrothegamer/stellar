@@ -1,5 +1,5 @@
 {
-  "version": "2.4",
-  "notes": "Versione iniziale con aggiornamenti online.",
+  "version": "2.5",
+  "notes": "Piano energetico corretto (funziona anche sui portatili) e aggiornamenti automatici da GitHub solo verso versioni più nuove.",
   "files": ["Stellar_Launcher.ps1", "Stellar_Logo.png", "Stellar.ico", "Avvia_Stellar.vbs"]
 }

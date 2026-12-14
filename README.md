@@ -1,1 +1,20 @@
-# stellar
+# Stellar Launcher
+
+Libreria giochi per Windows (Steam, Epic, GOG, Xbox e giochi aggiunti a mano) con ottimizzazione automatica del PC prima di giocare.
+
+## Installazione (una volta sola)
+
+1. Su questa pagina premi **Code** e poi **Download ZIP**.
+2. Apri lo ZIP scaricato e premi **Estrai tutto**.
+3. Nella cartella estratta fai doppio clic su **Installa_Stellar.vbs**.
+4. Sul desktop compare l'icona **Stellar Launcher**: doppio clic per aprirlo.
+
+Se Windows mostra "Windows ha protetto il PC", premi **Ulteriori informazioni** e poi **Esegui comunque**.
+
+## Aggiornamenti
+
+All'apertura il launcher controlla questo repository e, se c'è una versione più nuova, chiede se installarla. Per pubblicare una nuova versione basta aumentare `version` in `update.json` e `$AppVersion` in `Stellar_Launcher.ps1`.
+
+## Dove sono i dati
+
+`%APPDATA%\StellarLauncher\`: `library.json` (giochi), `stats.json` (ore di gioco), `settings.json` (impostazioni). Gli aggiornamenti e la reinstallazione non li toccano.
