@@ -2,7 +2,7 @@
 
 Libreria giochi per Windows (Steam, Epic, GOG, Xbox e giochi aggiunti a mano) con ottimizzazione automatica del PC prima di giocare.
 
-Funzioni principali (2.5.5): copertine dei giochi, ore giocate e ultima partita, giocati di recente, preferiti, pulsanti del gioco (cartella, verifica file, negozio, disinstalla), giochi Steam del tuo account non installati, scorciatoie a Steam ed Epic, collegamento all'account Steam già aperto sul PC, finestra ingrandibile.
+Funzioni principali (2.5.9): cruscotto con indicatori di CPU, RAM e GPU e punteggio di ottimizzazione, ottimizzazioni a interruttori (con mouse, trasparenze, animazioni e punto di ripristino), libreria con ordinamento e vista a elenco, copertine dei giochi, ore giocate e ultima partita, giocati di recente, preferiti, pulsanti del gioco (cartella, verifica file, negozio, disinstalla), giochi Steam del tuo account non installati, scorciatoie a Steam ed Epic, collegamento all'account Steam già aperto sul PC, finestra ingrandibile.
 
 ## Installazione (una volta sola)
 
