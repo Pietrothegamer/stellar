@@ -1,5 +1,5 @@
 {
   "version": "2.5.9",
-  "notes": "Home come cruscotto (indicatori CPU, RAM, GPU, grafico e punteggio), ottimizzazioni a interruttori con mouse, trasparenze, animazioni e punto di ripristino, copertine Steam sistemate, libreria con ordinamento e vista a elenco, bordo luminoso.",
+  "notes": "Nuova grafica ispirata a Hone, Steam ed Epic: Home a cruscotto con schede, ottimizzazioni rapide, prestazioni e scorciatoie; immagine del gioco a carosello; libreria a copertine grandi con schede e pannello account e attività; barra in basso; ottimizzazioni a interruttori; copertine Steam sistemate.",
   "files": ["Stellar_Launcher.ps1", "Stellar_Logo.png", "Stellar.ico", "Avvia_Stellar.vbs"]
 }

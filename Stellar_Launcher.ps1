@@ -130,9 +130,54 @@ $xaml = @'
         </Setter.Value>
       </Setter>
     </Style>
+    <LinearGradientBrush x:Key="GlowEdge" StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#8B5CF6" Offset="0"/>
+      <GradientStop Color="#2A1B47" Offset="0.45"/>
+      <GradientStop Color="#1A1229" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="TileBg" StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="#171026" Offset="0"/>
+      <GradientStop Color="#0F0A1A" Offset="1"/>
+    </LinearGradientBrush>
+    <Style x:Key="Tab" TargetType="Button">
+      <Setter Property="Foreground" Value="#9D8FC0"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Margin" Value="0,0,22,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,2" Padding="0,6,0,8">
+              <ContentPresenter/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Quick" TargetType="Button">
+      <Setter Property="Foreground" Value="#E9DDFF"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Width" Value="96"/>
+      <Setter Property="Height" Value="84"/>
+      <Setter Property="Margin" Value="0,0,10,10"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" CornerRadius="14" Background="{StaticResource TileBg}" BorderBrush="#2A1B47" BorderThickness="1">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#A855F7"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="Tile" TargetType="Border">
-      <Setter Property="Background" Value="#130E1F"/>
-      <Setter Property="BorderBrush" Value="#231939"/>
+      <Setter Property="Background" Value="{StaticResource TileBg}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource GlowEdge}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="14"/>
       <Setter Property="Padding" Value="16"/>
@@ -281,10 +326,11 @@ $xaml = @'
       </Border>
 
       <!-- Contenuto -->
-      <Grid Grid.Column="1" Margin="24,14,22,18">
+      <Grid Grid.Column="1" Margin="24,14,22,10">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0" Margin="0,0,0,12">
@@ -307,34 +353,40 @@ $xaml = @'
 
           <!-- HOME -->
           <ScrollViewer x:Name="pnlHome" VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="0,0,6,0">
+          <StackPanel Margin="0,0,8,0">
             <StackPanel Margin="2,0,0,14">
-              <TextBlock x:Name="lblWelcome" Text="Bentornato" Foreground="White" FontSize="26" FontWeight="Bold"/>
+              <TextBlock x:Name="lblWelcome" Text="Bentornato" Foreground="White" FontSize="28" FontWeight="Bold"/>
               <TextBlock x:Name="lblWelcomeSub" Text="" Foreground="#9D8FC0" FontSize="13" Margin="0,2,0,0"/>
             </StackPanel>
-            <Grid Height="270" Margin="0,0,0,14">
+
+            <!-- In evidenza: carosello -->
+            <Grid Height="290" Margin="0,0,0,8">
               <Border x:Name="heroBg" CornerRadius="18" Background="#2A1650"/>
-              <Border CornerRadius="18" BorderBrush="#3B2A66" BorderThickness="1">
+              <Border CornerRadius="18" BorderBrush="{StaticResource GlowEdge}" BorderThickness="1">
                 <Border.Background>
                   <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                     <GradientStop Color="#F2090510" Offset="0"/>
-                    <GradientStop Color="#B3140A26" Offset="0.5"/>
-                    <GradientStop Color="#1A140A26" Offset="1"/>
+                    <GradientStop Color="#99140A26" Offset="0.55"/>
+                    <GradientStop Color="#00140A26" Offset="1"/>
                   </LinearGradientBrush>
                 </Border.Background>
               </Border>
-              <StackPanel VerticalAlignment="Bottom" Margin="26,0,26,20">
-                <TextBlock x:Name="lblGameSrc" Text="STEAM" Foreground="#C4A6FF" FontSize="12" FontWeight="Bold"/>
-                <TextBlock x:Name="lblGameName" Text="BATTLEFIELD 6" Foreground="White" FontSize="34" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+              <Button x:Name="heroPrev" Style="{StaticResource Btn}" Content="‹" FontSize="26" Width="36" Height="60" Background="#99140A26" HorizontalAlignment="Left" Margin="-6,0,0,0"/>
+              <Button x:Name="heroNext" Style="{StaticResource Btn}" Content="›" FontSize="26" Width="36" Height="60" Background="#99140A26" HorizontalAlignment="Right" Margin="0,0,-6,0"/>
+              <StackPanel VerticalAlignment="Bottom" Margin="40,0,40,22">
+                <Border Background="#A855F7" CornerRadius="5" Padding="8,2" HorizontalAlignment="Left" Margin="0,0,0,8">
+                  <TextBlock x:Name="lblGameSrc" Text="STEAM" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                </Border>
+                <TextBlock x:Name="lblGameName" Text="BATTLEFIELD 6" Foreground="White" FontSize="36" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
                 <TextBlock x:Name="lblTotal" Text="" Foreground="#D8C8FA" FontSize="12" Margin="0,2,0,2"/>
                 <TextBlock x:Name="lblStatus" Text="Pronto." Foreground="#E9D5FF" FontSize="13" Margin="0,0,0,12"/>
                 <StackPanel Orientation="Horizontal">
                   <Button x:Name="btnStart" Style="{StaticResource Btn}" Content="▶  AVVIA OTTIMIZZATO"
-                          Background="#A855F7" Foreground="White" FontSize="16" FontWeight="Bold" Width="270" Height="48" Margin="0,0,10,0"/>
+                          Background="#A855F7" Foreground="White" FontSize="16" FontWeight="Bold" Width="260" Height="48" Margin="0,0,10,0"/>
                   <Button x:Name="btnPlain" Style="{StaticResource Btn}" Content="Avvia normale"
-                          Background="#2A1B47" Foreground="#E9D5FF" FontSize="13" Width="140" Height="48" Margin="0,0,10,0"/>
+                          Background="#B32A1B47" Foreground="#E9D5FF" FontSize="13" Width="140" Height="48" Margin="0,0,10,0"/>
                   <Button x:Name="btnFav" Style="{StaticResource Btn}" Content="☆" FontFamily="Segoe UI Symbol" ToolTip="Preferito"
-                          Background="#2A1B47" Foreground="#FDE68A" FontSize="20" Width="48" Height="48"/>
+                          Background="#B32A1B47" Foreground="#FDE68A" FontSize="20" Width="48" Height="48"/>
                 </StackPanel>
                 <WrapPanel Margin="0,10,0,0">
                   <Button x:Name="btnGFolder" Style="{StaticResource Ghost}" Content="Apri cartella"/>
@@ -344,90 +396,138 @@ $xaml = @'
                 </WrapPanel>
               </StackPanel>
             </Grid>
+            <StackPanel x:Name="heroDots" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,16"/>
+
+            <!-- Schede con i numeri -->
+            <Grid Margin="0,0,-12,14">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Border Style="{StaticResource Tile}" Margin="0,0,12,0">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Grid Width="56" Height="56" VerticalAlignment="Top">
+                    <Ellipse Stroke="#261C3D" StrokeThickness="6"/>
+                    <Path x:Name="arcScore" Stroke="#A855F7" StrokeThickness="6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <TextBlock x:Name="lblScore" Text="0%" Foreground="White" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Grid>
+                  <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                    <TextBlock x:Name="lblStatOpt" Text="-" Foreground="White" FontSize="24" FontWeight="Bold"/>
+                    <TextBlock Text="ottimizzazioni attive" Foreground="#9D8FC0" FontSize="12"/>
+                    <Button x:Name="btnGoOpt" Style="{StaticResource Ghost}" Content="Gestisci" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Border>
+              <Grid Grid.Column="1"><Border Style="{StaticResource Tile}" Margin="0,0,12,0">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Border Width="46" Height="46" CornerRadius="23" Background="#2A1B47" VerticalAlignment="Top"><TextBlock Text="▦" FontFamily="Segoe UI Symbol" FontSize="20" Foreground="#C084FC" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                    <TextBlock x:Name="lblStatGames" Text="-" Foreground="White" FontSize="24" FontWeight="Bold"/>
+                    <TextBlock Text="giochi in libreria" Foreground="#9D8FC0" FontSize="12"/>
+                    <Button x:Name="btnStatLib" Style="{StaticResource Ghost}" Content="Apri la libreria" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Border></Grid>
+              <Grid Grid.Column="2"><Border Style="{StaticResource Tile}" Margin="0,0,12,0">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Border Width="46" Height="46" CornerRadius="23" Background="#2A1B47" VerticalAlignment="Top"><TextBlock Text="◷" FontFamily="Segoe UI Symbol" FontSize="20" Foreground="#C084FC" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                  <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                    <TextBlock x:Name="lblStatHours" Text="-" Foreground="White" FontSize="24" FontWeight="Bold"/>
+                    <TextBlock Text="ore giocate in tutto" Foreground="#9D8FC0" FontSize="12"/>
+                    <Button x:Name="btnStatHours" Style="{StaticResource Ghost}" Content="Più giocati" HorizontalAlignment="Left" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Border></Grid>
+            </Grid>
+
+            <!-- Ottimizzazioni rapide + prestazioni -->
+            <Grid Margin="0,0,0,14">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Border Style="{StaticResource Tile}" Margin="0">
+                <StackPanel>
+                  <Grid Margin="0,0,0,10">
+                    <TextBlock Text="LE TUE OTTIMIZZAZIONI" Style="{StaticResource Head}" VerticalAlignment="Center"/>
+                    <Button x:Name="btnOptAll" Style="{StaticResource Ghost}" Content="Tutte ›" HorizontalAlignment="Right" Margin="0"/>
+                  </Grid>
+                  <StackPanel x:Name="spQuickOpt"/>
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="2" Style="{StaticResource Tile}" Margin="0">
+                <StackPanel>
+                  <Grid>
+                    <TextBlock Text="PRESTAZIONI IN TEMPO REALE" Style="{StaticResource Head}"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                      <TextBlock Text="SESSIONE  " Style="{StaticResource Head}" VerticalAlignment="Center"/>
+                      <TextBlock x:Name="lblSession" Text="00:00:00" Foreground="White" FontSize="12" FontWeight="Bold"/>
+                    </StackPanel>
+                  </Grid>
+                  <Canvas x:Name="cvCpu" Height="80" Margin="0,10,0,12" ClipToBounds="True">
+                    <Polygon x:Name="polyCpuFill">
+                      <Polygon.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                          <GradientStop Color="#77A855F7" Offset="0"/>
+                          <GradientStop Color="#00A855F7" Offset="1"/>
+                        </LinearGradientBrush>
+                      </Polygon.Fill>
+                    </Polygon>
+                    <Polyline x:Name="polyCpu" Stroke="#C084FC" StrokeThickness="2" StrokeLineJoin="Round"/>
+                  </Canvas>
+                  <UniformGrid Columns="3">
+                    <StackPanel HorizontalAlignment="Center">
+                      <Grid Width="80" Height="80">
+                        <Ellipse Stroke="#261C3D" StrokeThickness="8"/>
+                        <Path x:Name="arcCpu" Stroke="#A855F7" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        <TextBlock x:Name="lblCpu" Text="0%" Foreground="White" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Grid>
+                      <TextBlock Text="CPU" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                      <TextBlock x:Name="lblCpuSub" Text="" Foreground="#9D8FC0" FontSize="10" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Center">
+                      <Grid Width="80" Height="80">
+                        <Ellipse Stroke="#261C3D" StrokeThickness="8"/>
+                        <Path x:Name="arcRam" Stroke="#C084FC" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        <TextBlock x:Name="lblRam" Text="0%" Foreground="White" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Grid>
+                      <TextBlock Text="RAM" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                      <TextBlock x:Name="lblRamSub" Text="" Foreground="#9D8FC0" FontSize="10" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel HorizontalAlignment="Center">
+                      <Grid Width="80" Height="80">
+                        <Ellipse Stroke="#261C3D" StrokeThickness="8"/>
+                        <Path x:Name="arcGpu" Stroke="#E879F9" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        <TextBlock x:Name="lblGpu" Text="0%" Foreground="White" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Grid>
+                      <TextBlock Text="GPU" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                      <TextBlock x:Name="lblGpuSub" Text="" Foreground="#9D8FC0" FontSize="10" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                  </UniformGrid>
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <!-- Scorciatoie -->
+            <TextBlock Text="SCORCIATOIE" Style="{StaticResource Head}" Margin="2,0,0,8"/>
+            <WrapPanel Margin="0,0,0,8">
+              <Button x:Name="qsRam" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="▤" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Libera RAM" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
+              <Button x:Name="qsTemp" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="✂" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Pulisci file" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
+              <Button x:Name="qsShader" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="◈" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Cache shader" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
+              <Button x:Name="qsPing" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="⇅" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Test ping" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
+              <Button x:Name="qsDns" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="⟲" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Cache DNS" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
+              <Button x:Name="qsTask" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="☰" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Attività" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
+              <Button x:Name="qsSteam" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="◉" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Steam" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
+              <Button x:Name="qsEpic" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="◆" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Epic Games" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
+              <Button x:Name="qsDiscord" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="✉" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Discord" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
+            </WrapPanel>
 
             <Grid Margin="0,0,0,8">
               <TextBlock Text="GIOCATI DI RECENTE" Style="{StaticResource Head}" VerticalAlignment="Center"/>
               <Button x:Name="btnAllGames" Style="{StaticResource Ghost}" Content="Tutta la libreria ›" HorizontalAlignment="Right" Margin="0"/>
             </Grid>
-            <Grid Height="176" Margin="0,0,0,10">
+            <Grid Height="186" Margin="0,0,0,10">
               <WrapPanel x:Name="wpRecent" ClipToBounds="True"/>
               <TextBlock x:Name="lblNoRecent" Text="Qui compariranno gli ultimi giochi aperti." Foreground="#6E6290" FontSize="12" Visibility="Collapsed"/>
             </Grid>
-
-            <Grid Margin="0,0,0,12">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <Border Grid.Column="0" Style="{StaticResource Tile}" Margin="0">
-                <StackPanel>
-                  <TextBlock Text="PRESTAZIONI IN TEMPO REALE" Style="{StaticResource Head}" Margin="0,0,0,12"/>
-                  <UniformGrid Columns="3">
-                  <StackPanel HorizontalAlignment="Center">
-                    <Grid Width="96" Height="96">
-                      <Ellipse Stroke="#261C3D" StrokeThickness="9"/>
-                      <Path x:Name="arcCpu" Stroke="#A855F7" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                      <TextBlock x:Name="lblCpu" Text="0%" Foreground="White" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Grid>
-                    <TextBlock Text="CPU" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-                    <TextBlock x:Name="lblCpuSub" Text="" Foreground="#9D8FC0" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                  </StackPanel>
-                  <StackPanel HorizontalAlignment="Center">
-                    <Grid Width="96" Height="96">
-                      <Ellipse Stroke="#261C3D" StrokeThickness="9"/>
-                      <Path x:Name="arcRam" Stroke="#C084FC" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                      <TextBlock x:Name="lblRam" Text="0%" Foreground="White" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Grid>
-                    <TextBlock Text="RAM" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-                    <TextBlock x:Name="lblRamSub" Text="" Foreground="#9D8FC0" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                  </StackPanel>
-                  <StackPanel HorizontalAlignment="Center">
-                    <Grid Width="96" Height="96">
-                      <Ellipse Stroke="#261C3D" StrokeThickness="9"/>
-                      <Path x:Name="arcGpu" Stroke="#E879F9" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                      <TextBlock x:Name="lblGpu" Text="0%" Foreground="White" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Grid>
-                    <TextBlock Text="GPU" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-                    <TextBlock x:Name="lblGpuSub" Text="" Foreground="#9D8FC0" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                  </StackPanel>
-                  </UniformGrid>
-                </StackPanel>
-              </Border>
-              <Border Grid.Column="2" Style="{StaticResource Tile}" Margin="0">
-                <StackPanel>
-                  <TextBlock Text="OTTIMIZZAZIONE" Style="{StaticResource Head}" Margin="0,0,0,12"/>
-                  <StackPanel HorizontalAlignment="Center">
-                    <Grid Width="110" Height="110">
-                      <Ellipse Stroke="#261C3D" StrokeThickness="10"/>
-                      <Path x:Name="arcScore" Stroke="#A855F7" StrokeThickness="10" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                      <TextBlock x:Name="lblScore" Text="0%" Foreground="White" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Grid>
-                    <TextBlock Text="ATTIVE" Style="{StaticResource Head}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
-                    <TextBlock x:Name="lblScoreSub" Text="" Foreground="#9D8FC0" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                  </StackPanel>
-                  <Button x:Name="btnGoOpt" Style="{StaticResource Ghost}" Content="Gestisci ottimizzazioni ›" HorizontalAlignment="Center" Margin="0,10,0,0"/>
-                </StackPanel>
-              </Border>
-            </Grid>
-            <Border Style="{StaticResource Tile}">
-              <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <TextBlock Text="UTILIZZO CPU (ULTIMI 3 MINUTI)" Style="{StaticResource Head}"/>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                  <TextBlock Text="SESSIONE  " Style="{StaticResource Head}" VerticalAlignment="Center"/>
-                  <TextBlock x:Name="lblSession" Text="00:00:00" Foreground="White" FontSize="13" FontWeight="Bold"/>
-                </StackPanel>
-                <Canvas x:Name="cvCpu" Grid.Row="1" Height="90" Margin="0,10,0,0" ClipToBounds="True">
-                  <Polygon x:Name="polyCpuFill">
-                    <Polygon.Fill>
-                      <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#66A855F7" Offset="0"/>
-                        <GradientStop Color="#00A855F7" Offset="1"/>
-                      </LinearGradientBrush>
-                    </Polygon.Fill>
-                  </Polygon>
-                  <Polyline x:Name="polyCpu" Stroke="#C084FC" StrokeThickness="2" StrokeLineJoin="Round"/>
-                </Canvas>
-              </Grid>
-            </Border>
-            <TextBlock Text="ATTIVITÀ" Style="{StaticResource Head}" Margin="2,4,0,8"/>
+            <TextBlock Text="ATTIVITÀ DI STELLAR" Style="{StaticResource Head}" Margin="2,0,0,8"/>
             <TextBox x:Name="txtLog" Height="90" IsReadOnly="True" Background="#0D0916" Foreground="#C4A6FF"
                      BorderThickness="0" FontFamily="Consolas" FontSize="12" Padding="10"
                      VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
@@ -436,43 +536,88 @@ $xaml = @'
 
           <!-- LIBRERIA -->
           <Grid x:Name="pnlLib" Visibility="Collapsed">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="Auto"/>
-              <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            <WrapPanel Grid.Row="0" Margin="0,0,0,4">
-              <Border Background="#130E1F" CornerRadius="10" BorderBrush="#231939" BorderThickness="1" Margin="0,0,12,6">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="⌕" FontFamily="Segoe UI Symbol" Foreground="#9D8FC0" FontSize="15" VerticalAlignment="Center" Margin="10,0,4,0"/>
-                  <TextBox x:Name="txtSearch" Width="190" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="4,7" FontSize="13"/>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="250"/></Grid.ColumnDefinitions>
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <Grid Grid.Row="0" Margin="0,0,0,10">
+                <WrapPanel VerticalAlignment="Bottom">
+                  <Button x:Name="fAll"    Tag="Tutti"      Style="{StaticResource Tab}" Content="Giochi"/>
+                  <Button x:Name="fFav"    Tag="Preferiti"  Style="{StaticResource Tab}" Content="Preferiti"/>
+                  <Button x:Name="fInst"   Tag="Installati" Style="{StaticResource Tab}" Content="Installati"/>
+                  <Button x:Name="fSteam"  Tag="Steam"      Style="{StaticResource Tab}" Content="Steam"/>
+                  <Button x:Name="fEpic"   Tag="Epic"       Style="{StaticResource Tab}" Content="Epic"/>
+                  <Button x:Name="fXbox"   Tag="Xbox"       Style="{StaticResource Tab}" Content="Xbox"/>
+                  <Button x:Name="fGog"    Tag="GOG"        Style="{StaticResource Tab}" Content="GOG"/>
+                  <Button x:Name="fManual" Tag="Manuale"    Style="{StaticResource Tab}" Content="Aggiunti"/>
+                </WrapPanel>
+              </Grid>
+              <Grid Grid.Row="1" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="#130E1F" CornerRadius="18" BorderBrush="#2A1B47" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="⌕" FontFamily="Segoe UI Symbol" Foreground="#9D8FC0" FontSize="15" VerticalAlignment="Center" Margin="12,0,4,0"/>
+                    <TextBox x:Name="txtSearch" Width="200" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="4,8" FontSize="13"/>
+                  </StackPanel>
+                </Border>
+                <WrapPanel Grid.Column="1">
+                  <TextBlock Text="ORDINA" Style="{StaticResource Head}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                  <Button x:Name="sName"   Tag="Nome"    Style="{StaticResource Ghost}" Content="Nome" Margin="0,0,4,6"/>
+                  <Button x:Name="sRecent" Tag="Recenti" Style="{StaticResource Ghost}" Content="Recenti" Margin="0,0,4,6"/>
+                  <Button x:Name="sHours"  Tag="Ore"     Style="{StaticResource Ghost}" Content="Ore giocate" Margin="0,0,14,6"/>
+                  <Button x:Name="vGrid" Tag="grid" Style="{StaticResource Ghost}" Content="▦" FontFamily="Segoe UI Symbol" ToolTip="Copertine" Margin="0,0,4,6"/>
+                  <Button x:Name="vList" Tag="list" Style="{StaticResource Ghost}" Content="☰" FontFamily="Segoe UI Symbol" ToolTip="Elenco" Margin="0,0,14,6"/>
+                  <Button x:Name="btnScan" Style="{StaticResource Ghost}" Content="⟲ Aggiorna" FontFamily="Segoe UI Symbol" Margin="0,0,4,6"/>
+                  <Button x:Name="btnOwned" Style="{StaticResource Ghost}" Content="Non installati" Margin="0,0,4,6"/>
+                  <Button x:Name="btnRemoveGame" Style="{StaticResource Ghost}" Content="Rimuovi" Margin="0,0,4,6"/>
+                </WrapPanel>
+              </Grid>
+              <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                  <WrapPanel x:Name="wpGames" Margin="0,0,4,0"/>
+                  <TextBlock x:Name="lblLibInfo" Text="" Foreground="#6E6290" FontSize="12" Margin="2,6,0,10"/>
                 </StackPanel>
-              </Border>
-              <Button x:Name="fAll"     Tag="Tutti"      Style="{StaticResource Ghost}" Content="Tutti" Margin="0,0,6,6"/>
-              <Button x:Name="fFav"     Tag="Preferiti"  Style="{StaticResource Ghost}" Content="★ Preferiti" Margin="0,0,6,6"/>
-              <Button x:Name="fInst"    Tag="Installati" Style="{StaticResource Ghost}" Content="Installati" Margin="0,0,6,6"/>
-              <Button x:Name="fSteam"   Tag="Steam"      Style="{StaticResource Ghost}" Content="Steam" Margin="0,0,6,6"/>
-              <Button x:Name="fEpic"    Tag="Epic"       Style="{StaticResource Ghost}" Content="Epic" Margin="0,0,6,6"/>
-              <Button x:Name="fXbox"    Tag="Xbox"       Style="{StaticResource Ghost}" Content="Xbox" Margin="0,0,6,6"/>
-              <Button x:Name="fGog"     Tag="GOG"        Style="{StaticResource Ghost}" Content="GOG" Margin="0,0,6,6"/>
-              <Button x:Name="fManual"  Tag="Manuale"    Style="{StaticResource Ghost}" Content="Manuali" Margin="0,0,6,6"/>
-            </WrapPanel>
-            <WrapPanel Grid.Row="1" Margin="0,0,0,8">
-              <Button x:Name="btnScan" Style="{StaticResource Btn}" Content="Aggiorna libreria" Background="#7C3AED" FontSize="12" Padding="14,7" Margin="0,0,8,6"/>
-              <Button x:Name="btnOwned" Style="{StaticResource Ghost}" Content="Giochi Steam non installati" Margin="0,0,8,6"/>
-              <Button x:Name="btnAddGame" Style="{StaticResource Ghost}" Content="+ Aggiungi .exe" Margin="0,0,8,6"/>
-              <Button x:Name="btnRemoveGame" Style="{StaticResource Ghost}" Content="Rimuovi selezionato" Margin="0,0,20,6"/>
-              <TextBlock Text="ORDINA" Style="{StaticResource Head}" VerticalAlignment="Center" Margin="0,0,8,6"/>
-              <Button x:Name="sName"   Tag="Nome"    Style="{StaticResource Ghost}" Content="Nome" Margin="0,0,4,6"/>
-              <Button x:Name="sRecent" Tag="Recenti" Style="{StaticResource Ghost}" Content="Recenti" Margin="0,0,4,6"/>
-              <Button x:Name="sHours"  Tag="Ore"     Style="{StaticResource Ghost}" Content="Ore giocate" Margin="0,0,16,6"/>
-              <Button x:Name="vGrid" Tag="grid" Style="{StaticResource Ghost}" Content="▦" FontFamily="Segoe UI Symbol" ToolTip="Copertine" Margin="0,0,4,6"/>
-              <Button x:Name="vList" Tag="list" Style="{StaticResource Ghost}" Content="☰" FontFamily="Segoe UI Symbol" ToolTip="Elenco" Margin="0,0,16,6"/>
-              <TextBlock x:Name="lblLibInfo" Text="" Foreground="#9D8FC0" VerticalAlignment="Center" FontSize="12" Margin="0,0,0,6"/>
-            </WrapPanel>
-            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-              <WrapPanel x:Name="wpGames" Margin="0,0,4,0"/>
-            </ScrollViewer>
+              </ScrollViewer>
+            </Grid>
+
+            <!-- Pannello a destra: account e attività -->
+            <Border Grid.Column="2" Style="{StaticResource Tile}" Margin="0" Padding="16">
+              <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <StackPanel>
+                  <TextBlock Text="IL TUO ACCOUNT" Style="{StaticResource Head}" Margin="0,0,0,12"/>
+                  <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                    <Grid Width="42" Height="42">
+                      <Ellipse>
+                        <Ellipse.Fill>
+                          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#A855F7" Offset="0"/><GradientStop Color="#6D28D9" Offset="1"/></LinearGradientBrush>
+                        </Ellipse.Fill>
+                      </Ellipse>
+                      <TextBlock x:Name="lblAvatar" Text="?" Foreground="White" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      <Ellipse x:Name="dotOnline" Width="12" Height="12" Fill="#22C55E" Stroke="#130E1F" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+                    </Grid>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                      <TextBlock x:Name="lblAccName" Text="Giocatore" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
+                      <TextBlock x:Name="lblAccState" Text="Steam non collegato" Foreground="#9D8FC0" FontSize="11"/>
+                    </StackPanel>
+                  </StackPanel>
+                  <WrapPanel>
+                    <Button x:Name="btnAccFriends" Style="{StaticResource Ghost}" Content="Amici" Margin="0,0,6,6"/>
+                    <Button x:Name="btnAccChat" Style="{StaticResource Ghost}" Content="Discord" Margin="0,0,6,6"/>
+                    <Button x:Name="btnAddGame" Style="{StaticResource Ghost}" Content="+ Gioco" Margin="0,0,6,6"/>
+                  </WrapPanel>
+                  <Rectangle Height="1" Fill="#2A1B47" Margin="0,10,0,12"/>
+                  <TextBlock Text="ATTIVITÀ RECENTE" Style="{StaticResource Head}" Margin="0,0,0,10"/>
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                  <StackPanel x:Name="spActivity"/>
+                </ScrollViewer>
+                <TextBlock Grid.Row="2" Text="Gli amici e la chat restano dentro Steam e Discord: i pulsanti li aprono." Foreground="#6E6290" FontSize="10" TextWrapping="Wrap" Margin="0,10,0,0"/>
+              </Grid>
+            </Border>
           </Grid>
 
           <!-- OTTIMIZZAZIONI -->
@@ -718,6 +863,15 @@ $xaml = @'
           </StackPanel>
 
         </Grid>
+
+        <!-- Barra in basso -->
+        <Border Grid.Row="2" Margin="0,10,0,0" Padding="0,8,0,0" BorderBrush="#1C142C" BorderThickness="0,1,0,0">
+          <Grid>
+            <Button x:Name="barAdd" Style="{StaticResource Nav}" Height="30" HorizontalAlignment="Left"><TextBlock Text="+  Aggiungi un gioco" FontSize="12"/></Button>
+            <Button x:Name="barDl" Style="{StaticResource Nav}" Height="30" HorizontalAlignment="Center"><TextBlock Text="⇩  Download" FontFamily="Segoe UI Symbol" FontSize="12"/></Button>
+            <Button x:Name="barFriends" Style="{StaticResource Nav}" Height="30" HorizontalAlignment="Right"><TextBlock Text="Amici e chat  ☺" FontFamily="Segoe UI Symbol" FontSize="12"/></Button>
+          </Grid>
+        </Border>
       </Grid>
     </Grid>
   </Border>
@@ -728,7 +882,8 @@ $xaml = @'
 $win = [Windows.Markup.XamlReader]::Parse($xaml)
 $names = @('ledBorder','imgLogo','navHome','navLib','navOpt','navTools','navCloud','navSys',
            'pillHome','pillLib','pillOpt','pillTools','pillCloud','pillSys','rootGrid','glow',
-           'lblWelcome','lblWelcomeSub','arcCpu','arcRam','arcGpu','arcScore','lblScore','lblScoreSub','lblCpuSub','lblRamSub','btnGoOpt',
+           'lblWelcome','lblWelcomeSub','arcCpu','arcRam','arcGpu','arcScore','lblScore','lblCpuSub','lblRamSub','btnGoOpt','heroPrev','heroNext','heroDots','lblStatOpt','lblStatGames','lblStatHours','btnStatLib','btnStatHours','btnOptAll','spQuickOpt',
+           'qsRam','qsTemp','qsShader','qsPing','qsDns','qsTask','qsSteam','qsEpic','qsDiscord','lblAvatar','dotOnline','lblAccName','lblAccState','btnAccFriends','btnAccChat','spActivity','barAdd','barDl','barFriends',
            'cvCpu','polyCpu','polyCpuFill','chkPower','chkMouse','chkTransp','chkAnim','btnRestorePt','sName','sRecent','sHours','vGrid','vList',
            'pnlHome','pnlLib','pnlOpt','pnlTools','pnlCloud','pnlSys',
            'lblTitle','badge','lblBadge','lblToast','btnMin','btnMax','btnClose','lblVerSide',
@@ -775,6 +930,7 @@ $script:details   = @{}     # appid Steam -> nome, tipo, immagini (dal negozio S
 $script:sort      = 'Nome'
 $script:view      = 'grid'
 $script:cpuHist   = New-Object System.Collections.Generic.List[double]
+$script:heroList  = @()
 $NamesFile = Join-Path $DataDir "steam_names.json"
 
 # ---------- Utilità ----------
@@ -885,6 +1041,7 @@ function Get-SteamUser {
 function Update-SteamButton {
     if ($script:steamLinked -and $script:steamName) { $btnSteamLink.Content = "Steam: " + $script:steamName }
     else { $btnSteamLink.Content = "Collega Steam" }
+    Update-Account
 }
 function Connect-Steam {
     if (-not (Get-SteamRoot)) {
@@ -1310,24 +1467,34 @@ function New-GameCard($g, $w, $h, $small) {
         $tag.Child = $tt
         [void]$grid.Children.Add($tag)
     }
-    [void]$sp.Children.Add($grid)
-
+    # Nome e ore: compaiono passando sopra con il mouse
+    $i = Get-GameInfo $g
+    $ov = New-Object Windows.Controls.Border
+    $ov.Tag = 'ov'; $ov.VerticalAlignment = 'Bottom'; $ov.CornerRadius = '0,0,10,10'; $ov.Padding = '10,28,10,10'
+    $ob = New-Object Windows.Media.LinearGradientBrush
+    $ob.StartPoint = New-Object Windows.Point 0, 0; $ob.EndPoint = New-Object Windows.Point 0, 1
+    [void]$ob.GradientStops.Add((New-Object Windows.Media.GradientStop -ArgumentList ([Windows.Media.ColorConverter]::ConvertFromString('#0009060F')), 0.0))
+    [void]$ob.GradientStops.Add((New-Object Windows.Media.GradientStop -ArgumentList ([Windows.Media.ColorConverter]::ConvertFromString('#F209060F')), 0.6))
+    $ov.Background = $ob
+    $os = New-Object Windows.Controls.StackPanel
     $t1 = New-Object Windows.Controls.TextBlock
     $t1.Text = $g.Name; $t1.Foreground = Brush '#FFFFFF'; $t1.FontSize = $(if ($small) { 11 } else { 13 }); $t1.FontWeight = 'SemiBold'
-    $t1.TextTrimming = 'CharacterEllipsis'; $t1.MaxWidth = $w; $t1.Margin = '2,6,2,0'
-    [void]$sp.Children.Add($t1)
-    if (-not $small) {
-        $i = Get-GameInfo $g
-        $t2 = New-Object Windows.Controls.TextBlock
-        $t2.Text = "{0}  ·  {1}" -f $g.Source, $(if ($i.Sec -gt 0) { (Fmt-Hours $i.Sec) + ', ' + (Fmt-Ago $i.Last) } else { 'mai giocato' })
-        $t2.FontSize = 11; $t2.Margin = '2,2,2,2'; $t2.Foreground = Brush '#9D8FC0'
-        $t2.TextTrimming = 'CharacterEllipsis'; $t2.MaxWidth = $w
-        [void]$sp.Children.Add($t2)
-    }
+    $t1.TextTrimming = 'CharacterEllipsis'
+    [void]$os.Children.Add($t1)
+    $t2 = New-Object Windows.Controls.TextBlock
+    $t2.Text = $(if ($i.Sec -gt 0) { (Fmt-Hours $i.Sec) + '  ·  ' + (Fmt-Ago $i.Last) } else { $g.Source + '  ·  mai giocato' })
+    $t2.FontSize = 10; $t2.Foreground = Brush '#C4B5FD'; $t2.TextTrimming = 'CharacterEllipsis'
+    [void]$os.Children.Add($t2)
+    $ov.Child = $os
+    $ov.Opacity = 0
+    [void]$grid.Children.Add($ov)
+    [void]$sp.Children.Add($grid)
     $b.Content = $sp
     $b.Tag = $g
     $b.ToolTip = $g.Name
     $b.Add_Click({ param($s, $e) Select-Game $s.Tag })
+    $b.Add_MouseEnter({ param($s, $e) foreach ($c in $s.Content.Children[0].Children) { if ($c.Tag -eq 'ov') { $c.Opacity = 1 } } })
+    $b.Add_MouseLeave({ param($s, $e) foreach ($c in $s.Content.Children[0].Children) { if ($c.Tag -eq 'ov') { $c.Opacity = 0 } } })
 
     # Menu con il tasto destro
     $cm = New-Object Windows.Controls.ContextMenu
@@ -1351,12 +1518,103 @@ function New-GameCard($g, $w, $h, $small) {
 
 function Render-Recent {
     $wpRecent.Children.Clear()
-    $items = @($script:Library | ForEach-Object {
+    $all = @($script:Library | ForEach-Object {
         $i = Get-GameInfo $_
-        if ($i.Last) { [pscustomobject]@{ G = $_; Last = $i.Last } }
-    } | Sort-Object Last -Descending | Select-Object -First 8)
-    foreach ($it in $items) { [void]$wpRecent.Children.Add((New-GameCard $it.G 100 150 $true)) }
+        [pscustomobject]@{ G = $_; Last = $i.Last; Sec = $i.Sec }
+    })
+    $items = @($all | Where-Object { $_.Last } | Sort-Object Last -Descending | Select-Object -First 8)
+    foreach ($it in $items) { [void]$wpRecent.Children.Add((New-GameCard $it.G 112 168 $true)) }
     $lblNoRecent.Visibility = $(if ($items.Count -gt 0) { 'Collapsed' } else { 'Visible' })
+
+    # Attività recente (pannello a destra della libreria)
+    $spActivity.Children.Clear()
+    foreach ($it in ($items | Select-Object -First 7)) {
+        $bt = New-Object Windows.Controls.Button
+        $bt.Style = $win.Resources['Nav']; $bt.Height = 48; $bt.Margin = '-8,0,0,2'; $bt.Tag = $it.G
+        $st = New-Object Windows.Controls.StackPanel
+        $a1 = New-Object Windows.Controls.TextBlock; $a1.Text = $it.G.Name; $a1.Foreground = Brush '#FFFFFF'; $a1.FontSize = 12; $a1.FontWeight = 'SemiBold'; $a1.TextTrimming = 'CharacterEllipsis'; $a1.MaxWidth = 190
+        $a2 = New-Object Windows.Controls.TextBlock; $a2.Text = "Giocato " + (Fmt-Ago $it.Last) + "  ·  " + (Fmt-Hours $it.Sec); $a2.Foreground = Brush '#9D8FC0'; $a2.FontSize = 11; $a2.FontWeight = 'Normal'
+        [void]$st.Children.Add($a1); [void]$st.Children.Add($a2)
+        $bt.Content = $st
+        $bt.Add_Click({ param($s, $e) Select-Game $s.Tag })
+        [void]$spActivity.Children.Add($bt)
+    }
+    if ($items.Count -eq 0) {
+        $tx = New-Object Windows.Controls.TextBlock; $tx.Text = "Ancora nessuna partita."; $tx.Foreground = Brush '#6E6290'; $tx.FontSize = 12
+        [void]$spActivity.Children.Add($tx)
+    }
+
+    # Numeri della Home
+    $lblStatGames.Text = [string]@($script:Library | Where-Object { Is-Installed $_ }).Count
+    $tot = ($all | Measure-Object -Property Sec -Sum).Sum
+    $lblStatHours.Text = ("{0:N0} h" -f ($tot / 3600))
+
+    # Carosello: gioco scelto, preferiti e recenti
+    $list = New-Object System.Collections.Generic.List[object]
+    $ids = @{}
+    foreach ($g in @($script:selected) + @($script:Library | Where-Object { $script:favs.Contains($_.Id) }) + @($items | ForEach-Object { $_.G })) {
+        if ($g -and -not $ids.ContainsKey($g.Id) -and $list.Count -lt 6) { $ids[$g.Id] = $true; $list.Add($g) }
+    }
+    if ($script:heroList) {
+        # se il gioco scelto era già nel carosello, tengo l'ordine di prima
+        $old = @($script:heroList | Where-Object { $_ -and $ids.ContainsKey($_.Id) })
+        if ($old.Count -eq $list.Count) { $list = New-Object System.Collections.Generic.List[object]; foreach ($o in $old) { $list.Add($o) } }
+    }
+    $script:heroList = @($list)
+    $heroDots.Children.Clear()
+    foreach ($g in $script:heroList) {
+        $d = New-Object Windows.Controls.Border
+        $on = ($script:selected -and $g.Id -eq $script:selected.Id)
+        $d.Width = $(if ($on) { 22 } else { 8 }); $d.Height = 6; $d.CornerRadius = 3; $d.Margin = '3,0,3,0'
+        $d.Background = Brush $(if ($on) { '#A855F7' } else { '#3B2A66' })
+        [void]$heroDots.Children.Add($d)
+    }
+    $vis = $(if ($script:heroList.Count -gt 1) { 'Visible' } else { 'Collapsed' })
+    $heroPrev.Visibility = $vis; $heroNext.Visibility = $vis
+}
+function Move-Hero($dir) {
+    $l = @($script:heroList)
+    if ($l.Count -lt 2) { return }
+    $i = 0
+    for ($k = 0; $k -lt $l.Count; $k++) { if ($script:selected -and $l[$k].Id -eq $script:selected.Id) { $i = $k } }
+    $n = ($i + $dir + $l.Count) % $l.Count
+    Select-Game $l[$n]
+}
+function Click-Btn($b) { $b.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+function Update-Account {
+    $nm = $(if ($script:steamLinked -and $script:steamName) { $script:steamName } else { 'Giocatore' })
+    $lblAccName.Text = $nm
+    $lblAvatar.Text = $nm.Substring(0, 1).ToUpper()
+    $lblAccState.Text = $(if ($script:steamLinked) { 'Steam collegato' } else { 'Steam non collegato' })
+    $dotOnline.Fill = Brush $(if ($script:steamLinked) { '#22C55E' } else { '#6B7280' })
+}
+# Ottimizzazioni rapide nella Home: interruttori collegati a quelli della pagina Ottimizzazioni
+function Build-QuickOpt {
+    $spQuickOpt.Children.Clear()
+    $defs = @(
+        @('chkPower', 'Piano energetico al massimo'), @('chkGameMode', 'Modalità Gioco di Windows'),
+        @('chkClose', 'Chiudi i programmi inutili'), @('chkRam', 'Libera la RAM'),
+        @('chkDvr', 'Niente registrazione Game Bar'), @('chkMouse', 'Mouse senza accelerazione')
+    )
+    foreach ($d in $defs) {
+        $orig = Get-Variable -Name $d[0] -ValueOnly
+        $gr = New-Object Windows.Controls.Grid
+        $gr.Margin = '0,0,0,10'
+        $tb = New-Object Windows.Controls.TextBlock
+        $tb.Text = $d[1]; $tb.Foreground = Brush '#E9DDFF'; $tb.FontSize = 13; $tb.VerticalAlignment = 'Center'
+        [void]$gr.Children.Add($tb)
+        $sw = New-Object Windows.Controls.CheckBox
+        $sw.Style = $win.Resources['Switch']; $sw.HorizontalAlignment = 'Right'; $sw.Tag = $d[0]
+        $bind = New-Object Windows.Data.Binding 'IsChecked'
+        $bind.Source = $orig; $bind.Mode = 'TwoWay'
+        [void]$sw.SetBinding([Windows.Controls.Primitives.ToggleButton]::IsCheckedProperty, $bind)
+        $sw.Add_Click({ param($s, $e)
+            if ($s.Tag -eq 'chkMouse') { Set-MouseAccel ([bool]$chkMouse.IsChecked) }
+            Save-Settings; Update-Score
+        })
+        [void]$gr.Children.Add($sw)
+        [void]$spQuickOpt.Children.Add($gr)
+    }
 }
 
 function Open-Uri($u, $what) { try { Start-Process $u } catch { Log "$what non trovato su questo PC." } }
@@ -1432,12 +1690,14 @@ function Render-Library {
     $items = @($items | Sort-Object -Property $order)
     foreach ($it in $items) {
         if ($script:view -eq 'list') { [void]$wpGames.Children.Add((New-GameRow $it.G)) }
-        else { [void]$wpGames.Children.Add((New-GameCard $it.G 150 225 $false)) }
+        else { [void]$wpGames.Children.Add((New-GameCard $it.G 156 234 $false)) }
     }
     $nInst = @($script:Library | Where-Object { Is-Installed $_ }).Count
     $lblLibInfo.Text = ("{0} mostrati  ·  {1} installati  ·  {2} in tutto" -f $items.Count, $nInst, @($script:Library).Count)
     foreach ($fb in @($fAll, $fFav, $fInst, $fSteam, $fEpic, $fXbox, $fGog, $fManual)) {
-        $fb.Background = Brush $(if ($fb.Tag -eq $script:filter) { '#A855F7' } else { '#24193A' })
+        $act = ($fb.Tag -eq $script:filter)
+        $fb.Foreground = Brush $(if ($act) { '#FFFFFF' } else { '#9D8FC0' })
+        $fb.BorderBrush = Brush $(if ($act) { '#A855F7' } else { '#00000000' })
     }
     foreach ($sb in @($sName, $sRecent, $sHours)) { $sb.Background = Brush $(if ($sb.Tag -eq $script:sort) { '#7C3AED' } else { '#24193A' }) }
     foreach ($vb in @($vGrid, $vList)) { $vb.Background = Brush $(if ($vb.Tag -eq $script:view) { '#7C3AED' } else { '#24193A' }) }
@@ -1628,9 +1888,9 @@ function Update-Score {
     $all = @($chkPower, $chkClose, $chkLower, $chkRam, $chkGameMode, $chkDvr, $chkMouse, $chkTransp, $chkAnim)
     $on = @($all | Where-Object { $_.IsChecked }).Count
     $pct = [int](100 * $on / $all.Count)
-    Set-Arc $arcScore $pct 110 10
+    Set-Arc $arcScore $pct 56 6
     $lblScore.Text = "$pct%"
-    $lblScoreSub.Text = "$on di $($all.Count) attive"
+    $lblStatOpt.Text = "$on / $($all.Count)"
     $who = $(if ($script:steamName) { ", " + $script:steamName } else { "" })
     $lblWelcome.Text = "Bentornato$who"
     $lblWelcomeSub.Text = $(if ($pct -ge 70) { "Il PC è pronto per giocare: $on ottimizzazioni su $($all.Count) sono attive." }
@@ -1666,18 +1926,18 @@ function Update-Stats {
             $cpu = [int]((Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average)
             $os  = Get-CimInstance Win32_OperatingSystem
             $tot = $os.TotalVisibleMemorySize; $free = $os.FreePhysicalMemory
-            Set-Arc $arcCpu $cpu 96 9; $lblCpu.Text = "$cpu%"
+            Set-Arc $arcCpu $cpu 80 8; $lblCpu.Text = "$cpu%"
             Add-CpuPoint $cpu
             $ramPct = [int](100 * ($tot - $free) / $tot)
-            Set-Arc $arcRam $ramPct 96 9; $lblRam.Text = "$ramPct%"
+            Set-Arc $arcRam $ramPct 80 8; $lblRam.Text = "$ramPct%"
             $lblRamSub.Text = ("{0:N1} / {1:N1} GB" -f (($tot - $free) / 1MB), ($tot / 1MB))
         } catch {}
         if ($script:tick % 2 -eq 1) {
             $g = Get-GpuInfo
             if ($g) {
-                Set-Arc $arcGpu $g.Util 96 9; $lblGpu.Text = "$($g.Util)%"
+                Set-Arc $arcGpu $g.Util 80 8; $lblGpu.Text = "$($g.Util)%"
                 $lblGpuSub.Text = ("{0}°C · VRAM {1:N1}/{2:N1} GB" -f $g.Temp, ($g.Used / 1024), ($g.Total / 1024))
-            } else { Set-Arc $arcGpu 0 96 9; $lblGpu.Text = "N/D"; $lblGpuSub.Text = "solo schede NVIDIA" }
+            } else { Set-Arc $arcGpu 0 80 8; $lblGpu.Text = "N/D"; $lblGpuSub.Text = "solo schede NVIDIA" }
         }
     }
     if ($script:sessionStart) {
@@ -2031,6 +2291,25 @@ $btnOwned.Add_Click({ Get-SteamOwned })
 foreach ($sb in @($sName, $sRecent, $sHours)) { $sb.Add_Click({ param($s, $e) $script:sort = $s.Tag; Save-Settings; Render-Library }) }
 foreach ($vb in @($vGrid, $vList)) { $vb.Add_Click({ param($s, $e) $script:view = $s.Tag; Save-Settings; Render-Library }) }
 $btnGoOpt.Add_Click({ Show-Panel 'Opt' })
+$btnOptAll.Add_Click({ Show-Panel 'Opt' })
+$btnStatLib.Add_Click({ Show-Panel 'Lib' })
+$btnStatHours.Add_Click({ $script:sort = 'Ore'; Save-Settings; Show-Panel 'Lib' })
+$heroPrev.Add_Click({ Move-Hero -1 })
+$heroNext.Add_Click({ Move-Hero 1 })
+$qsRam.Add_Click({ Click-Btn $btnRam })
+$qsTemp.Add_Click({ Click-Btn $btnTemp })
+$qsShader.Add_Click({ Click-Btn $btnShader })
+$qsPing.Add_Click({ Click-Btn $btnPing })
+$qsDns.Add_Click({ Click-Btn $btnDns })
+$qsTask.Add_Click({ Click-Btn $btnTask })
+$qsSteam.Add_Click({ Click-Btn $btnOpenSteam })
+$qsEpic.Add_Click({ Click-Btn $btnOpenEpic })
+$qsDiscord.Add_Click({ Click-Btn $btnOpenDiscord })
+$btnAccFriends.Add_Click({ Open-Uri 'steam://open/friends' 'Steam' })
+$btnAccChat.Add_Click({ Click-Btn $btnOpenDiscord })
+$barAdd.Add_Click({ Click-Btn $btnAddGame })
+$barDl.Add_Click({ Open-Uri 'steam://open/downloads' 'Steam' })
+$barFriends.Add_Click({ Open-Uri 'steam://open/friends' 'Steam' })
 foreach ($c in @($chkPower, $chkClose, $chkLower, $chkRam, $chkGameMode, $chkDvr)) { $c.Add_Click({ Update-Score; Save-Settings }) }
 $chkMouse.Add_Click({ Set-MouseAccel ([bool]$chkMouse.IsChecked); Update-Score })
 $chkTransp.Add_Click({ Set-Transp ([bool]$chkTransp.IsChecked); Update-Score })
@@ -2211,6 +2490,7 @@ Load-SteamLocal
 $script:details = Load-Names
 try { $chkMouse.IsChecked = Get-MouseAccelOff; $chkTransp.IsChecked = Get-TranspOff; $chkAnim.IsChecked = Get-AnimOff } catch {}
 Update-Score
+Build-QuickOpt
 Select-Game $script:selected
 Update-SteamButton
 Update-Badge
