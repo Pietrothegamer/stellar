@@ -1,1380 +1,199 @@
-﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica
-Add-Type -AssemblyName PresentationFramework
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-Add-Type -TypeDefinition @'
-using System; using System.Collections.Generic; using System.Text;
-namespace Stellar {
-  // Lettore dei file .vdf di Steam (testo con "chiave" "valore" e blocchi { })
-  public static class Vdf {
-    public static Dictionary<string, object> Parse(string s) { int i = 0; return Obj(s, ref i); }
-    static Dictionary<string, object> Obj(string s, ref int i) {
-      var d = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-      string key = null;
-      while (i < s.Length) {
-        char c = s[i];
-        if (c == '"') { string t = Str(s, ref i); if (key == null) key = t; else { d[key] = t; key = null; } }
-        else if (c == '{') { i++; var o = Obj(s, ref i); if (key != null) { d[key] = o; key = null; } }
-        else if (c == '}') { i++; return d; }
-        else if (c == '/' && i + 1 < s.Length && s[i + 1] == '/') { while (i < s.Length && s[i] != '\n') i++; }
-        else i++;
-      }
-      return d;
+﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica (versione 3.0)
+# File principale: collega l'interfaccia (Stellar_UI.ps1) al motore (Stellar_Core.ps1).
+param([switch]$Minimized, [switch]$Restart)
+
+$script:swStart = [Diagnostics.Stopwatch]::StartNew()
+$AppVersion = "3.0"
+$AppDir     = $PSScriptRoot
+$ErrorActionPreference = 'Continue'
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing, Microsoft.VisualBasic
+
+# Errore grave all'avvio: lo spiego e propongo di tornare alla versione precedente
+function Show-Fatal($err) {
+    $msg = [string]$err
+    try {
+        $dd = Join-Path $env:APPDATA 'StellarLauncher'
+        if (-not (Test-Path $dd)) { New-Item -ItemType Directory -Force -Path $dd | Out-Null }
+        [IO.File]::AppendAllText((Join-Path $dd 'stellar.log'), ("{0:yyyy-MM-dd HH:mm:ss} [FATAL] {1}`r`n{2}`r`n" -f (Get-Date), $msg, $err.ScriptStackTrace), [Text.Encoding]::UTF8)
+    } catch {}
+    $bkRoot = Join-Path $AppDir 'backup'
+    $bk = @(Get-ChildItem -LiteralPath $bkRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1)
+    $old = Join-Path $AppDir 'Stellar_Launcher.ps1.bak'
+    $text = "Stellar Launcher non riesce ad aprirsi.`r`n`r`nDettaglio: $msg"
+    if ($bk.Count -gt 0 -or (Test-Path $old)) {
+        $text += "`r`n`r`nVuoi tornare alla versione precedente? I tuoi dati (giochi, ore, impostazioni) restano dove sono."
+        $r = [Windows.MessageBox]::Show($text, 'Stellar Launcher', 'YesNo', 'Error')
+        if ($r -eq 'Yes') {
+            try {
+                if ($bk.Count -gt 0) {
+                    foreach ($f in (Get-ChildItem -LiteralPath $bk[0].FullName -File)) { if ($f.Name -ne 'versione.txt') { Copy-Item -LiteralPath $f.FullName (Join-Path $AppDir $f.Name) -Force } }
+                } else { Copy-Item -LiteralPath $old (Join-Path $AppDir 'Stellar_Launcher.ps1') -Force }
+                Start-Process wscript.exe ('"' + (Join-Path $AppDir 'Avvia_Stellar.vbs') + '"')
+            } catch { [void][Windows.MessageBox]::Show("Ripristino non riuscito: $_", 'Stellar Launcher') }
+        }
+    } else {
+        [void][Windows.MessageBox]::Show($text + "`r`n`r`nIl registro è in %APPDATA%\StellarLauncher\stellar.log", 'Stellar Launcher', 'OK', 'Error')
     }
-    static string Str(string s, ref int i) {
-      i++; var sb = new StringBuilder();
-      while (i < s.Length && s[i] != '"') { if (s[i] == '\\' && i + 1 < s.Length) i++; sb.Append(s[i]); i++; }
-      i++; return sb.ToString();
-    }
-  }
 }
-'@
-Add-Type -Namespace Win -Name Mem -MemberDefinition '[DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);'
-Add-Type -Namespace Win -Name Spi -MemberDefinition @'
-[DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Arr(uint a, uint u, int[] p, uint f);
-[DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool Ptr(uint a, uint u, IntPtr p, uint f);
-[DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool GetBool(uint a, uint u, ref bool p, uint f);
-'@
 
-# ---- IMPOSTAZIONI DI BASE (quasi tutto si cambia dentro il launcher) ----
-$DefaultClose = @("Spotify", "OneDrive", "msedge")   # programmi da chiudere di default
-$DefaultLower = @("Discord")                         # restano aperti, priorità bassa
-# -------------------------------------------------------------------------
-$Protected = @("explorer", "steam", "steamwebhelper", "powershell", "dwm", "csrss", "winlogon", "system",
-               "eadesktop", "eabackgroundservice", "epicgameslauncher", "galaxyclient", "xboxpcapp", "gamingservices")
+try {
+    foreach ($f in 'Stellar_Core.ps1', 'Stellar_UI.ps1') {
+        if (-not (Test-Path -LiteralPath (Join-Path $AppDir $f))) { throw "manca il file $f nella cartella del programma ($AppDir). Reinstalla Stellar dallo ZIP." }
+    }
+    . (Join-Path $AppDir 'Stellar_Core.ps1')
+    . (Join-Path $AppDir 'Stellar_UI.ps1')
+    Import-Native
+} catch { Show-Fatal $_; return }
 
-$AppDir       = $PSScriptRoot
-$DataDir      = Join-Path $env:APPDATA "StellarLauncher"
-$StatsFile    = Join-Path $DataDir "stats.json"
-$SettingsFile = Join-Path $DataDir "settings.json"
-$LibFile      = Join-Path $DataDir "library.json"
-$LogoFile     = Join-Path $AppDir "Stellar_Logo.png"
-$AppVersion   = "2.5.9"
-$DefaultUpdateUrl = "https://raw.githubusercontent.com/Pietrothegamer/stellar/main/"
-$PlanHigh     = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"   # Prestazioni elevate
-$PlanUltimate = "e9a42b02-d5df-448d-aa00-03f14749eb61"   # Prestazioni ottimali
+# Gli eventi scritti dalla finestra fanno partire subito la "pompa" che li mostra
+$script:UiThreadId = [Threading.Thread]::CurrentThread.ManagedThreadId
+function Write-Event($msg, $level) {
+    if (-not $level) { $level = 'info' }
+    Write-Log $msg $level
+    try { $script:EvQ.Enqueue(@{ Msg = [string]$msg; Level = $level; Time = (Get-Date) }) } catch {}
+    if ($script:pump -and $script:UiThreadId -eq [Threading.Thread]::CurrentThread.ManagedThreadId) { $script:pump.Start() }
+}
 
-$BuiltIn = [pscustomobject]@{ Id = 'steam:2807960'; Name = 'Battlefield 6'; Source = 'Steam'
-                              Launch = 'steam://rungameid/2807960'; Process = 'bf6'; Dir = '' }
+# ---------------------------------------------------------------- Una sola copia aperta
+Add-Type -Namespace StellarWin -Name U32 -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+'@ -ErrorAction SilentlyContinue
+$script:mutex = New-Object Threading.Mutex($false, 'Local\StellarLauncher3')
+$own = $false
+try { $own = $script:mutex.WaitOne($(if ($Restart) { 10000 } else { 0 })) } catch [Threading.AbandonedMutexException] { $own = $true }
+if (-not $own) {
+    try { $h = [StellarWin.U32]::FindWindow($null, 'Stellar Launcher'); if ($h -ne [IntPtr]::Zero) { [void][StellarWin.U32]::ShowWindow($h, 9); [void][StellarWin.U32]::SetForegroundWindow($h) } } catch {}
+    return
+}
 
-$xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Stellar Launcher" Width="1204" Height="784" MinWidth="1060" MinHeight="704"
-        WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
-        WindowStyle="None" AllowsTransparency="True" Background="#01000000"
-        FontFamily="Segoe UI Variable Text, Segoe UI">
-  <WindowChrome.WindowChrome>
-    <WindowChrome CaptionHeight="0" ResizeBorderThickness="14" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
-  </WindowChrome.WindowChrome>
-  <Window.Resources>
-    <Style x:Key="Btn" TargetType="Button">
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="b" CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource Btn}">
-      <Setter Property="Background" Value="#24193A"/>
-      <Setter Property="Foreground" Value="#E9DDFF"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Padding" Value="12,7"/>
-      <Setter Property="Margin" Value="0,0,8,0"/>
-    </Style>
-    <Style x:Key="Card" TargetType="Button">
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="b" CornerRadius="12" Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2" Padding="2">
-              <ContentPresenter/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#C084FC"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Nav" TargetType="Button">
-      <Setter Property="Height" Value="42"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Foreground" Value="#B9AED3"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="b" CornerRadius="10" Background="{TemplateBinding Background}" Padding="14,0">
-              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <LinearGradientBrush x:Key="GlowEdge" StartPoint="0,0" EndPoint="1,1">
-      <GradientStop Color="#8B5CF6" Offset="0"/>
-      <GradientStop Color="#2A1B47" Offset="0.45"/>
-      <GradientStop Color="#1A1229" Offset="1"/>
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="TileBg" StartPoint="0,0" EndPoint="0,1">
-      <GradientStop Color="#120C20" Offset="0"/>
-      <GradientStop Color="#0E0918" Offset="1"/>
-    </LinearGradientBrush>
-    <Style x:Key="Tab" TargetType="Button">
-      <Setter Property="Foreground" Value="#9D8FC0"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="Margin" Value="0,0,22,0"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,2" Padding="0,6,0,8">
-              <ContentPresenter/>
-            </Border>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Link" TargetType="Button">
-      <Setter Property="Foreground" Value="#B9AED3"/>
-      <Setter Property="FontSize" Value="13"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="HorizontalAlignment" Value="Left"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border Background="Transparent"><TextBlock x:Name="t" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"/></Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Foreground" Value="#E9D5FF"/><Setter TargetName="t" Property="TextDecorations" Value="Underline"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Quick" TargetType="Button">
-      <Setter Property="Foreground" Value="#E9DDFF"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Width" Value="96"/>
-      <Setter Property="Height" Value="84"/>
-      <Setter Property="Margin" Value="0,0,10,10"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="b" CornerRadius="14" Background="{StaticResource TileBg}" BorderBrush="#2A1B47" BorderThickness="1">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#A855F7"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Tile" TargetType="Border">
-      <Setter Property="Background" Value="{StaticResource TileBg}"/>
-      <Setter Property="BorderBrush" Value="#1F1633"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="14"/>
-      <Setter Property="Padding" Value="16"/>
-      <Setter Property="Margin" Value="0,0,0,12"/>
-    </Style>
-    <Style x:Key="Head" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="#CFC6E6"/>
-      <Setter Property="FontFamily" Value="Bahnschrift"/>
-      <Setter Property="FontSize" Value="15"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-    </Style>
-    <Style x:Key="Display" TargetType="TextBlock">
-      <Setter Property="FontFamily" Value="Bahnschrift"/>
-      <Setter Property="FontStretch" Value="SemiCondensed"/>
-      <Setter Property="FontWeight" Value="Bold"/>
-      <Setter Property="Foreground" Value="#F5F3FF"/>
-    </Style>
-    <Style x:Key="Switch" TargetType="CheckBox">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="CheckBox">
-            <Border x:Name="track" Width="44" Height="24" CornerRadius="12" Background="#2A2140" BorderBrush="#3B2A66" BorderThickness="1">
-              <Ellipse x:Name="knob" Width="16" Height="16" Fill="#9D8FC0" HorizontalAlignment="Left" Margin="4,0,4,0"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="track" Property="Background" Value="#A855F7"/>
-                <Setter TargetName="track" Property="BorderBrush" Value="#C084FC"/>
-                <Setter TargetName="knob" Property="Fill" Value="White"/>
-                <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Row" TargetType="Border">
-      <Setter Property="Background" Value="#130E1F"/>
-      <Setter Property="BorderBrush" Value="#231939"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="Padding" Value="16,12"/>
-      <Setter Property="Margin" Value="0,0,0,8"/>
-    </Style>
-    <Style x:Key="RowTitle" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-    </Style>
-    <Style x:Key="RowDesc" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="#9D8FC0"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="TextWrapping" Value="Wrap"/>
-      <Setter Property="Margin" Value="0,3,16,0"/>
-    </Style>
-    <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#E2DAF5"/>
-      <Setter Property="FontSize" Value="13"/>
-      <Setter Property="Margin" Value="0,5"/>
-    </Style>
-    <Style TargetType="ProgressBar">
-      <Setter Property="Foreground" Value="#A855F7"/>
-      <Setter Property="Background" Value="#261C3D"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Height" Value="6"/>
-      <Setter Property="Maximum" Value="100"/>
-    </Style>
-    <Style TargetType="ScrollBar">
-      <Setter Property="Width" Value="8"/>
-      <Setter Property="MinWidth" Value="8"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="ScrollBar">
-            <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
-              <Track.Thumb>
-                <Thumb>
-                  <Thumb.Template>
-                    <ControlTemplate TargetType="Thumb"><Border CornerRadius="4" Background="#3B2A66"/></ControlTemplate>
-                  </Thumb.Template>
-                </Thumb>
-              </Track.Thumb>
-            </Track>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-  </Window.Resources>
+# ---------------------------------------------------------------- Impostazioni, tema e finestra
+$script:cfg = Load-Config
+$script:T = $Themes[[string]$script:cfg.theme]
 
-  <Grid x:Name="rootGrid" Margin="12">
-  <Border x:Name="glow" CornerRadius="20" Background="#07050D">
-    <Border.Effect><DropShadowEffect Color="#A855F7" BlurRadius="30" ShadowDepth="0" Opacity="0.6"/></Border.Effect>
-  </Border>
-  <Border x:Name="ledBorder" CornerRadius="20" Background="#07050D" BorderBrush="#7C3AED" BorderThickness="2">
-    <Grid>
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="220"/>
-        <ColumnDefinition Width="*"/>
-      </Grid.ColumnDefinitions>
+function Get-ThemedXaml {
+    $x = $StellarXaml
+    $x = $x.Replace('7A00FF', $script:T.Acc.Substring(1)).Replace('B66AFF', $script:T.Acl.Substring(1)).Replace('2A173F', $script:T.Acd.Substring(1))
+    $g = switch ([string]$script:cfg.glow) { 'spenta' { @('0', '0') } 'bassa' { @('0.3', '12') } 'alta' { @('0.85', '30') } default { @('0.55', '22') } }
+    $x = $x.Replace('@GLOWB@', $g[1]).Replace('@GLOW@', $g[0])
+    $on = [bool]$script:cfg.anim
+    foreach ($ms in 150, 200, 300) { $x = $x.Replace("@D$ms@", $(if ($on) { "0:0:0.$ms".Replace('.150', '.15').Replace('.200', '.2').Replace('.300', '.3') } else { '0:0:0' })) }
+    return $x
+}
 
-      <!-- Barra laterale -->
-      <Border Grid.Column="0" CornerRadius="18,0,0,18" BorderBrush="#1C142C" BorderThickness="0,0,1,0">
-        <Border.Background>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#140B24" Offset="0"/>
-            <GradientStop Color="#07050C" Offset="1"/>
-          </LinearGradientBrush>
-        </Border.Background>
-        <Grid Margin="14,18,14,16">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-          </Grid.RowDefinitions>
-          <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="4,0,0,22">
-            <Image x:Name="imgLogo" Width="40" Height="40" Margin="0,0,10,0"/>
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock Text="Stellar" Style="{StaticResource Display}" FontSize="24"/>
-              <TextBlock Text="launcher di Pietro" Foreground="#A78BFA" FontSize="11" Margin="1,-3,0,0"/>
-            </StackPanel>
-          </StackPanel>
-          <StackPanel Grid.Row="1">
-            <Grid Margin="0,0,0,4"><Border x:Name="pillHome" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
-              <Button x:Name="navHome" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="⌂" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Home"/></StackPanel></Button></Grid>
-            <Grid Margin="0,0,0,4"><Border x:Name="pillLib" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
-              <Button x:Name="navLib" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="▦" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Libreria"/></StackPanel></Button></Grid>
-            <Grid Margin="0,0,0,4"><Border x:Name="pillOpt" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
-              <Button x:Name="navOpt" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="⚡" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Ottimizzazioni"/></StackPanel></Button></Grid>
-            <Grid Margin="0,0,0,4"><Border x:Name="pillTools" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
-              <Button x:Name="navTools" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="⚙" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Strumenti"/></StackPanel></Button></Grid>
-            <Grid Margin="0,0,0,4"><Border x:Name="pillCloud" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
-              <Button x:Name="navCloud" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="☁" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Collegamenti"/></StackPanel></Button></Grid>
-            <Grid Margin="0,0,0,4"><Border x:Name="pillSys" Width="4" Height="22" CornerRadius="2" Background="#C084FC" HorizontalAlignment="Left" Margin="-10,0,0,0" Visibility="Collapsed"/>
-              <Button x:Name="navSys" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock Text="▣" FontFamily="Segoe UI Symbol" Width="26"/><TextBlock Text="Il tuo PC"/></StackPanel></Button></Grid>
+try {
+    $win = [Windows.Markup.XamlReader]::Parse((Get-ThemedXaml))
+    foreach ($m in [regex]::Matches($StellarXaml, 'x:Name="(\w+)"')) {
+        $n = $m.Groups[1].Value
+        $el = $win.FindName($n)
+        if ($null -ne $el) { Set-Variable -Name $n -Value $el -Scope Script }
+    }
+} catch { Show-Fatal $_; return }
 
-            <TextBlock Text="Steam" Style="{StaticResource Head}" Margin="6,20,0,6"/>
-            <WrapPanel>
-              <Button x:Name="scSteamStore" Style="{StaticResource Ghost}" Content="Negozio" Margin="0,0,6,6"/>
-              <Button x:Name="scSteamFriends" Style="{StaticResource Ghost}" Content="Amici" Margin="0,0,6,6"/>
-              <Button x:Name="scSteamDl" Style="{StaticResource Ghost}" Content="Download" Margin="0,0,6,6"/>
-            </WrapPanel>
-            <TextBlock Text="Epic Games" Style="{StaticResource Head}" Margin="6,10,0,6"/>
-            <WrapPanel>
-              <Button x:Name="scEpicStore" Style="{StaticResource Ghost}" Content="Negozio" Margin="0,0,6,6"/>
-              <Button x:Name="scEpicLib" Style="{StaticResource Ghost}" Content="Libreria" Margin="0,0,6,6"/>
-            </WrapPanel>
-          </StackPanel>
-          <StackPanel Grid.Row="2">
-            <Button x:Name="btnSteamLink" Style="{StaticResource Btn}" Content="Collega Steam" Background="#2A1B47" FontSize="12" Height="38" Margin="0,0,0,8"/>
-            <TextBlock x:Name="lblVerSide" Text="" Foreground="#6E6290" FontSize="11" HorizontalAlignment="Center"/>
-          </StackPanel>
-        </Grid>
-      </Border>
-
-      <!-- Contenuto -->
-      <Grid Grid.Column="1" Margin="24,14,22,10">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-          <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <Grid Grid.Row="0" Margin="0,0,0,12">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock x:Name="lblTitle" Text="Home" Style="{StaticResource Display}" FontSize="22" VerticalAlignment="Center"/>
-            <Border x:Name="badge" CornerRadius="6" Padding="8,2" Margin="14,2,0,0" Background="#2A2140" VerticalAlignment="Center">
-              <TextBlock x:Name="lblBadge" Text="Pronto" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
-            </Border>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <TextBlock x:Name="lblToast" Text="" Foreground="#C4A6FF" FontSize="12" Margin="0,0,14,0" MaxWidth="420"
-                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-            <Button x:Name="btnMin" Style="{StaticResource Btn}" Content="—" Width="34" Height="30" Background="#1A1328" Foreground="#B9AED3" Margin="0,0,6,0"/>
-            <Button x:Name="btnMax" Style="{StaticResource Btn}" Content="☐" FontFamily="Segoe UI Symbol" ToolTip="Ingrandisci" Width="34" Height="30" Background="#1A1328" Foreground="#B9AED3" Margin="0,0,6,0"/>
-            <Button x:Name="btnClose" Style="{StaticResource Btn}" Content="✕" Width="34" Height="30" Background="#1A1328" Foreground="#B9AED3"/>
-          </StackPanel>
-        </Grid>
-
-        <Grid Grid.Row="1">
-
-          <!-- HOME -->
-          <ScrollViewer x:Name="pnlHome" VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="0,0,8,0">
-            <StackPanel Margin="2,0,0,14">
-              <TextBlock x:Name="lblWelcome" Text="Bentornato" Style="{StaticResource Display}" FontSize="34"/>
-              <TextBlock x:Name="lblWelcomeSub" Text="" Foreground="#9D8FC0" FontSize="13" Margin="0,2,0,0"/>
-            </StackPanel>
-
-            <!-- In evidenza: carosello -->
-            <Grid Height="320" Margin="0,0,0,8">
-              <Border x:Name="heroBg" CornerRadius="22" Background="#2A1650"/>
-              <Border CornerRadius="22" BorderBrush="{StaticResource GlowEdge}" BorderThickness="1">
-                <Border.Background>
-                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#F707050D" Offset="0"/>
-                    <GradientStop Color="#B307050D" Offset="0.45"/>
-                    <GradientStop Color="#0007050D" Offset="1"/>
-                  </LinearGradientBrush>
-                </Border.Background>
-              </Border>
-              <Canvas x:Name="heroStars" IsHitTestVisible="False" ClipToBounds="True"/>
-              <Button x:Name="heroPrev" Style="{StaticResource Btn}" Content="‹" FontSize="26" Width="36" Height="60" Background="#99140A26" HorizontalAlignment="Left" Margin="-6,0,0,0"/>
-              <Button x:Name="heroNext" Style="{StaticResource Btn}" Content="›" FontSize="26" Width="36" Height="60" Background="#99140A26" HorizontalAlignment="Right" Margin="0,0,-6,0"/>
-              <StackPanel VerticalAlignment="Bottom" Margin="40,0,40,22">
-                <Border Background="#A855F7" CornerRadius="5" Padding="8,2" HorizontalAlignment="Left" Margin="0,0,0,8">
-                  <TextBlock x:Name="lblGameSrc" Text="Steam" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
-                </Border>
-                <TextBlock x:Name="lblGameName" Text="Battlefield 6" Style="{StaticResource Display}" FontSize="48" TextTrimming="CharacterEllipsis" Margin="0,0,0,-2"/>
-                <TextBlock x:Name="lblTotal" Text="" Foreground="#D8C8FA" FontSize="12" Margin="0,2,0,2"/>
-                <TextBlock x:Name="lblStatus" Text="Pronto." Foreground="#E9D5FF" FontSize="13" Margin="0,0,0,12"/>
-                <StackPanel Orientation="Horizontal">
-                  <Button x:Name="btnStart" Style="{StaticResource Btn}" Content="▶  Avvia ottimizzato"
-                          Background="#A855F7" Foreground="White" FontSize="16" FontWeight="Bold" Width="260" Height="48" Margin="0,0,10,0"/>
-                  <Button x:Name="btnPlain" Style="{StaticResource Btn}" Content="Avvia normale"
-                          Background="#B32A1B47" Foreground="#E9D5FF" FontSize="13" Width="140" Height="48" Margin="0,0,10,0"/>
-                  <Button x:Name="btnFav" Style="{StaticResource Btn}" Content="☆" FontFamily="Segoe UI Symbol" ToolTip="Preferito"
-                          Background="#B32A1B47" Foreground="#FDE68A" FontSize="20" Width="48" Height="48"/>
-                </StackPanel>
-                <WrapPanel Margin="0,10,0,0">
-                  <Button x:Name="btnGFolder" Style="{StaticResource Ghost}" Content="Apri cartella"/>
-                  <Button x:Name="btnGVerify" Style="{StaticResource Ghost}" Content="Verifica file"/>
-                  <Button x:Name="btnGStore" Style="{StaticResource Ghost}" Content="Pagina del negozio"/>
-                  <Button x:Name="btnGUninstall" Style="{StaticResource Ghost}" Content="Disinstalla"/>
-                </WrapPanel>
-              </StackPanel>
-            </Grid>
-            <StackPanel x:Name="heroDots" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,16"/>
-
-            <!-- Numeri: una striscia, senza riquadri -->
-            <Grid Margin="4,0,4,22">
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1"/><ColumnDefinition/><ColumnDefinition Width="1"/><ColumnDefinition/></Grid.ColumnDefinitions>
-              <StackPanel Orientation="Horizontal">
-                <Grid Width="58" Height="58" Margin="0,0,14,0" VerticalAlignment="Center">
-                  <Ellipse Stroke="#261C3D" StrokeThickness="5"/>
-                  <Path x:Name="arcScore" Stroke="#A855F7" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                  <TextBlock x:Name="lblScore" Text="0%" Style="{StaticResource Display}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Grid>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock x:Name="lblStatOpt" Text="-" Style="{StaticResource Display}" FontSize="34"/>
-                  <Button x:Name="btnGoOpt" Style="{StaticResource Link}" Content="ottimizzazioni accese"/>
-                </StackPanel>
-              </StackPanel>
-              <Rectangle Grid.Column="1" Fill="#241A3A" Margin="0,8"/>
-              <StackPanel Grid.Column="2" Margin="28,0,0,0" VerticalAlignment="Center">
-                <TextBlock x:Name="lblStatGames" Text="-" Style="{StaticResource Display}" FontSize="34"/>
-                <Button x:Name="btnStatLib" Style="{StaticResource Link}" Content="giochi pronti da avviare"/>
-              </StackPanel>
-              <Rectangle Grid.Column="3" Fill="#241A3A" Margin="0,8"/>
-              <StackPanel Grid.Column="4" Margin="28,0,0,0" VerticalAlignment="Center">
-                <TextBlock x:Name="lblStatHours" Text="-" Style="{StaticResource Display}" FontSize="34"/>
-                <Button x:Name="btnStatHours" Style="{StaticResource Link}" Content="ore di gioco in tutto"/>
-              </StackPanel>
-            </Grid>
-
-            <!-- Ottimizzazioni rapide + prestazioni -->
-            <Grid Margin="0,0,0,14">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <Border Style="{StaticResource Tile}" Margin="0">
-                <StackPanel>
-                  <Grid Margin="0,0,0,10">
-                    <TextBlock Text="Le tue ottimizzazioni" Style="{StaticResource Head}" VerticalAlignment="Center"/>
-                    <Button x:Name="btnOptAll" Style="{StaticResource Ghost}" Content="Tutte ›" HorizontalAlignment="Right" Margin="0"/>
-                  </Grid>
-                  <StackPanel x:Name="spQuickOpt"/>
-                </StackPanel>
-              </Border>
-              <Border Grid.Column="2" Style="{StaticResource Tile}" Margin="0">
-                <StackPanel>
-                  <Grid>
-                    <TextBlock Text="Il PC in questo momento" Style="{StaticResource Head}"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                      <TextBlock Text="Sessione  " Style="{StaticResource Head}" VerticalAlignment="Center"/>
-                      <TextBlock x:Name="lblSession" Text="00:00:00" Foreground="White" FontSize="12" FontWeight="Bold"/>
-                    </StackPanel>
-                  </Grid>
-                  <Canvas x:Name="cvCpu" Height="80" Margin="0,10,0,12" ClipToBounds="True">
-                    <Polygon x:Name="polyCpuFill">
-                      <Polygon.Fill>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                          <GradientStop Color="#77A855F7" Offset="0"/>
-                          <GradientStop Color="#00A855F7" Offset="1"/>
-                        </LinearGradientBrush>
-                      </Polygon.Fill>
-                    </Polygon>
-                    <Polyline x:Name="polyCpu" Stroke="#C084FC" StrokeThickness="2" StrokeLineJoin="Round"/>
-                  </Canvas>
-                  <UniformGrid Columns="3">
-                    <StackPanel HorizontalAlignment="Center">
-                      <Grid Width="80" Height="80">
-                        <Ellipse Stroke="#261C3D" StrokeThickness="8"/>
-                        <Path x:Name="arcCpu" Stroke="#A855F7" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        <TextBlock x:Name="lblCpu" Text="0%" Style="{StaticResource Display}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                      </Grid>
-                      <TextBlock Text="CPU" Style="{StaticResource Head}" FontSize="13" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                      <TextBlock x:Name="lblCpuSub" Text="" Foreground="#9D8FC0" FontSize="10" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                    <StackPanel HorizontalAlignment="Center">
-                      <Grid Width="80" Height="80">
-                        <Ellipse Stroke="#261C3D" StrokeThickness="8"/>
-                        <Path x:Name="arcRam" Stroke="#C084FC" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        <TextBlock x:Name="lblRam" Text="0%" Style="{StaticResource Display}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                      </Grid>
-                      <TextBlock Text="RAM" Style="{StaticResource Head}" FontSize="13" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                      <TextBlock x:Name="lblRamSub" Text="" Foreground="#9D8FC0" FontSize="10" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                    <StackPanel HorizontalAlignment="Center">
-                      <Grid Width="80" Height="80">
-                        <Ellipse Stroke="#261C3D" StrokeThickness="8"/>
-                        <Path x:Name="arcGpu" Stroke="#E879F9" StrokeThickness="8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                        <TextBlock x:Name="lblGpu" Text="0%" Style="{StaticResource Display}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                      </Grid>
-                      <TextBlock Text="GPU" Style="{StaticResource Head}" FontSize="13" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                      <TextBlock x:Name="lblGpuSub" Text="" Foreground="#9D8FC0" FontSize="10" HorizontalAlignment="Center"/>
-                    </StackPanel>
-                  </UniformGrid>
-                </StackPanel>
-              </Border>
-            </Grid>
-
-            <!-- Scorciatoie -->
-            <TextBlock Text="Scorciatoie" Style="{StaticResource Head}" Margin="2,0,0,8"/>
-            <WrapPanel Margin="0,0,0,8">
-              <Button x:Name="qsRam" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="▤" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Libera RAM" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
-              <Button x:Name="qsTemp" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="✂" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Pulisci file" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
-              <Button x:Name="qsShader" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="◈" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Cache shader" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
-              <Button x:Name="qsPing" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="⇅" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Test ping" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
-              <Button x:Name="qsDns" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="⟲" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Cache DNS" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
-              <Button x:Name="qsTask" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="☰" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Attività" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
-              <Button x:Name="qsSteam" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="◉" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Steam" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
-              <Button x:Name="qsEpic" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="◆" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Epic Games" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
-              <Button x:Name="qsDiscord" Style="{StaticResource Quick}"><StackPanel><TextBlock Text="✉" FontFamily="Segoe UI Symbol" FontSize="22" Foreground="#C084FC" HorizontalAlignment="Center"/><TextBlock Text="Discord" FontSize="11" Foreground="#E9DDFF" HorizontalAlignment="Center" Margin="0,6,0,0"/></StackPanel></Button>
-            </WrapPanel>
-
-            <Grid Margin="0,0,0,8">
-              <TextBlock Text="Giocati di recente" Style="{StaticResource Head}" VerticalAlignment="Center"/>
-              <Button x:Name="btnAllGames" Style="{StaticResource Ghost}" Content="Tutta la libreria ›" HorizontalAlignment="Right" Margin="0"/>
-            </Grid>
-            <Grid Height="186" Margin="0,0,0,10">
-              <WrapPanel x:Name="wpRecent" ClipToBounds="True"/>
-              <TextBlock x:Name="lblNoRecent" Text="Qui compariranno gli ultimi giochi aperti." Foreground="#6E6290" FontSize="12" Visibility="Collapsed"/>
-            </Grid>
-            <TextBlock Text="Cosa ha fatto Stellar" Style="{StaticResource Head}" Margin="2,0,0,8"/>
-            <TextBox x:Name="txtLog" Height="90" IsReadOnly="True" Background="#0D0916" Foreground="#C4A6FF"
-                     BorderThickness="0" FontFamily="Consolas" FontSize="12" Padding="10"
-                     VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
-          </StackPanel>
-          </ScrollViewer>
-
-          <!-- LIBRERIA -->
-          <Grid x:Name="pnlLib" Visibility="Collapsed">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="250"/></Grid.ColumnDefinitions>
-            <Grid>
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-              </Grid.RowDefinitions>
-              <Grid Grid.Row="0" Margin="0,0,0,10">
-                <WrapPanel VerticalAlignment="Bottom">
-                  <Button x:Name="fAll"    Tag="Tutti"      Style="{StaticResource Tab}" Content="Giochi"/>
-                  <Button x:Name="fFav"    Tag="Preferiti"  Style="{StaticResource Tab}" Content="Preferiti"/>
-                  <Button x:Name="fInst"   Tag="Installati" Style="{StaticResource Tab}" Content="Installati"/>
-                  <Button x:Name="fSteam"  Tag="Steam"      Style="{StaticResource Tab}" Content="Steam"/>
-                  <Button x:Name="fEpic"   Tag="Epic"       Style="{StaticResource Tab}" Content="Epic"/>
-                  <Button x:Name="fXbox"   Tag="Xbox"       Style="{StaticResource Tab}" Content="Xbox"/>
-                  <Button x:Name="fGog"    Tag="GOG"        Style="{StaticResource Tab}" Content="GOG"/>
-                  <Button x:Name="fManual" Tag="Manuale"    Style="{StaticResource Tab}" Content="Aggiunti"/>
-                </WrapPanel>
-              </Grid>
-              <Grid Grid.Row="1" Margin="0,0,0,12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Border Background="#130E1F" CornerRadius="18" BorderBrush="#2A1B47" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Top">
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="⌕" FontFamily="Segoe UI Symbol" Foreground="#9D8FC0" FontSize="15" VerticalAlignment="Center" Margin="12,0,4,0"/>
-                    <TextBox x:Name="txtSearch" Width="200" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="4,8" FontSize="13"/>
-                  </StackPanel>
-                </Border>
-                <WrapPanel Grid.Column="1">
-                  <TextBlock Text="Ordina per" Style="{StaticResource Head}" VerticalAlignment="Center" Margin="0,0,8,6"/>
-                  <Button x:Name="sName"   Tag="Nome"    Style="{StaticResource Ghost}" Content="Nome" Margin="0,0,4,6"/>
-                  <Button x:Name="sRecent" Tag="Recenti" Style="{StaticResource Ghost}" Content="Recenti" Margin="0,0,4,6"/>
-                  <Button x:Name="sHours"  Tag="Ore"     Style="{StaticResource Ghost}" Content="Ore giocate" Margin="0,0,14,6"/>
-                  <Button x:Name="vGrid" Tag="grid" Style="{StaticResource Ghost}" Content="▦" FontFamily="Segoe UI Symbol" ToolTip="Copertine" Margin="0,0,4,6"/>
-                  <Button x:Name="vList" Tag="list" Style="{StaticResource Ghost}" Content="☰" FontFamily="Segoe UI Symbol" ToolTip="Elenco" Margin="0,0,14,6"/>
-                  <Button x:Name="btnScan" Style="{StaticResource Ghost}" Content="⟲ Aggiorna" FontFamily="Segoe UI Symbol" Margin="0,0,4,6"/>
-                  <Button x:Name="btnOwned" Style="{StaticResource Ghost}" Content="Non installati" Margin="0,0,4,6"/>
-                  <Button x:Name="btnRemoveGame" Style="{StaticResource Ghost}" Content="Rimuovi" Margin="0,0,4,6"/>
-                </WrapPanel>
-              </Grid>
-              <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                  <WrapPanel x:Name="wpGames" Margin="0,0,4,0"/>
-                  <TextBlock x:Name="lblLibInfo" Text="" Foreground="#6E6290" FontSize="12" Margin="2,6,0,10"/>
-                </StackPanel>
-              </ScrollViewer>
-            </Grid>
-
-            <!-- Pannello a destra: account e attività -->
-            <Border Grid.Column="2" Style="{StaticResource Tile}" Margin="0" Padding="16">
-              <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Il tuo account" Style="{StaticResource Head}" Margin="0,0,0,12"/>
-                  <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                    <Grid Width="42" Height="42">
-                      <Ellipse>
-                        <Ellipse.Fill>
-                          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#A855F7" Offset="0"/><GradientStop Color="#6D28D9" Offset="1"/></LinearGradientBrush>
-                        </Ellipse.Fill>
-                      </Ellipse>
-                      <TextBlock x:Name="lblAvatar" Text="?" Foreground="White" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                      <Ellipse x:Name="dotOnline" Width="12" Height="12" Fill="#22C55E" Stroke="#130E1F" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
-                    </Grid>
-                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                      <TextBlock x:Name="lblAccName" Text="Giocatore" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
-                      <TextBlock x:Name="lblAccState" Text="Steam non collegato" Foreground="#9D8FC0" FontSize="11"/>
-                    </StackPanel>
-                  </StackPanel>
-                  <WrapPanel>
-                    <Button x:Name="btnAccFriends" Style="{StaticResource Ghost}" Content="Amici" Margin="0,0,6,6"/>
-                    <Button x:Name="btnAccChat" Style="{StaticResource Ghost}" Content="Discord" Margin="0,0,6,6"/>
-                    <Button x:Name="btnAddGame" Style="{StaticResource Ghost}" Content="+ Gioco" Margin="0,0,6,6"/>
-                  </WrapPanel>
-                  <Rectangle Height="1" Fill="#2A1B47" Margin="0,10,0,12"/>
-                  <TextBlock Text="Giocato di recente" Style="{StaticResource Head}" Margin="0,0,0,10"/>
-                </StackPanel>
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                  <StackPanel x:Name="spActivity"/>
-                </ScrollViewer>
-                <TextBlock Grid.Row="2" Text="Gli amici e la chat restano dentro Steam e Discord: i pulsanti li aprono." Foreground="#6E6290" FontSize="10" TextWrapping="Wrap" Margin="0,10,0,0"/>
-              </Grid>
-            </Border>
-          </Grid>
-
-          <!-- OTTIMIZZAZIONI -->
-          <ScrollViewer x:Name="pnlOpt" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="0,0,8,0">
-            <TextBlock Text="Quando premi Avvia ottimizzato" Style="{StaticResource Head}" Margin="2,0,0,8"/>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Piano energetico al massimo" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Il processore lavora al massimo mentre giochi. Quando chiudi il gioco torna il piano di prima." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkPower" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="True" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Chiudi i programmi inutili" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Chiude i programmi della lista qui sotto, per esempio Spotify, OneDrive ed Edge." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkClose" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="True" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Priorità bassa ai programmi in background" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Discord e gli altri della lista restano aperti, ma lasciano la precedenza al gioco." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkLower" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="True" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Libera la RAM" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Svuota la memoria che i programmi in background tengono occupata senza usarla." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkRam" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="True" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Modalità Gioco di Windows" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Windows dà la precedenza al gioco e rimanda aggiornamenti e notifiche." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkGameMode" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="True" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Disattiva la registrazione della Game Bar" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Niente registrazione video in background: meno lavoro per scheda video e disco." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkDvr" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="True" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <TextBlock Text="Windows: cambiano subito, spegni per tornare come prima" Style="{StaticResource Head}" Margin="2,12,0,8"/>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Mira precisa: niente accelerazione del mouse" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Il puntatore si sposta sempre della stessa distanza, utile negli sparatutto." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkMouse" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="False" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Trasparenze di Windows disattivate" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Barra delle applicazioni e menu senza effetto vetro: un po' di scheda video libera." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkTransp" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="False" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Animazioni di Windows ridotte" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Finestre e menu si aprono subito, senza animazioni." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkAnim" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="False" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <TextBlock Text="Sicurezza" Style="{StaticResource Head}" Margin="2,12,0,8"/>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Punto di ripristino" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Salva lo stato di Windows: se qualcosa va storto puoi tornare indietro. Windows chiede il permesso." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <Button x:Name="btnRestorePt" Grid.Column="1" Style="{StaticResource Btn}" Content="Crea" Background="#7C3AED" FontSize="12" Padding="18,7" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <TextBlock Text="Liste dei programmi" Style="{StaticResource Head}" Margin="2,12,0,8"/>
-            <Border Style="{StaticResource Tile}">
-              <StackPanel>
-                <TextBlock Text="Da chiudere (nomi separati da virgola, senza .exe)" Foreground="#E2DAF5" FontSize="12"/>
-                <TextBox x:Name="txtCloseApps" Margin="0,6,0,12" Background="#0D0916" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="8" FontSize="13"/>
-                <TextBlock Text="Con priorità bassa" Foreground="#E2DAF5" FontSize="12"/>
-                <TextBox x:Name="txtLowerApps" Margin="0,6,0,0" Background="#0D0916" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="8" FontSize="13"/>
-              </StackPanel>
-            </Border>
-            <TextBlock Text="Aspetto" Style="{StaticResource Head}" Margin="2,4,0,8"/>
-            <Border Style="{StaticResource Row}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="Bordo luminoso animato" Style="{StaticResource RowTitle}"/>
-                  <TextBlock Text="Il bordo della finestra cambia colore. Si ferma da solo mentre giochi." Style="{StaticResource RowDesc}"/>
-                </StackPanel>
-                <CheckBox x:Name="chkLed" Grid.Column="1" Style="{StaticResource Switch}" IsChecked="True" VerticalAlignment="Center"/>
-              </Grid>
-            </Border>
-            <StackPanel Orientation="Horizontal" Margin="0,8,0,4">
-              <Button x:Name="btnProfMax" Style="{StaticResource Btn}" Content="Profilo: massime prestazioni" Background="#7C3AED" Padding="16,10" Margin="0,0,10,0"/>
-              <Button x:Name="btnProfBal" Style="{StaticResource Btn}" Content="Profilo: equilibrato" Background="#2A1B47" Padding="16,10" Margin="0,0,10,0"/>
-              <Button x:Name="btnSave" Style="{StaticResource Btn}" Content="Salva impostazioni" Background="#2A1B47" Padding="16,10"/>
-            </StackPanel>
-          </StackPanel>
-          </ScrollViewer>
-
-          <!-- STRUMENTI -->
-          <StackPanel x:Name="pnlTools" Visibility="Collapsed">
-            <WrapPanel>
-              <Button x:Name="btnRam"    Style="{StaticResource Btn}" Content="Libera RAM ora" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
-              <Button x:Name="btnTemp"   Style="{StaticResource Btn}" Content="Pulisci file temporanei" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
-              <Button x:Name="btnShader" Style="{StaticResource Btn}" Content="Pulisci cache shader" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
-              <Button x:Name="btnDns"    Style="{StaticResource Btn}" Content="Svuota cache DNS" Background="#1D1530" Width="212" Height="46" Margin="0,0,0,10"/>
-              <Button x:Name="btnPing"   Style="{StaticResource Btn}" Content="Test connessione (ping)" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
-              <Button x:Name="btnTask"   Style="{StaticResource Btn}" Content="Gestione attività" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
-              <Button x:Name="btnGfx"    Style="{StaticResource Btn}" Content="Impostazioni grafiche" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
-              <Button x:Name="btnPlan"   Style="{StaticResource Btn}" Content="Opzioni di alimentazione" Background="#1D1530" Width="212" Height="46" Margin="0,0,0,10"/>
-              <Button x:Name="btnDriver" Style="{StaticResource Btn}" Content="Driver NVIDIA (sito)" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
-              <Button x:Name="btnBfDir"  Style="{StaticResource Btn}" Content="Cartella impostazioni BF6" Background="#1D1530" Width="212" Height="46" Margin="0,0,10,10"/>
-              <Button x:Name="btnUpdate" Style="{StaticResource Btn}" Content="Aggiorna da Download" Background="#7C3AED" Width="212" Height="46" Margin="0,0,0,10"/>
-            </WrapPanel>
-            <Border Style="{StaticResource Tile}">
-              <StackPanel>
-                <Grid>
-                  <TextBlock Text="Programmi che usano più RAM" Style="{StaticResource Head}" VerticalAlignment="Center"/>
-                  <Button x:Name="btnTop" Style="{StaticResource Ghost}" Content="Aggiorna" HorizontalAlignment="Right" Margin="0"/>
-                </Grid>
-                <TextBox x:Name="txtTop" Height="200" IsReadOnly="True" Margin="0,10,0,0" Background="#0D0916" Foreground="#E2DAF5"
-                         BorderThickness="0" FontFamily="Consolas" FontSize="13" Padding="10"/>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-
-          <!-- COLLEGAMENTI -->
-          <ScrollViewer x:Name="pnlCloud" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="0,0,8,0">
-            <Border Style="{StaticResource Tile}">
-              <StackPanel>
-                <TextBlock Text="Steam ed Epic Games" Style="{StaticResource Head}" Margin="0,0,0,10"/>
-                <WrapPanel>
-                  <Button x:Name="btnOpenSteam" Style="{StaticResource Btn}" Content="Apri Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
-                  <Button x:Name="scSteamLib" Style="{StaticResource Btn}" Content="Libreria Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
-                  <Button x:Name="scSteamStore2" Style="{StaticResource Btn}" Content="Negozio Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
-                  <Button x:Name="scSteamFriends2" Style="{StaticResource Btn}" Content="Amici e chat" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
-                  <Button x:Name="scSteamDl2" Style="{StaticResource Btn}" Content="Download Steam" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
-                  <Button x:Name="btnOpenEpic" Style="{StaticResource Btn}" Content="Apri Epic Games" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
-                  <Button x:Name="scEpicStore2" Style="{StaticResource Btn}" Content="Negozio Epic" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
-                  <Button x:Name="scEpicLib2" Style="{StaticResource Btn}" Content="Libreria Epic" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,10"/>
-                </WrapPanel>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource Tile}">
-              <StackPanel>
-                <TextBlock Text="Cloud gaming" Style="{StaticResource Head}"/>
-                <TextBlock Foreground="#E2DAF5" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"
-                  Text="Giochi in streaming, senza bisogno di un PC potente. GeForce NOW ha un piano gratuito con sessioni da 1 ora, pubblicità e coda. Xbox Cloud Gaming è gratis solo per alcuni titoli free-to-play. Condizioni e giochi supportati cambiano spesso: controlla sui siti."/>
-                <WrapPanel>
-                  <Button x:Name="btnGfn"  Style="{StaticResource Btn}" Content="GeForce NOW" Background="#1D1530" Width="190" Height="42" Margin="0,0,10,0"/>
-                  <Button x:Name="btnXcloud" Style="{StaticResource Btn}" Content="Xbox Cloud Gaming" Background="#1D1530" Width="190" Height="42" Margin="0,0,10,0"/>
-                  <Button x:Name="btnLuna" Style="{StaticResource Btn}" Content="Amazon Luna" Background="#1D1530" Width="190" Height="42"/>
-                </WrapPanel>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource Tile}">
-              <StackPanel>
-                <TextBlock Text="Salvataggi e backup" Style="{StaticResource Head}"/>
-                <TextBlock Foreground="#E2DAF5" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,10"
-                  Text="Steam, Epic ed EA salvano i progressi nel cloud da soli, se l'opzione è attiva nel loro launcher. Qui puoi salvare un backup delle impostazioni di Stellar (libreria, ore di gioco, preferiti, ottimizzazioni) in una cartella sincronizzata, ad esempio OneDrive."/>
-                <WrapPanel>
-                  <Button x:Name="btnBackup" Style="{StaticResource Btn}" Content="Esporta backup" Background="#7C3AED" Width="190" Height="42" Margin="0,0,10,0"/>
-                  <Button x:Name="btnRestore" Style="{StaticResource Btn}" Content="Importa backup" Background="#1D1530" Width="190" Height="42" Margin="0,0,10,0"/>
-                  <Button x:Name="btnOneDrive" Style="{StaticResource Btn}" Content="Apri OneDrive" Background="#1D1530" Width="190" Height="42"/>
-                </WrapPanel>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource Tile}">
-              <StackPanel>
-                <TextBlock Text="Altri collegamenti" Style="{StaticResource Head}" Margin="0,0,0,10"/>
-                <WrapPanel>
-                  <Button x:Name="btnOpenXbox"    Style="{StaticResource Btn}" Content="Xbox (sito)" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,0"/>
-                  <Button x:Name="btnOpenDiscord" Style="{StaticResource Btn}" Content="Apri Discord" Background="#1D1530" Width="150" Height="40" Margin="0,0,10,0"/>
-                  <Button x:Name="btnOpenTwitch"  Style="{StaticResource Btn}" Content="Twitch (sito)" Background="#1D1530" Width="150" Height="40"/>
-                </WrapPanel>
-              </StackPanel>
-            </Border>
-            <Border Style="{StaticResource Tile}">
-              <StackPanel>
-                <TextBlock x:Name="lblVersion" Text="Aggiornamenti online" Style="{StaticResource Head}"/>
-                <TextBlock Foreground="#E2DAF5" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,8"
-                  Text="Indirizzo (https://...) della cartella online che contiene update.json. Usa solo indirizzi di cui ti fidi: gli aggiornamenti sono programmi che girano sul tuo PC."/>
-                <TextBox x:Name="txtUpdateUrl" Background="#0D0916" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="8" FontSize="12"/>
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                  <CheckBox x:Name="chkAutoUpdate" Content="Controlla all'apertura" IsChecked="True" Margin="0,0,16,0" VerticalAlignment="Center"/>
-                  <Button x:Name="btnCheckUpdate" Style="{StaticResource Btn}" Content="Controlla ora" Background="#7C3AED" Padding="16,7"/>
-                </StackPanel>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-          </ScrollViewer>
-
-          <!-- IL TUO PC -->
-          <StackPanel x:Name="pnlSys" Visibility="Collapsed">
-            <Border Style="{StaticResource Tile}">
-              <StackPanel>
-                <Grid>
-                  <TextBlock Text="Componenti del PC" Style="{StaticResource Head}" VerticalAlignment="Center"/>
-                  <Button x:Name="btnSys" Style="{StaticResource Ghost}" Content="Aggiorna" HorizontalAlignment="Right" Margin="0"/>
-                </Grid>
-                <TextBox x:Name="txtSys" Height="400" IsReadOnly="True" Margin="0,10,0,0" Background="#0D0916" Foreground="#E2DAF5"
-                         BorderThickness="0" FontFamily="Consolas" FontSize="13" Padding="12" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
-              </StackPanel>
-            </Border>
-          </StackPanel>
-
-        </Grid>
-
-        <!-- Barra in basso -->
-        <Border Grid.Row="2" Margin="0,10,0,0" Padding="0,8,0,0" BorderBrush="#1C142C" BorderThickness="0,1,0,0">
-          <Grid>
-            <Button x:Name="barAdd" Style="{StaticResource Nav}" Height="30" HorizontalAlignment="Left"><TextBlock Text="+  Aggiungi un gioco" FontSize="12"/></Button>
-            <Button x:Name="barDl" Style="{StaticResource Nav}" Height="30" HorizontalAlignment="Center"><TextBlock Text="⇩  Download" FontFamily="Segoe UI Symbol" FontSize="12"/></Button>
-            <Button x:Name="barFriends" Style="{StaticResource Nav}" Height="30" HorizontalAlignment="Right"><TextBlock Text="Amici e chat  ☺" FontFamily="Segoe UI Symbol" FontSize="12"/></Button>
-          </Grid>
-        </Border>
-      </Grid>
-    </Grid>
-  </Border>
-  </Grid>
-</Window>
-'@
-
-$win = [Windows.Markup.XamlReader]::Parse($xaml)
-$names = @('ledBorder','imgLogo','navHome','navLib','navOpt','navTools','navCloud','navSys',
-           'pillHome','pillLib','pillOpt','pillTools','pillCloud','pillSys','rootGrid','glow',
-           'lblWelcome','lblWelcomeSub','arcCpu','arcRam','arcGpu','arcScore','lblScore','lblCpuSub','lblRamSub','btnGoOpt','heroPrev','heroNext','heroDots','heroStars','lblStatOpt','lblStatGames','lblStatHours','btnStatLib','btnStatHours','btnOptAll','spQuickOpt',
-           'qsRam','qsTemp','qsShader','qsPing','qsDns','qsTask','qsSteam','qsEpic','qsDiscord','lblAvatar','dotOnline','lblAccName','lblAccState','btnAccFriends','btnAccChat','spActivity','barAdd','barDl','barFriends',
-           'cvCpu','polyCpu','polyCpuFill','chkPower','chkMouse','chkTransp','chkAnim','btnRestorePt','sName','sRecent','sHours','vGrid','vList',
-           'pnlHome','pnlLib','pnlOpt','pnlTools','pnlCloud','pnlSys',
-           'lblTitle','badge','lblBadge','lblToast','btnMin','btnMax','btnClose','lblVerSide',
-           'heroBg','lblGameSrc','lblGameName','lblStatus','lblTotal','btnStart','btnPlain','btnFav',
-           'btnGFolder','btnGVerify','btnGStore','btnGUninstall','btnAllGames','wpRecent','lblNoRecent',
-           'lblCpu','lblRam','lblGpu','lblGpuSub','lblSession','txtLog',
-           'txtSearch','fAll','fFav','fInst','fSteam','fEpic','fXbox','fGog','fManual','btnSteamLink','btnScan','btnOwned','btnAddGame','btnRemoveGame','lblLibInfo','wpGames',
-           'scSteamStore','scSteamFriends','scSteamDl','scEpicStore','scEpicLib',
-           'scSteamLib','scSteamStore2','scSteamFriends2','scSteamDl2','scEpicStore2','scEpicLib2',
-           'chkClose','chkLower','chkRam','chkGameMode','chkDvr','chkLed','txtCloseApps','txtLowerApps','btnProfMax','btnProfBal','btnSave',
-           'btnRam','btnTemp','btnShader','btnDns','btnPing','btnTask','btnGfx','btnPlan','btnDriver','btnBfDir','btnUpdate','btnTop','txtTop',
-           'btnGfn','btnXcloud','btnLuna','btnBackup','btnRestore','btnOneDrive',
-           'lblVersion','txtUpdateUrl','chkAutoUpdate','btnCheckUpdate','btnOpenSteam','btnOpenEpic','btnOpenXbox','btnOpenDiscord','btnOpenTwitch','btnSys','txtSys')
-foreach ($n in $names) { Set-Variable -Name $n -Value $win.FindName($n) }
-
-$script:state     = 'idle'
-$script:oldPlan   = $null
-$script:t0        = Get-Date
+# ---------------------------------------------------------------- Stato del programma
+$script:state      = 'ready'      # ready | launch | wait | game
+$script:page       = ''
+$script:selected   = $BuiltIn
+$script:libSel     = $null
+$script:cur        = $null
+$script:curPid     = 0
+$script:curProfile = 'global'
+$script:curOpts    = $null
+$script:optimized  = $false
+$script:restore    = $null
 $script:sessionStart = $null
-$script:tick      = 0
-$script:sysLoaded = $false
-$script:libShown  = $false
-$script:cur       = $null
-$script:curPid    = 0
-$script:optimized = $true
-$script:selected  = $BuiltIn
-$script:filter    = 'Tutti'
-$script:scanned   = @()
-$script:manual    = @()
-$script:Library   = @()
-$script:totalSec  = 0.0
-$script:gameSec   = @{}
-$script:ledAngle  = 0.0
-$script:steamLinked = $false
-$script:steamName = ''
-$script:steamRoot = $null
-$script:steamApps = @{}     # appid -> ore e ultima partita lette da Steam
-$script:owned     = @()     # giochi Steam del tuo account non installati
-$script:lastPlayed = @{}    # id gioco -> data ultima partita
-$script:favs      = New-Object 'System.Collections.Generic.HashSet[string]'
-$script:imgCache  = @{}
-$script:assetCache = @{}
-$script:details   = @{}     # appid Steam -> nome, tipo, immagini (dal negozio Steam)
-$script:sort      = 'Nome'
-$script:view      = 'grid'
-$script:cpuHist   = New-Object System.Collections.Generic.List[double]
-$script:heroList  = @()
-$NamesFile = Join-Path $DataDir "steam_names.json"
+$script:t0         = Get-Date
+$script:prioDone   = $false
+$script:lastCheckpoint = Get-Date
+$script:steamApps  = @{}
+$script:artIndex   = @{}
+$script:details    = @{}
+$script:imgCache   = @{}
+$script:favs       = New-Object 'System.Collections.Generic.HashSet[string]'
+$script:notifs     = New-Object System.Collections.ArrayList
+$script:unseen     = 0
+$script:cpuHist    = New-Object System.Collections.Generic.List[double]
+$script:ramHist    = New-Object System.Collections.Generic.List[double]
+$script:gpuHist    = New-Object System.Collections.Generic.List[double]
+$script:fpsHist    = New-Object System.Collections.Generic.List[double]
+$script:heroList   = @()
+$script:jobs       = New-Object System.Collections.ArrayList
+$script:artQueue   = New-Object System.Collections.Queue
+$script:libDirty   = $true
+$script:scanning   = $false
+$script:remote     = $null
+$script:hwInfo     = $null
+$script:pc         = @{ Cpu = $null; Perf = $null; Temp = @(); Ci = $null }
+$script:fps        = $null
+$script:fpsTarget  = $null
+$script:fpsSummary = $null
+$script:reallyClose = $false
+$script:progEdit   = -1
+$script:progCat    = 'Altro'
+$script:progAct    = 'close'
+$script:toolUi     = @{}
+$script:dlgAction  = $null
+$script:dlgArg     = $null
+$script:ledOn      = $false
+$script:saveDue    = $false
+$script:sessCount  = @{}
+$script:gpuChecks  = 0
+$script:updChecked = $false
+$script:lastRamPct = $null
+$script:lastRam    = $null
+$script:lastCpuTemp = $null
+$script:svcState   = $null
+$script:stats      = @{ total = 0.0; games = @{}; last = @{} }
+$script:sessions   = New-Object System.Collections.ArrayList
+$script:Library    = @()
+$script:lib        = @{ scanned = @(); manual = @(); owned = @(); sig = ''; scannedAt = '' }
+$script:opened     = $false
+$script:skipCloseAsk = $false
+$script:noSaveOnClose = $false
+$script:searchDue  = Get-Date
+$script:HW = [hashtable]::Synchronized(@{ Run = $true; Pause = $true; Interval = 3000; Gpu = $null })
+foreach ($f in @($script:cfg.favs)) { if ($f) { [void]$script:favs.Add([string]$f) } }
 
-# ---------- Utilità ----------
-function Brush($hex) { (New-Object Windows.Media.BrushConverter).ConvertFromString($hex) }
-function Log($m) { $txtLog.AppendText("$m`r`n"); $txtLog.ScrollToEnd(); $lblToast.Text = $m }
-function Flush-UI { try { $win.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Render) } catch {} }
-function Get-List($text) { @($text -split '[,;]' | ForEach-Object { ($_.Trim()) -replace '\.exe$', '' } | Where-Object { $_ }) }
-function Fmt-Hours($sec) { "{0:N1} h" -f ($sec / 3600) }
-
-# ---------- Statistiche e impostazioni ----------
-function Load-Stats {
-    if (-not (Test-Path $StatsFile)) { return }
-    try {
-        $o = Get-Content $StatsFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
-        if ($null -ne $o.total) { $script:totalSec = [double]$o.total }
-        if ($o.games) { foreach ($pr in $o.games.PSObject.Properties) { $script:gameSec[$pr.Name] = [double]$pr.Value } }
-        if ($o.last)  { foreach ($pr in $o.last.PSObject.Properties)  { $script:lastPlayed[$pr.Name] = [string]$pr.Value } }
-    } catch {}
-}
-function Save-Stats {
-    try {
-        New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
-        @{ total = $script:totalSec; games = $script:gameSec; last = $script:lastPlayed } | ConvertTo-Json -Depth 3 | Set-Content $StatsFile -Encoding UTF8
-    } catch {}
-}
-function Show-Total {
-    $g = $script:selected
-    if (-not $g) { return }
-    $i = Get-GameInfo $g
-    $lblTotal.Text = $(if ($i.Sec -gt 0) { "Ci hai giocato " + (Fmt-Hours $i.Sec) + ", l'ultima volta " + (Fmt-Ago $i.Last) + "." } else { "Non ci hai ancora giocato." })
-}
-
-function Save-Settings {
-    try {
-        New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
-        @{
-            closeApps = $txtCloseApps.Text; lowerApps = $txtLowerApps.Text
-            chkClose = [bool]$chkClose.IsChecked; chkLower = [bool]$chkLower.IsChecked; chkRam = [bool]$chkRam.IsChecked
-            chkGameMode = [bool]$chkGameMode.IsChecked; chkPower = [bool]$chkPower.IsChecked; sort = $script:sort; view = $script:view; chkDvr = [bool]$chkDvr.IsChecked; chkLed = [bool]$chkLed.IsChecked
-            selectedId = $script:selected.Id
-            updateUrl = $txtUpdateUrl.Text; autoUpdate = [bool]$chkAutoUpdate.IsChecked
-            perfPlan = $script:perfPlan
-            steamLinked = $script:steamLinked; steamName = $script:steamName
-            favs = @($script:favs)
-        } | ConvertTo-Json | Set-Content $SettingsFile -Encoding UTF8
-    } catch {}
-}
-function Load-Settings {
-    $txtCloseApps.Text = ($DefaultClose -join ", ")
-    $txtLowerApps.Text = ($DefaultLower -join ", ")
-    $txtUpdateUrl.Text = $DefaultUpdateUrl
-    if (-not (Test-Path $SettingsFile)) { return }
-    try {
-        $s = Get-Content $SettingsFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
-        if ($null -ne $s.closeApps)   { $txtCloseApps.Text = $s.closeApps }
-        if ($null -ne $s.lowerApps)   { $txtLowerApps.Text = $s.lowerApps }
-        if ($null -ne $s.chkClose)    { $chkClose.IsChecked    = [bool]$s.chkClose }
-        if ($null -ne $s.chkLower)    { $chkLower.IsChecked    = [bool]$s.chkLower }
-        if ($null -ne $s.chkRam)      { $chkRam.IsChecked      = [bool]$s.chkRam }
-        if ($null -ne $s.chkGameMode) { $chkGameMode.IsChecked = [bool]$s.chkGameMode }
-        if ($null -ne $s.chkPower)    { $chkPower.IsChecked    = [bool]$s.chkPower }
-        if ($s.sort) { $script:sort = [string]$s.sort }
-        if ($s.view) { $script:view = [string]$s.view }
-        if ($null -ne $s.chkDvr)      { $chkDvr.IsChecked      = [bool]$s.chkDvr }
-        if ($null -ne $s.chkLed)      { $chkLed.IsChecked      = [bool]$s.chkLed }
-        if ($s.updateUrl -and ([string]$s.updateUrl).Trim()) { $txtUpdateUrl.Text = $s.updateUrl }
-        if ($s.perfPlan) { $script:perfPlan = [string]$s.perfPlan }
-        if ($null -ne $s.steamLinked) { $script:steamLinked = [bool]$s.steamLinked }
-        if ($s.steamName) { $script:steamName = [string]$s.steamName }
-        if ($s.favs) { foreach ($f in @($s.favs)) { if ($f) { [void]$script:favs.Add([string]$f) } } }
-        if ($null -ne $s.autoUpdate) { $chkAutoUpdate.IsChecked = [bool]$s.autoUpdate }
-        if ($s.selectedId) {
-            $f = $script:Library | Where-Object { $_.Id -eq $s.selectedId } | Select-Object -First 1
-            if ($f) { $script:selected = $f }
-        }
-    } catch {}
-}
-
-# ---------- Libreria giochi ----------
-function Get-SteamRoot {
-    $root = $null
-    try { $root = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath } catch {}
-    if (-not $root) {
-        foreach ($c in @("${env:ProgramFiles(x86)}\Steam", "$env:ProgramFiles\Steam")) { if ($c -and (Test-Path $c)) { $root = $c; break } }
+# ---------------------------------------------------------------- Utilità grafiche
+$script:brushCache = @{}
+function Brush($hex) {
+    if (-not $script:brushCache.ContainsKey($hex)) {
+        $b = (New-Object Windows.Media.BrushConverter).ConvertFromString($hex); $b.Freeze(); $script:brushCache[$hex] = $b
     }
-    if (-not $root) { return $null }
-    return ($root -replace '/', '\')
+    return $script:brushCache[$hex]
 }
-# Account con cui Steam e' aperto su questo PC (letto da loginusers.vdf: nessuna password)
-function Get-SteamUser {
-    $root = Get-SteamRoot
-    if (-not $root) { return $null }
-    $f = Join-Path $root 'config\loginusers.vdf'
-    if (-not (Test-Path $f)) { return $null }
-    $txt = Get-Content $f -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
-    $best = $null
-    foreach ($m in [regex]::Matches([string]$txt, '"(\d{17})"\s*\{([^}]*)\}')) {
-        $body = $m.Groups[2].Value
-        $u = [pscustomobject]@{
-            Id     = $m.Groups[1].Value
-            Name   = [regex]::Match($body, '"PersonaName"\s*"([^"]*)"').Groups[1].Value
-            Recent = ($body -match '"(?i:MostRecent)"\s*"1"')
-        }
-        if (-not $best -or $u.Recent) { $best = $u }
+function ColorOf($hex) { return [Windows.Media.ColorConverter]::ConvertFromString($hex) }
+function New-Grad($c1, $c2) { return (New-Object Windows.Media.LinearGradientBrush -ArgumentList (ColorOf $c1), (ColorOf $c2), 55.0) }
+function Ico($code) { return [string][char]$code }
+function New-Text($text, $size, $color, $weight) {
+    $t = New-Object Windows.Controls.TextBlock
+    $t.Text = [string]$text
+    if ($size) { $t.FontSize = $size }
+    if ($color) { $t.Foreground = Brush $color }
+    if ($weight) { $t.FontWeight = $weight }
+    return $t
+}
+function New-Icon($code, $size, $color) {
+    $t = New-Text (Ico $code) $size $color
+    $t.FontFamily = $win.Resources['Ico']; $t.VerticalAlignment = 'Center'
+    return $t
+}
+function Add-Cols($grid, $widths) {
+    foreach ($w in $widths) {
+        $cd = New-Object Windows.Controls.ColumnDefinition
+        $cd.Width = $(if ($w -eq '*') { New-Object Windows.GridLength 1, 'Star' } elseif ($w -match '^([\d\.]+)\*$') { New-Object Windows.GridLength ([double]$Matches[1]), 'Star' } elseif ($w -eq 'Auto') { [Windows.GridLength]::Auto } else { New-Object Windows.GridLength ([double]$w) })
+        [void]$grid.ColumnDefinitions.Add($cd)
     }
-    return $best
 }
-function Update-SteamButton {
-    if ($script:steamLinked -and $script:steamName) { $btnSteamLink.Content = "Steam: " + $script:steamName }
-    else { $btnSteamLink.Content = "Collega Steam" }
-    Update-Account
-}
-function Connect-Steam {
-    if (-not (Get-SteamRoot)) {
-        Log "Steam non è installato su questo PC. Apro la pagina per scaricarlo."
-        Start-Process "https://store.steampowered.com/about/"; return
-    }
-    $u = Get-SteamUser
-    if (-not $u) {
-        Log "Accedi a Steam nella finestra che si apre, poi premi di nuovo Collega Steam."
-        try { Start-Process "steam://open/main" } catch {}
-        return
-    }
-    $script:steamLinked = $true
-    $script:steamName = if ($u.Name) { $u.Name } else { $u.Id }
-    Save-Settings; Update-SteamButton
-    Scan-Library
-    $n = @($script:Library | Where-Object { $_.Source -eq 'Steam' }).Count
-    Log ("Steam collegato ({0}): {1} giochi Steam pronti da ottimizzare" -f $script:steamName, $n)
-}
-
-function Get-SteamGames {
-    $res = New-Object System.Collections.Generic.List[object]
-    $root = Get-SteamRoot
-    if (-not $root) { return $res }
-    $libs = New-Object System.Collections.Generic.List[string]
-    $libs.Add($root)
-    $vdf = Join-Path $root 'steamapps\libraryfolders.vdf'
-    if (Test-Path $vdf) {
-        $txt = Get-Content $vdf -Raw -Encoding UTF8
-        foreach ($m in [regex]::Matches($txt, '"path"\s+"([^"]+)"')) { $libs.Add(($m.Groups[1].Value -replace '\\\\', '\')) }
-    }
-    foreach ($lib in ($libs | Select-Object -Unique)) {
-        $sa = Join-Path $lib 'steamapps'
-        if (-not (Test-Path $sa)) { continue }
-        foreach ($f in (Get-ChildItem $sa -Filter 'appmanifest_*.acf' -ErrorAction SilentlyContinue)) {
-            $t = Get-Content $f.FullName -Raw -Encoding UTF8
-            $id  = [regex]::Match($t, '"appid"\s+"(\d+)"').Groups[1].Value
-            $nm  = [regex]::Match($t, '"name"\s+"([^"]+)"').Groups[1].Value
-            $dir = [regex]::Match($t, '"installdir"\s+"([^"]+)"').Groups[1].Value
-            if (-not $id -or -not $nm) { continue }
-            if ($nm -match 'Steamworks|Proton|Steam Linux Runtime|Redistributable|Steam Controller') { continue }
-            $proc = ''
-            if ($id -eq '2807960') { $proc = 'bf6' }
-            $res.Add([pscustomobject]@{ Id = "steam:$id"; Name = $nm; Source = 'Steam'; Launch = "steam://rungameid/$id"
-                                        Process = $proc; Dir = (Join-Path (Join-Path $sa 'common') $dir) })
-        }
-    }
-    return $res
-}
-
-function Get-EpicGames {
-    $res = New-Object System.Collections.Generic.List[object]
-    $dir = Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'
-    if (-not (Test-Path $dir)) { return $res }
-    foreach ($f in (Get-ChildItem $dir -Filter '*.item' -ErrorAction SilentlyContinue)) {
-        try { $j = Get-Content $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json } catch { continue }
-        if (-not $j.DisplayName -or -not $j.AppName) { continue }
-        if ($j.MainGameAppName -and $j.MainGameAppName -ne $j.AppName) { continue }
-        $proc = ''
-        if ($j.LaunchExecutable) { $proc = [IO.Path]::GetFileNameWithoutExtension([string]$j.LaunchExecutable) }
-        $res.Add([pscustomobject]@{ Id = "epic:$($j.AppName)"; Name = [string]$j.DisplayName; Source = 'Epic'
-                                    Launch = "com.epicgames.launcher://apps/$($j.AppName)?action=launch&silent=true"
-                                    Process = $proc; Dir = [string]$j.InstallLocation })
-    }
-    return $res
-}
-
-function Get-GogGames {
-    $res = New-Object System.Collections.Generic.List[object]
-    foreach ($k in (Get-ChildItem 'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games' -ErrorAction SilentlyContinue)) {
-        try {
-            $p = Get-ItemProperty $k.PSPath
-            if ($p.gameName -and $p.exe -and (Test-Path $p.exe)) {
-                $res.Add([pscustomobject]@{ Id = "gog:$($k.PSChildName)"; Name = [string]$p.gameName; Source = 'GOG'; Launch = [string]$p.exe
-                                            Process = [IO.Path]::GetFileNameWithoutExtension([string]$p.exe); Dir = [string]$p.path })
-            }
-        } catch {}
-    }
-    return $res
-}
-
-function Get-XboxGames {
-    $res = New-Object System.Collections.Generic.List[object]
-    try {
-        $start = @(Get-StartApps)
-        $pkgs = Get-AppxPackage | Where-Object { $_.InstallLocation -like '*\XboxGames\*' -and -not $_.IsFramework }
-        foreach ($pkg in $pkgs) {
-            $pfn = $pkg.PackageFamilyName
-            $app = $start | Where-Object { $_.AppID -like "$pfn!*" } | Select-Object -First 1
-            if ($app) {
-                $res.Add([pscustomobject]@{ Id = "xbox:$pfn"; Name = [string]$app.Name; Source = 'Xbox'
-                                            Launch = "shell:AppsFolder\$($app.AppID)"; Process = ''; Dir = [string]$pkg.InstallLocation })
-            }
-        }
-    } catch {}
-    return $res
-}
-
-function Rebuild-Library {
-    $list = New-Object System.Collections.Generic.List[object]
-    $ids = @{}
-    $all = @($BuiltIn) + @($script:scanned) + @($script:manual) + @($script:owned)
-    foreach ($g in $all) {
-        if ($g -and $g.Id -and -not $ids.ContainsKey($g.Id)) { $ids[$g.Id] = $true; $list.Add($g) }
-    }
-    $script:Library = $list
-}
-function Save-Library {
-    try {
-        New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
-        @{ scanned = @($script:scanned); manual = @($script:manual); owned = @($script:owned) } | ConvertTo-Json -Depth 4 | Set-Content $LibFile -Encoding UTF8
-    } catch {}
-}
-function Load-Library {
-    if (Test-Path $LibFile) {
-        try {
-            $j = Get-Content $LibFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
-            $script:scanned = @(@($j.scanned) | Where-Object { $_ })
-            $script:manual  = @(@($j.manual)  | Where-Object { $_ })
-            $script:owned   = @(@($j.owned)   | Where-Object { $_ })
-        } catch {}
-    }
-    Rebuild-Library
-}
-function Scan-Library {
-    $lblLibInfo.Text = "Scansione in corso..."; Flush-UI
-    $res = New-Object System.Collections.Generic.List[object]
-    foreach ($fn in 'Get-SteamGames', 'Get-EpicGames', 'Get-GogGames', 'Get-XboxGames') {
-        foreach ($g in @(& $fn)) { if ($g) { $res.Add($g) } }
-    }
-    $script:scanned = @($res)
-    Load-SteamLocal
-    Save-Library; Rebuild-Library; Render-Library; Render-Recent
-    Log ("Libreria aggiornata: {0} giochi trovati" -f $res.Count)
-}
-
-# ---------- Dati di Steam sul PC (ore, ultima partita, giochi del tuo account) ----------
-function Load-SteamLocal {
-    $script:steamApps = @{}
-    if (-not $script:steamRoot) { $script:steamRoot = Get-SteamRoot }
-    if (-not $script:steamRoot) { return }
-    $u = Get-SteamUser
-    if (-not $u) { return }
-    try {
-        $acc = [string](([uint64]$u.Id) - [uint64]76561197960265728)
-        $f = Join-Path $script:steamRoot "userdata\$acc\config\localconfig.vdf"
-        if (-not (Test-Path $f)) { return }
-        $d = [Stellar.Vdf]::Parse([IO.File]::ReadAllText($f))
-        $apps = $d['UserLocalConfigStore']['Software']['Valve']['Steam']['apps']
-        if (-not $apps) { return }
-        foreach ($k in @($apps.Keys)) {
-            $a = $apps[$k]
-            if ($a -isnot [System.Collections.IDictionary]) { continue }
-            $pt = 0; $lp = [long]0
-            if ($a.ContainsKey('Playtime'))   { [void][int]::TryParse([string]$a['Playtime'], [ref]$pt) }
-            if ($a.ContainsKey('LastPlayed')) { [void][long]::TryParse([string]$a['LastPlayed'], [ref]$lp) }
-            $script:steamApps[[string]$k] = @{ Playtime = $pt; LastPlayed = $lp }
-        }
-    } catch {}
-}
-function Load-Names {
-    $h = @{}
-    if (Test-Path $NamesFile) {
-        try {
-            $j = Get-Content $NamesFile -Raw -Encoding UTF8 | ConvertFrom-Json
-            foreach ($p in $j.PSObject.Properties) {
-                $e = @{}
-                foreach ($q in $p.Value.PSObject.Properties) { $e[$q.Name] = [string]$q.Value }
-                $h[$p.Name] = $e
-            }
-        } catch {}
-    }
-    return $h
-}
-# Dati di un gioco dal negozio Steam (nome, tipo, immagini). Restituisce $false se la rete non risponde.
-function Fetch-SteamDetails($id) {
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $r = Invoke-RestMethod -Uri "https://store.steampowered.com/api/appdetails?appids=$id&l=italian" -TimeoutSec 8 -ErrorAction Stop
-        $e = $r."$id"
-        if ($e -and $e.success -and $e.data) {
-            $script:details[$id] = @{ name = [string]$e.data.name; type = [string]$e.data.type
-                                      header = [string]$e.data.header_image; bg = [string]$e.data.background_raw }
-        } else { $script:details[$id] = @{ name = ''; type = 'none'; header = ''; bg = '' } }
-        return $true
-    } catch { return $false }
-}
-# Scarica le immagini che mancano per i giochi Steam della libreria (poche per volta)
-function Ensure-SteamArt($max) {
-    $n = 0
-    foreach ($g in @($script:Library)) {
-        if ($n -ge $max) { break }
-        $id = Get-SteamAppId $g
-        if (-not $id) { continue }
-        if (Find-SteamLocal $id 'library_600x900.jpg') { continue }
-        $d = $script:details[$id]
-        if ($d -and $d.ContainsKey('header')) { continue }
-        if (-not (Fetch-SteamDetails $id)) { break }
-        $n++
-        Flush-UI
-    }
-    if ($n -gt 0) { Save-Names $script:details; $script:imgCache = @{}; Render-Library; Render-Recent; Update-GameActions $script:selected }
-}
-function Save-Names($h) {
-    try { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null; $h | ConvertTo-Json -Depth 3 | Set-Content $NamesFile -Encoding UTF8 } catch {}
-}
-# Giochi del tuo account Steam che non sono installati su questo PC
-function Get-SteamOwned {
-    Load-SteamLocal
-    if ($script:steamApps.Count -eq 0) { Log "Prima premi Collega Steam (con Steam aperto e il tuo account dentro)."; return }
-    $installed = @{}
-    foreach ($g in @($BuiltIn) + @($script:scanned)) { if ($g) { $installed[$g.Id] = $true } }
-    $names = $script:details
-    $todo = @($script:steamApps.Keys | Where-Object { -not $installed.ContainsKey("steam:$_") -and -not $names.ContainsKey($_) })
-    $max = 60; $n = 0
-    foreach ($id in $todo) {
-        if ($n -ge $max) { break }
-        $n++
-        $lblLibInfo.Text = "Cerco i nomi dei giochi... $n / $([math]::Min($max, $todo.Count))"; Flush-UI
-        if (-not (Fetch-SteamDetails $id)) { $n--; break }
-    }
-    Save-Names $names
-    $list = New-Object System.Collections.Generic.List[object]
-    foreach ($id in @($script:steamApps.Keys)) {
-        if ($installed.ContainsKey("steam:$id")) { continue }
-        $nm = $names[$id]
-        if (-not $nm -or $nm.type -ne 'game' -or -not $nm.name) { continue }
-        $list.Add([pscustomobject]@{ Id = "steam:$id"; Name = $nm.name; Source = 'Steam'; Launch = "steam://rungameid/$id"
-                                     Process = ''; Dir = ''; Installed = $false })
-    }
-    $script:owned = @($list)
-    Save-Library; Rebuild-Library; Render-Library
-    $left = $todo.Count - $n
-    $msg = "Giochi Steam non installati trovati: {0}" -f $list.Count
-    if ($left -gt 0) { $msg += " (premi di nuovo per controllarne altri $left)" }
-    Log $msg
-}
-
-# ---------- Copertine e informazioni ----------
-function Is-Installed($g) { -not ($g.PSObject.Properties['Installed'] -and $g.Installed -eq $false) }
-function Get-SteamAppId($g) { if ($g -and ([string]$g.Id) -like 'steam:*') { return ([string]$g.Id).Substring(6) }; return $null }
-function Find-SteamLocal($id, $file) {
-    $key = "$id|$file"
-    if ($script:assetCache.ContainsKey($key)) { return $script:assetCache[$key] }
-    $res = $null
-    if ($script:steamRoot) {
-        $lc = Join-Path $script:steamRoot 'appcache\librarycache'
-        $flat = Join-Path $lc ("{0}_{1}" -f $id, $file)
-        if (Test-Path $flat) { $res = $flat }
-        else {
-            $d = Join-Path $lc $id
-            if (Test-Path $d) {
-                $f = Get-ChildItem $d -Recurse -Filter $file -ErrorAction SilentlyContinue | Select-Object -First 1
-                if ($f) { $res = $f.FullName }
-            }
-        }
-    }
-    $script:assetCache[$key] = $res
-    return $res
-}
-# Copertina: verticale dalla cache di Steam, altrimenti l'immagine orizzontale del negozio
-function Get-CoverArt($g) {
-    $id = Get-SteamAppId $g
-    if (-not $id) { return $null }
-    $loc = Find-SteamLocal $id 'library_600x900.jpg'
-    if ($loc) { return @{ Kind = 'portrait'; Src = $loc } }
-    $d = $script:details[$id]
-    if ($d -and $d.header) { return @{ Kind = 'header'; Src = $d.header } }
-    $loc = Find-SteamLocal $id 'header.jpg'
-    if ($loc) { return @{ Kind = 'header'; Src = $loc } }
-    return $null
-}
-function Get-HeroArt($g) {
-    $id = Get-SteamAppId $g
-    if (-not $id) { return $null }
-    $loc = Find-SteamLocal $id 'library_hero.jpg'
-    if ($loc) { return $loc }
-    $d = $script:details[$id]
-    if ($d -and $d.bg) { return $d.bg }
-    if ($d -and $d.header) { return $d.header }
-    return $null
-}
-function Get-Bitmap($src, $w) {
-    if (-not $src) { return $null }
-    $key = "$src|$w"
-    if ($script:imgCache.ContainsKey($key)) { return $script:imgCache[$key] }
-    try {
-        $bi = New-Object Windows.Media.Imaging.BitmapImage
-        $bi.BeginInit()
-        $bi.UriSource = New-Object Uri $src
-        if ($w) { $bi.DecodePixelWidth = $w }
-        if ($src -notlike 'http*') { $bi.CacheOption = 'OnLoad' }
-        $bi.EndInit()
-        $script:imgCache[$key] = $bi
-        return $bi
-    } catch { return $null }
-}
-function Get-ExeIcon($path) {
-    $key = "ico|$path"
-    if ($script:imgCache.ContainsKey($key)) { return $script:imgCache[$key] }
-    try {
-        if (-not $path -or -not (Test-Path $path)) { return $null }
-        $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
-        $src = [System.Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon($ico.Handle, [System.Windows.Int32Rect]::Empty,
-                   [System.Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions())
-        $script:imgCache[$key] = $src
-        return $src
-    } catch { return $null }
-}
-function Get-GameInfo($g) {
-    $sec = 0.0; $last = $null
-    if ($script:gameSec.ContainsKey($g.Id)) { $sec = [double]$script:gameSec[$g.Id] }
-    if ($script:lastPlayed.ContainsKey($g.Id)) {
-        try { $last = [datetime]::Parse($script:lastPlayed[$g.Id], [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime() } catch {}
-    }
-    $id = Get-SteamAppId $g
-    if ($id -and $script:steamApps.ContainsKey($id)) {
-        $a = $script:steamApps[$id]
-        if (($a.Playtime * 60.0) -gt $sec) { $sec = $a.Playtime * 60.0 }
-        if ($a.LastPlayed -gt 0) {
-            $d = [DateTimeOffset]::FromUnixTimeSeconds($a.LastPlayed).LocalDateTime
-            if (-not $last -or $d -gt $last) { $last = $d }
-        }
-    }
-    return @{ Sec = $sec; Last = $last }
+function Set-Col($el, $c) { [Windows.Controls.Grid]::SetColumn($el, $c); return $el }
+function Fmt-Hours($sec) { if ($sec -lt 60) { return "0 h" }; if ($sec -lt 3600) { return ("{0:N0} min" -f ($sec / 60)) }; return ("{0:N1} h" -f ($sec / 3600)) }
+function Fmt-Dur($sec) {
+    $s = [int]$sec
+    if ($s -lt 60) { return "$s s" }
+    $h = [int][math]::Floor($s / 3600); $m = [int][math]::Floor(($s % 3600) / 60)
+    if ($h -gt 0) { return "$h h $m min" }
+    return "$m min"
 }
 function Fmt-Ago($d) {
     if (-not $d) { return "mai" }
@@ -1384,187 +203,570 @@ function Fmt-Ago($d) {
     if ($days -lt 7) { return "$days giorni fa" }
     return $d.ToString('d MMM yyyy', [Globalization.CultureInfo]::GetCultureInfo('it-IT'))
 }
-function New-Grad($c1, $c2) {
-    $a = [Windows.Media.ColorConverter]::ConvertFromString($c1); $b = [Windows.Media.ColorConverter]::ConvertFromString($c2)
-    return (New-Object Windows.Media.LinearGradientBrush -ArgumentList $a, $b, 55.0)
-}
-function Toggle-Fav($g) {
-    if (-not $g) { return }
-    if ($script:favs.Contains($g.Id)) { [void]$script:favs.Remove($g.Id); Log "Tolto dai preferiti: $($g.Name)" }
-    else { [void]$script:favs.Add($g.Id); Log "Aggiunto ai preferiti: $($g.Name)" }
-    Save-Settings
-    Update-GameActions $script:selected
-    Render-Library; Render-Recent
-}
+function Fmt-GB($bytes) { return ("{0:N1} GB" -f ($bytes / 1GB)) }
 
-function Add-CoverLayers($grid, $bmp, $kind) {
-    if ($kind -eq 'portrait') {
-        $cv = New-Object Windows.Controls.Border
-        $cv.CornerRadius = 10
-        $ib = New-Object Windows.Media.ImageBrush -ArgumentList $bmp
-        $ib.Stretch = 'UniformToFill'
-        $cv.Background = $ib
-        [void]$grid.Children.Add($cv)
+# Animazione di un valore numerico (opacità, spostamento, scala). Con le animazioni spente il valore cambia subito.
+function Anim($target, $dp, $to, $ms, $from, $delay) {
+    if (-not $script:cfg.anim -or -not $ms) {
+        $target.BeginAnimation($dp, $null)
+        $target.SetValue($dp, [double]$to)
         return
     }
-    # Immagine orizzontale: sfondo sfocato + immagine intera al centro
-    $grid.ClipToBounds = $true
+    $a = New-Object Windows.Media.Animation.DoubleAnimation
+    $a.To = [double]$to
+    if ($null -ne $from) { $a.From = [double]$from }
+    $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))
+    if ($delay) { $a.BeginTime = [TimeSpan]::FromMilliseconds($delay) }
+    $ease = New-Object Windows.Media.Animation.CubicEase; $ease.EasingMode = 'EaseOut'
+    $a.EasingFunction = $ease
+    $target.BeginAnimation($dp, $a)
+}
+# Animazione infinita leggera (pulsazioni, rotazioni) con pochi fotogrammi al secondo
+function Loop-Anim($target, $dp, $from, $to, $ms, $reverse, $fpsCap) {
+    if (-not $script:cfg.anim) { $target.BeginAnimation($dp, $null); return }
+    $a = New-Object Windows.Media.Animation.DoubleAnimation
+    $a.From = [double]$from; $a.To = [double]$to
+    $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))
+    $a.AutoReverse = [bool]$reverse
+    $a.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+    if ($reverse) { $e = New-Object Windows.Media.Animation.SineEase; $e.EasingMode = 'EaseInOut'; $a.EasingFunction = $e }
+    [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($a, $fpsCap)
+    $target.BeginAnimation($dp, $a)
+}
+function Anim-Color($brush, $hex, $ms) {
+    if (-not $script:cfg.anim) { $brush.BeginAnimation([Windows.Media.SolidColorBrush]::ColorProperty, $null); $brush.Color = (ColorOf $hex); return }
+    $a = New-Object Windows.Media.Animation.ColorAnimation
+    $a.To = (ColorOf $hex)
+    $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))
+    $brush.BeginAnimation([Windows.Media.SolidColorBrush]::ColorProperty, $a)
+}
+$OpacityDP = [Windows.UIElement]::OpacityProperty
+$TxDP = [Windows.Media.TranslateTransform]::XProperty
+$TyDP = [Windows.Media.TranslateTransform]::YProperty
+
+# Esegue un blocco dopo qualche millisecondo, una volta sola
+function After($ms, [scriptblock]$sb) {
+    $tm = New-Object Windows.Threading.DispatcherTimer
+    $tm.Interval = [TimeSpan]::FromMilliseconds($ms)
+    $tm.Tag = $sb
+    $tm.Add_Tick({ param($s, $e) $s.Stop(); try { & $s.Tag } catch { Write-Log "Errore in un'operazione ritardata: $_" 'err' } })
+    $tm.Start()
+}
+function Save-Soon { $script:saveDue = $true; After 600 { if ($script:saveDue) { $script:saveDue = $false; Save-Config } } }
+
+# Effetto onda circolare + lampo viola al clic (300 ms), per tutti i pulsanti con il modello "rip"
+$rippleHandler = [Windows.Input.MouseButtonEventHandler]{
+    param($s, $e)
+    try {
+        if (-not $script:cfg.anim -or -not $s.Template) { return }
+        $cv = $s.Template.FindName('rip', $s)
+        if (-not $cv) { return }
+        $now = Get-Date
+        foreach ($old in @($cv.Children)) { if ($old.Tag -is [datetime] -and ($now - $old.Tag).TotalMilliseconds -gt 400) { $cv.Children.Remove($old) } }
+        $pt = $e.GetPosition($cv)
+        $d = [math]::Max($cv.ActualWidth, $cv.ActualHeight) * 2.2
+        $el = New-Object Windows.Shapes.Ellipse
+        $el.Width = $d; $el.Height = $d; $el.Fill = Brush '#FFFFFF'; $el.Opacity = 0.35; $el.Tag = $now; $el.IsHitTestVisible = $false
+        $sc = New-Object Windows.Media.ScaleTransform 0, 0, ($d / 2), ($d / 2)
+        $el.RenderTransform = $sc
+        [Windows.Controls.Canvas]::SetLeft($el, $pt.X - $d / 2); [Windows.Controls.Canvas]::SetTop($el, $pt.Y - $d / 2)
+        [void]$cv.Children.Add($el)
+        Anim $sc ([Windows.Media.ScaleTransform]::ScaleXProperty) 1 300 0
+        Anim $sc ([Windows.Media.ScaleTransform]::ScaleYProperty) 1 300 0
+        Anim $el $OpacityDP 0 300 0.35
+        $hl = $s.Template.FindName('hl', $s)
+        if ($hl) { Anim $hl $OpacityDP 0 300 0.3 }
+    } catch {}
+}
+[Windows.EventManager]::RegisterClassHandler([Windows.Controls.Button], [Windows.UIElement]::PreviewMouseLeftButtonDownEvent, $rippleHandler)
+
+# ---------------------------------------------------------------- Registro attività, notifiche e avvisi a comparsa
+function Level-Color($l) {
+    switch ($l) { 'ok' { '#00D26A' } 'err' { '#FF4D4D' } 'warn' { '#FFB547' } 'act' { $script:T.Acl } default { '#4D9FFF' } }
+}
+function New-LogRow($ev, $small) {
+    $g = New-Object Windows.Controls.Grid
+    $g.Margin = $(if ($small) { '0,0,0,6' } else { '0,0,0,9' })
+    Add-Cols $g @('18', '*', 'Auto')
+    $dot = New-Object Windows.Shapes.Ellipse
+    $dot.Width = 7; $dot.Height = 7; $dot.Fill = Brush (Level-Color $ev.Level); $dot.VerticalAlignment = 'Center'; $dot.HorizontalAlignment = 'Left'
+    [void]$g.Children.Add($dot)
+    $t = New-Text $ev.Msg 12 '#E6DEF7'
+    $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'; $t.ToolTip = $ev.Msg
+    [void]$g.Children.Add((Set-Col $t 1))
+    $tm = New-Text ($ev.Time.ToString('HH:mm')) 11 '#7F739A'
+    $tm.Margin = '10,0,0,0'; $tm.VerticalAlignment = 'Center'
+    [void]$g.Children.Add((Set-Col $tm 2))
+    return $g
+}
+function Add-LogEntry($ev) {
+    [void]$script:notifs.Insert(0, $ev)
+    while ($script:notifs.Count -gt 200) { $script:notifs.RemoveAt($script:notifs.Count - 1) }
+    # Home: ultime operazioni
+    [void]$spLog.Children.Insert(0, (New-LogRow $ev $false))
+    while ($spLog.Children.Count -gt 7) { $spLog.Children.RemoveAt($spLog.Children.Count - 1) }
+    $lblNoLog.Visibility = 'Collapsed'
+    # caricamento del gioco: registro delle operazioni
+    if ($launchOv.Visibility -eq 'Visible') {
+        [void]$spLaunchLog.Children.Add((New-LogRow $ev $true))
+        while ($spLaunchLog.Children.Count -gt 5) { $spLaunchLog.Children.RemoveAt(0) }
+    }
+    if ($pnlNotif.Visibility -ne 'Visible') {
+        $script:unseen++
+        $lblBellCount.Text = $(if ($script:unseen -gt 9) { '9+' } else { [string]$script:unseen })
+        $bellBadge.Visibility = 'Visible'
+    }
+    if ($ev.Level -eq 'err' -and $script:cfg.notify.err) { Toast 'Operazione non riuscita' $ev.Msg 'err' }
+}
+# Avviso a comparsa: entra da destra (300 ms), resta circa 4 secondi, poi sfuma
+function Toast($title, $msg, $level, $kind) {
+    if ($kind -and $script:cfg.notify.ContainsKey($kind) -and -not $script:cfg.notify[$kind]) { return }
+    if (-not $level) { $level = 'info' }
+    $bd = New-Object Windows.Controls.Border
+    $bd.CornerRadius = 14; $bd.Background = Brush '#F2120F1D'; $bd.BorderBrush = Brush (Level-Color $level); $bd.BorderThickness = '1'
+    $bd.Padding = '14,12'; $bd.Margin = '0,0,0,10'
+    $fx = New-Object Windows.Media.Effects.DropShadowEffect
+    $fx.Color = ColorOf (Level-Color $level); $fx.BlurRadius = 18; $fx.ShadowDepth = 0; $fx.Opacity = 0.35
+    $bd.Effect = $fx
+    $g = New-Object Windows.Controls.Grid
+    Add-Cols $g @('Auto', '*')
+    $icCode = switch ($level) { 'ok' { 0xE73E } 'err' { 0xE783 } 'warn' { 0xE7BA } default { 0xE946 } }
+    $ic = New-Icon $icCode 16 (Level-Color $level)
+    $ic.Margin = '0,1,12,0'; $ic.VerticalAlignment = 'Top'
+    [void]$g.Children.Add($ic)
+    $sp = New-Object Windows.Controls.StackPanel
+    $t1 = New-Text $title 13 '#FFFFFF' 'SemiBold'; $t1.TextWrapping = 'Wrap'
+    [void]$sp.Children.Add($t1)
+    if ($msg) { $t2 = New-Text $msg 12 '#C9BEDF'; $t2.TextWrapping = 'Wrap'; $t2.Margin = '0,2,0,0'; [void]$sp.Children.Add($t2) }
+    [void]$g.Children.Add((Set-Col $sp 1))
+    $bd.Child = $g
+    $tt = New-Object Windows.Media.TranslateTransform 40, 0
+    $bd.RenderTransform = $tt
+    $bd.Tag = (Get-Date).AddSeconds(4.3)
+    $bd.Add_MouseLeftButtonDown({ param($s, $e) $s.Tag = (Get-Date) })
+    [void]$spToasts.Children.Insert(0, $bd)
+    while ($spToasts.Children.Count -gt 4) { $spToasts.Children.RemoveAt($spToasts.Children.Count - 1) }
+    Anim $tt $TxDP 0 300 40
+    Anim $bd $OpacityDP 1 300 0
+    $toastTimer.Start()
+}
+$toastTimer = New-Object Windows.Threading.DispatcherTimer
+$toastTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+$toastTimer.Add_Tick({
+    $now = Get-Date
+    foreach ($c in @($spToasts.Children)) {
+        if ($c.Tag -is [datetime] -and $now -gt $c.Tag) {
+            if ($c.Opacity -le 0.02 -or -not $script:cfg.anim) { $spToasts.Children.Remove($c) }
+            elseif (-not $c.Uid) { $c.Uid = 'out'; Anim $c $OpacityDP 0 300 }
+            elseif (($now - $c.Tag).TotalMilliseconds -gt 450) { $spToasts.Children.Remove($c) }
+        }
+    }
+    if ($spToasts.Children.Count -eq 0) { $toastTimer.Stop() }
+})
+function Render-NotifPanel {
+    $spNotif.Children.Clear()
+    $n = 0
+    foreach ($ev in $script:notifs) { if ($n -ge 80) { break }; [void]$spNotif.Children.Add((New-LogRow $ev $false)); $n++ }
+    if ($n -eq 0) { [void]$spNotif.Children.Add((New-Text 'Nessuna notifica.' 12 '#7F739A')) }
+}
+
+# ---------------------------------------------------------------- Lavori in background (la finestra non si blocca mai)
+$CoreFunctions = @('Write-Log', 'Write-Event', 'ConvertTo-Hash', 'Read-Json', 'Write-Json', 'Get-RegValue', 'Set-RegDword',
+    'Get-SteamRoot', 'Get-SteamUser', 'Get-SteamLibDirs', 'Get-SteamGames', 'Get-EpicGames', 'Get-GogGames', 'Get-XboxGames', 'Get-ExtraDirGames',
+    'Get-LibrarySignature', 'Invoke-LibraryScan', 'Read-SteamLocal', 'Get-SteamArtIndex', 'Get-SteamStoreDetails', 'Get-SteamDetailsBatch',
+    'Get-ActivePlan', 'Get-PlanList', 'Find-PerfPlan', 'Invoke-Optimize', 'Invoke-TrimRam', 'Get-NvidiaSmi', 'Read-NvidiaGpu',
+    'Get-StaticHwInfo', 'Get-GameServicesState', 'Get-TopProcesses', 'Invoke-CleanFolder', 'Test-PingHost', 'Get-Gateway',
+    'Get-RemoteManifest', 'Get-FileSha256', 'Test-UpdateFile', 'Invoke-DownloadUpdate', 'Expand-DownloadUpdate',
+    'Install-UpdateFiles', 'Find-DownloadUpdate', 'Invoke-Restore', 'Clear-RestoreState')
+$sbFn = New-Object Text.StringBuilder
+[void]$sbFn.AppendLine('$script:EvQ = $EvQ')
+foreach ($fn in $CoreFunctions) {
+    $def = (Get-Item "function:$fn").Definition
+    [void]$sbFn.AppendLine("function $fn {").AppendLine($def).AppendLine('}')
+}
+# nei lavori in background Write-Event mette solo in coda (la finestra li legge)
+$script:FnText = $sbFn.ToString()
+
+$iss = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+try { $iss.ExecutionPolicy = [Microsoft.PowerShell.ExecutionPolicy]::Bypass } catch {}
+foreach ($vn in @('EvQ', 'LogFile', 'DataDir', 'CacheDir', 'ImgCacheDir', 'AppDir', 'Protected', 'AntiCheat', 'BuiltIn', 'PlanHigh', 'PlanUltimate', 'GameServices', 'StateFile', 'UpdBackupRoot')) {
+    $val = $(if ($vn -eq 'EvQ') { $script:EvQ } else { Get-Variable -Name $vn -ValueOnly })
+    $iss.Variables.Add((New-Object Management.Automation.Runspaces.SessionStateVariableEntry($vn, $val, '')))
+}
+$script:pool = [RunspaceFactory]::CreateRunspacePool(1, 4, $iss, $Host)
+$script:pool.Open()
+
+function Start-Bg($name, [scriptblock]$work, $argList, [scriptblock]$done) {
+    try {
+        $ps = [PowerShell]::Create()
+        $ps.RunspacePool = $script:pool
+        [void]$ps.AddScript($script:FnText + "`n& {`n" + $work.ToString() + "`n} @args")
+        foreach ($a in @($argList)) { [void]$ps.AddArgument($a) }
+        $h = $ps.BeginInvoke()
+        [void]$script:jobs.Add(@{ Name = $name; PS = $ps; H = $h; Done = $done; Start = (Get-Date) })
+        $script:pump.Start()
+    } catch { Write-Log "Lavoro $name non avviato: $_" 'err' }
+}
+function Test-Job($name) { foreach ($j in $script:jobs) { if ($j.Name -eq $name) { return $true } }; return $false }
+
+# La "pompa": legge gli eventi in coda e i lavori finiti. Gira solo quando serve.
+$script:pump = New-Object Windows.Threading.DispatcherTimer
+$script:pump.Interval = [TimeSpan]::FromMilliseconds(120)
+$script:pump.Add_Tick({
+    $ev = $null
+    $n = 0
+    while ($n -lt 40 -and $script:EvQ.TryDequeue([ref]$ev)) { $n++; try { Add-LogEntry $ev } catch {} }
+    foreach ($j in @($script:jobs)) {
+        if ($j.H.IsCompleted) {
+            [void]$script:jobs.Remove($j)
+            $res = $null
+            try {
+                $out = @($j.PS.EndInvoke($j.H))
+                if ($out.Count -gt 0) { $res = $out[$out.Count - 1] }
+                foreach ($er in $j.PS.Streams.Error) { Write-Log ("[{0}] {1}" -f $j.Name, $er) 'warn' }
+            } catch { Write-Log ("Lavoro {0} fallito: {1}" -f $j.Name, $_) 'err' }
+            try { $j.PS.Dispose() } catch {}
+            if ($j.Done) { try { & $j.Done $res } catch { Write-Log ("Completamento di {0} fallito: {1}" -f $j.Name, $_) 'err' } }
+        }
+    }
+    if ($script:jobs.Count -eq 0 -and $script:EvQ.IsEmpty) { $script:pump.Stop() }
+})
+
+# ---------------------------------------------------------------- Dialoghi
+function Show-Dialog($title, $text, $okText, [scriptblock]$onOk, $okArg, $cancelText, $wide) {
+    $dlgTitle.Text = $title
+    $dlgText.Text = [string]$text
+    $dlgText.Visibility = $(if ($text) { 'Visible' } else { 'Collapsed' })
+    $dlgBody.Children.Clear()
+    $script:dlgAction = $onOk; $script:dlgArg = $okArg
+    $dlgOk.Content = $(if ($okText) { $okText } else { 'Conferma' })
+    $dlgOk.Visibility = $(if ($okText -eq '-') { 'Collapsed' } else { 'Visible' })
+    $dlgCancel.Content = $(if ($cancelText) { $cancelText } else { 'Annulla' })
+    $dlgCard.Width = $(if ($wide) { 720 } else { 460 })
+    $dlgLayer.Visibility = 'Visible'
+    Anim $dlgScrim $OpacityDP 1 200 0
+    Anim $dlgCard $OpacityDP 1 200 0
+    Anim $dlgScale ([Windows.Media.ScaleTransform]::ScaleXProperty) 1 200 0.96
+    Anim $dlgScale ([Windows.Media.ScaleTransform]::ScaleYProperty) 1 200 0.96
+}
+function Close-Dialog { $dlgLayer.Visibility = 'Collapsed'; $dlgBody.Children.Clear() }
+$dlgOk.Add_Click({ $a = $script:dlgAction; $arg = $script:dlgArg; Close-Dialog; if ($a) { & $a $arg } })
+$dlgCancel.Add_Click({ Close-Dialog })
+$dlgScrim.Add_MouseLeftButtonDown({ Close-Dialog })
+
+# ---------------------------------------------------------------- Barra laterale e cambio pagina
+$PageKeys = @('Home', 'Lib', 'Opt', 'Tools', 'Pc', 'Fps', 'Cloud', 'Set')
+$Pages  = @{ Home = $pgHome; Lib = $pgLib; Opt = $pgOpt; Tools = $pgTools; Pc = $pgPc; Fps = $pgFps; Cloud = $pgCloud; Set = $pgSet }
+$Navs   = @{ Home = $navHome; Lib = $navLib; Opt = $navOpt; Tools = $navTools; Pc = $navPc; Fps = $navFps; Cloud = $navCloud; Set = $navSet }
+$Titles = @{ Home = 'Home'; Lib = 'Libreria'; Opt = 'Ottimizzazioni'; Tools = 'Strumenti'; Pc = 'Il tuo PC'; Fps = 'FPS'; Cloud = 'Cloud e collegamenti'; Set = 'Impostazioni' }
+foreach ($k in $PageKeys) {
+    $Pages[$k].RenderTransform = New-Object Windows.Media.TranslateTransform
+    $nv = $Navs[$k]; $nv.Tag = $k
+    $sp = $nv.Content
+    $sp.Children[0].Foreground = New-Object Windows.Media.SolidColorBrush (ColorOf '#AFA3C7')
+    $sp.Children[1].Foreground = New-Object Windows.Media.SolidColorBrush (ColorOf '#AFA3C7')
+    $nv.Add_Click({ param($s, $e) Show-Page $s.Tag })
+}
+function Show-Page($k) {
+    if ($script:page -eq $k) { return }
+    if ($script:page -and $Pages.ContainsKey($script:page)) { $Pages[$script:page].Visibility = 'Collapsed' }
+    $script:page = $k
+    $pg = $Pages[$k]
+    $pg.Visibility = 'Visible'
+    Anim $pg $OpacityDP 1 250 0
+    Anim $pg.RenderTransform $TxDP 0 250 15
+    $idx = [array]::IndexOf($PageKeys, $k)
+    Anim $navIndY $TyDP ($idx * 48) 200
+    foreach ($key in $PageKeys) {
+        $sp = $Navs[$key].Content
+        $on = ($key -eq $k)
+        foreach ($c in @($sp.Children[0], $sp.Children[1])) { if (-not ($c.Foreground -is [Windows.Media.SolidColorBrush]) -or $c.Foreground.IsFrozen) { $c.Foreground = New-Object Windows.Media.SolidColorBrush ($c.Foreground.Color) } }
+        Anim-Color $sp.Children[0].Foreground $(if ($on) { $script:T.Acl } else { '#AFA3C7' }) 200
+        Anim-Color $sp.Children[1].Foreground $(if ($on) { '#FFFFFF' } else { '#AFA3C7' }) 200
+    }
+    $lblTitle.Text = $Titles[$k]
+    $lblSubTitle.Text = ''
+    try {
+        switch ($k) {
+            'Home'  { Update-HomeStats }
+            'Lib'   { if ($script:libDirty) { Render-Library } }
+            'Opt'   { Render-Programs; Update-ProfileCards }
+            'Tools' { if ($wpTools.Children.Count -eq 0) { Build-Tools }; Refresh-Top }
+            'Pc'    { Load-PcInfo $false }
+            'Fps'   { Update-FpsPage }
+            'Cloud' { if ($wpCloud.Children.Count -eq 0) { Build-Cloud } }
+            'Set'   { Refresh-SettingsPage }
+        }
+    } catch { Write-Log "Apertura pagina $k : $_" 'err' }
+    Update-Timers
+}
+
+# ---------------------------------------------------------------- Bordo LED e indicatore di stato
+function Init-Led {
+    $br = New-Object Windows.Media.LinearGradientBrush
+    $br.StartPoint = New-Object Windows.Point 0, 0
+    $br.EndPoint = New-Object Windows.Point 1, 1
+    foreach ($s in @(@($script:T.Acd, 0.0), @($script:T.Acd, 0.36), @($script:T.Acc, 0.45), @($script:T.Acl, 0.5), @($script:T.Acc, 0.55), @($script:T.Acd, 0.64), @($script:T.Acd, 1.0))) {
+        [void]$br.GradientStops.Add((New-Object Windows.Media.GradientStop -ArgumentList (ColorOf $s[0]), ([double]$s[1])))
+    }
+    $script:ledRot = New-Object Windows.Media.RotateTransform -ArgumentList 0, 0.5, 0.5
+    $br.RelativeTransform = $script:ledRot
+    $script:ledBrush = $br
+    $script:ledAnim = New-Object Windows.Media.Animation.DoubleAnimation
+    $script:ledAnim.From = 0; $script:ledAnim.To = 360
+    $script:ledAnim.Duration = New-Object Windows.Duration ([TimeSpan]::FromSeconds(7))
+    $script:ledAnim.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+    [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($script:ledAnim, 30)
+}
+# Il LED gira solo se acceso, con le animazioni attive, finestra visibile e in primo piano, e mai durante il gioco
+function Update-Led {
+    $run = ($script:cfg.led -and $script:cfg.anim -and $script:state -ne 'game' -and $win.WindowState -ne 'Minimized' -and $win.IsActive)
+    if ($script:cfg.led) { $ledBorder.BorderBrush = $script:ledBrush } else { $ledBorder.BorderBrush = Brush $script:T.Acd }
+    if ($run -and -not $script:ledOn) { $script:ledRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $script:ledAnim); $script:ledOn = $true }
+    elseif (-not $run -and $script:ledOn) {
+        $a = $script:ledRot.Angle
+        $script:ledRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null); $script:ledRot.Angle = $a
+        $script:ledOn = $false
+    }
+}
+function Set-State($s) {
+    $script:state = $s
+    $statusDot.BeginAnimation($OpacityDP, $null); $statusDot.Opacity = 1
+    $statusSpinRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null)
+    switch ($s) {
+        'ready' {
+            $lblStatus.Text = 'PRONTO'; $lblStatus.Foreground = Brush '#00D26A'
+            $statusPill.Background = Brush '#0D1F16'; $statusPill.BorderBrush = Brush '#3300D26A'
+            $statusDot.Fill = Brush '#00D26A'; $statusDotGlow.Color = ColorOf '#00D26A'
+            $statusDot.Visibility = 'Visible'; $statusSpin.Visibility = 'Collapsed'
+            Loop-Anim $statusDot $OpacityDP 1 0.35 1500 $true 20
+        }
+        'game' {
+            $lblStatus.Text = 'IN GIOCO'; $lblStatus.Foreground = Brush '#FFFFFF'
+            $statusPill.Background = Brush ('#33' + $script:T.Acc.Substring(1)); $statusPill.BorderBrush = Brush $script:T.Acl
+            $statusDot.Fill = Brush $script:T.Acl; $statusDotGlow.Color = ColorOf $script:T.Acl
+            $statusDot.Visibility = 'Visible'; $statusSpin.Visibility = 'Collapsed'
+            Loop-Anim $statusDot $OpacityDP 1 0.45 2600 $true 12
+        }
+        default {
+            $lblStatus.Text = 'AVVIO'; $lblStatus.Foreground = Brush $script:T.Acl
+            $statusPill.Background = Brush ('#22' + $script:T.Acc.Substring(1)); $statusPill.BorderBrush = Brush ('#66' + $script:T.Acc.Substring(1))
+            $statusDot.Visibility = 'Collapsed'; $statusSpin.Visibility = 'Visible'
+            Loop-Anim $statusSpinRot ([Windows.Media.RotateTransform]::AngleProperty) 0 360 900 $false 30
+        }
+    }
+    Update-StartButtons
+    Update-Led
+    Update-Timers
+}
+
+# ---------------------------------------------------------------- Giochi: informazioni, copertine
+function Is-Installed($g) { -not ($g.PSObject.Properties['Installed'] -and $g.Installed -eq $false) }
+function Get-SteamAppId($g) { if ($g -and ([string]$g.Id) -like 'steam:*') { return ([string]$g.Id).Substring(6) }; return $null }
+function Find-Game($id) { foreach ($g in $script:Library) { if ($g.Id -eq $id) { return $g } }; return $null }
+function Get-GameInfo($g) {
+    $sec = 0.0; $last = $null
+    if ($script:stats.games.ContainsKey($g.Id)) { $sec = [double]$script:stats.games[$g.Id] }
+    if ($script:stats.last.ContainsKey($g.Id)) { $last = Parse-Date $script:stats.last[$g.Id] }
+    $id = Get-SteamAppId $g
+    if ($id -and $script:steamApps.ContainsKey($id)) {
+        $a = $script:steamApps[$id]
+        if (($a.Playtime * 60.0) -gt $sec) { $sec = $a.Playtime * 60.0 }
+        if ($a.LastPlayed -gt 0) {
+            $d = [DateTimeOffset]::FromUnixTimeSeconds($a.LastPlayed).LocalDateTime
+            if (-not $last -or $d -gt $last) { $last = $d }
+        }
+    }
+    $n = 0; if ($script:sessCount.ContainsKey($g.Id)) { $n = $script:sessCount[$g.Id] }
+    return @{ Sec = $sec; Last = $last; Sessions = $n }
+}
+function Update-SessionIndex {
+    $script:sessCount = @{}
+    foreach ($s in $script:sessions) { if ($s.id) { if ($script:sessCount.ContainsKey($s.id)) { $script:sessCount[$s.id]++ } else { $script:sessCount[$s.id] = 1 } } }
+}
+function Get-GameDesc($g) {
+    if ($g.Id -eq $BuiltIn.Id) { return $BuiltInDesc }
+    $id = Get-SteamAppId $g
+    if ($id -and $script:details.ContainsKey($id) -and $script:details[$id].desc) { return $script:details[$id].desc }
+    $what = switch ($g.Source) { 'Manuale' { 'Gioco aggiunto a mano' } default { "Gioco $($g.Source)" } }
+    return $what + $(if (Is-Installed $g) { ' installato su questo PC.' } else { ' del tuo account, non ancora installato.' })
+}
+function Get-CoverArt($g) {
+    $id = Get-SteamAppId $g
+    if (-not $id) { return $null }
+    foreach ($f in 'library_600x900.jpg', 'library_600x900_2x.jpg') { $k = "$id|$f"; if ($script:artIndex.ContainsKey($k)) { return @{ Kind = 'portrait'; Src = $script:artIndex[$k] } } }
+    $c = Join-Path $ImgCacheDir "${id}_header.jpg"
+    if (Test-Path -LiteralPath $c) { return @{ Kind = 'header'; Src = $c } }
+    if ($script:details.ContainsKey($id) -and $script:details[$id].header) { return @{ Kind = 'header'; Src = $script:details[$id].header } }
+    $k = "$id|header.jpg"; if ($script:artIndex.ContainsKey($k)) { return @{ Kind = 'header'; Src = $script:artIndex[$k] } }
+    return $null
+}
+function Get-HeroArt($g) {
+    $id = Get-SteamAppId $g
+    if (-not $id) { return $null }
+    $k = "$id|library_hero.jpg"; if ($script:artIndex.ContainsKey($k)) { return $script:artIndex[$k] }
+    $c = Join-Path $ImgCacheDir "${id}_bg.jpg"; if (Test-Path -LiteralPath $c) { return $c }
+    if ($script:details.ContainsKey($id)) { $d = $script:details[$id]; if ($d.bg) { return $d.bg }; if ($d.header) { return $d.header } }
+    $c = Join-Path $ImgCacheDir "${id}_header.jpg"; if (Test-Path -LiteralPath $c) { return $c }
+    $k = "$id|header.jpg"; if ($script:artIndex.ContainsKey($k)) { return $script:artIndex[$k] }
+    return $null
+}
+function Get-Bitmap($src, $w) {
+    if (-not $src) { return $null }
+    $key = "$src|$w"
+    if ($script:imgCache.ContainsKey($key)) { return $script:imgCache[$key] }
+    if ($script:imgCache.Count -gt 260) { $script:imgCache = @{} }
+    try {
+        $bi = New-Object Windows.Media.Imaging.BitmapImage
+        $bi.BeginInit()
+        $bi.UriSource = New-Object Uri $src
+        if ($w) { $bi.DecodePixelWidth = $w }
+        if ($src -notlike 'http*') { $bi.CacheOption = 'OnLoad' }
+        $bi.EndInit()
+        if ($src -notlike 'http*') { $bi.Freeze() }
+        $script:imgCache[$key] = $bi
+        return $bi
+    } catch { return $null }
+}
+function Get-ExeIcon($path) {
+    $key = "ico|$path"
+    if ($script:imgCache.ContainsKey($key)) { return $script:imgCache[$key] }
+    try {
+        if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $null }
+        $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
+        $src = [System.Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon($ico.Handle, [System.Windows.Int32Rect]::Empty, [System.Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions())
+        $src.Freeze()
+        $script:imgCache[$key] = $src
+        return $src
+    } catch { return $null }
+}
+function Add-CoverLayers($grid, $bmp, $kind, $radius) {
+    if ($kind -eq 'portrait') {
+        $cv = New-Object Windows.Controls.Border
+        $cv.CornerRadius = $radius
+        $ib = New-Object Windows.Media.ImageBrush -ArgumentList $bmp; $ib.Stretch = 'UniformToFill'
+        $cv.Background = $ib
+        [void]$grid.Children.Insert(1, $cv)
+        return
+    }
+    # immagine orizzontale: sfondo sfumato + immagine intera al centro
     $bg = New-Object Windows.Controls.Border
-    $bg.CornerRadius = 10
-    $ib = New-Object Windows.Media.ImageBrush -ArgumentList $bmp
-    $ib.Stretch = 'UniformToFill'
-    $bg.Background = $ib
-    $bl = New-Object Windows.Media.Effects.BlurEffect; $bl.Radius = 22
-    $bg.Effect = $bl
-    [void]$grid.Children.Add($bg)
+    $bg.CornerRadius = $radius
+    $ib = New-Object Windows.Media.ImageBrush -ArgumentList $bmp; $ib.Stretch = 'UniformToFill'
+    $bg.Background = $ib; $bg.Opacity = 0.45
+    [void]$grid.Children.Insert(1, $bg)
     $dk = New-Object Windows.Controls.Border
-    $dk.CornerRadius = 10; $dk.Background = Brush '#8C09060F'
-    [void]$grid.Children.Add($dk)
+    $dk.CornerRadius = $radius; $dk.Background = Brush '#9909060F'
+    [void]$grid.Children.Insert(2, $dk)
     $im = New-Object Windows.Controls.Image
     $im.Source = $bmp; $im.Stretch = 'Uniform'; $im.VerticalAlignment = 'Center'
-    [void]$grid.Children.Add($im)
+    [void]$grid.Children.Insert(3, $im)
 }
-function New-GameCard($g, $w, $h, $small) {
-    $inst = Is-Installed $g
-    $b = New-Object Windows.Controls.Button
-    $b.Style = $win.Resources['Card']
-    $b.Margin = '0,0,10,10'
-    $sel = ($script:selected -and $script:selected.Id -eq $g.Id)
-    $b.BorderBrush = Brush $(if ($sel) { '#A855F7' } else { '#00000000' })
-    $sp = New-Object Windows.Controls.StackPanel
+# Copertine caricate poche per volta: la libreria compare subito, le immagini arrivano subito dopo
+$artTimer = New-Object Windows.Threading.DispatcherTimer
+$artTimer.Interval = [TimeSpan]::FromMilliseconds(16)
+$artTimer.Add_Tick({
+    $n = 0
+    while ($n -lt 5 -and $script:artQueue.Count -gt 0) {
+        $it = $script:artQueue.Dequeue(); $n++
+        try {
+            if ($it.Art) {
+                $bmp = Get-Bitmap $it.Art.Src $(if ($it.Art.Kind -eq 'portrait') { $it.W * 2 } else { 460 })
+                if ($bmp) { Add-CoverLayers $it.Grid $bmp $it.Art.Kind $it.R }
+            } elseif ($it.Exe) {
+                $ic = Get-ExeIcon $it.Exe
+                if ($ic) { $im = New-Object Windows.Controls.Image; $im.Source = $ic; $im.Width = 44; $im.Height = 44; $im.VerticalAlignment = 'Top'; $im.Margin = '0,40,0,0'; [void]$it.Grid.Children.Add($im) }
+            }
+        } catch {}
+    }
+    if ($script:artQueue.Count -eq 0) { $artTimer.Stop() }
+})
+function New-CoverGrid($g, $w, $h, $radius) {
     $grid = New-Object Windows.Controls.Grid
-    $grid.Width = $w; $grid.Height = $h
-
-    # Sfondo di riserva: colore + nome, se la copertina non c'e'
+    $grid.Width = $w; $grid.Height = $h; $grid.ClipToBounds = $true
     $ph = New-Object Windows.Controls.Border
-    $ph.CornerRadius = 10
-    $cols = switch ($g.Source) { 'Steam' { '#3B1F6E', '#120A22' } 'Epic' { '#2E2A3F', '#0E0C15' } 'Xbox' { '#1F3B2A', '#0A140E' } 'GOG' { '#4C1D95', '#160A2A' } default { '#5B21B6', '#140A26' } }
+    $ph.CornerRadius = $radius
+    $cols = switch ($g.Source) { 'Steam' { $script:T.Acd, '#0B0814' } 'Epic' { '#26213A', '#0B0A12' } 'Xbox' { '#1B2E25', '#0A120E' } 'GOG' { '#33204F', '#0E0A18' } default { $script:T.Acd, '#120A20' } }
     $ph.Background = New-Grad $cols[0] $cols[1]
-    $pst = New-Object Windows.Controls.StackPanel
-    $pst.VerticalAlignment = 'Center'; $pst.Margin = '10'
-    if ($g.Source -eq 'Manuale' -or $g.Source -eq 'GOG') {
-        $ic = Get-ExeIcon ([string]$g.Launch)
-        if ($ic) { $im = New-Object Windows.Controls.Image; $im.Source = $ic; $im.Width = 40; $im.Height = 40; $im.Margin = '0,0,0,8'; [void]$pst.Children.Add($im) }
-    }
-    $tn = New-Object Windows.Controls.TextBlock
-    $tn.Text = $g.Name; $tn.Foreground = Brush '#F3EEFF'; $tn.FontWeight = 'Bold'; $tn.TextWrapping = 'Wrap'; $tn.TextAlignment = 'Center'
-    $tn.FontSize = $(if ($small) { 12 } else { 15 })
-    [void]$pst.Children.Add($tn)
-    $ph.Child = $pst
+    $tn = New-Text $g.Name $(if ($w -lt 100) { 10 } else { 14 }) '#F3EEFF' 'Bold'
+    $tn.TextWrapping = 'Wrap'; $tn.TextAlignment = 'Center'; $tn.VerticalAlignment = 'Center'; $tn.Margin = '10'
+    $ph.Child = $tn
     [void]$grid.Children.Add($ph)
-
-    # Copertina vera (Steam)
-    $id = Get-SteamAppId $g
     $art = Get-CoverArt $g
-    if ($art) {
-        $bmp = Get-Bitmap $art.Src $(if ($art.Kind -eq 'portrait') { 300 } else { 460 })
-        if ($bmp) { Add-CoverLayers $grid $bmp $art.Kind }
-    }
-    if ($script:favs.Contains($g.Id)) {
-        $st = New-Object Windows.Controls.TextBlock
-        $st.Text = [string][char]0x2605; $st.FontFamily = 'Segoe UI Symbol'; $st.Foreground = Brush '#FDE68A'; $st.FontSize = 16
-        $st.HorizontalAlignment = 'Right'; $st.VerticalAlignment = 'Top'; $st.Margin = '0,6,8,0'
-        [void]$grid.Children.Add($st)
-    }
-    if (-not $inst) {
-        $grid.Opacity = 0.55
-        $tag = New-Object Windows.Controls.Border
-        $tag.Background = Brush '#CC09060F'; $tag.CornerRadius = 6; $tag.Padding = '6,2'
-        $tag.HorizontalAlignment = 'Left'; $tag.VerticalAlignment = 'Bottom'; $tag.Margin = '6'
-        $tt = New-Object Windows.Controls.TextBlock; $tt.Text = 'Da installare'; $tt.FontSize = 10; $tt.FontWeight = 'Bold'; $tt.Foreground = Brush '#E9DDFF'
-        $tag.Child = $tt
-        [void]$grid.Children.Add($tag)
-    }
-    # Nome e ore: compaiono passando sopra con il mouse
-    $i = Get-GameInfo $g
-    $ov = New-Object Windows.Controls.Border
-    $ov.Tag = 'ov'; $ov.VerticalAlignment = 'Bottom'; $ov.CornerRadius = '0,0,10,10'; $ov.Padding = '10,28,10,10'
-    $ob = New-Object Windows.Media.LinearGradientBrush
-    $ob.StartPoint = New-Object Windows.Point 0, 0; $ob.EndPoint = New-Object Windows.Point 0, 1
-    [void]$ob.GradientStops.Add((New-Object Windows.Media.GradientStop -ArgumentList ([Windows.Media.ColorConverter]::ConvertFromString('#0009060F')), 0.0))
-    [void]$ob.GradientStops.Add((New-Object Windows.Media.GradientStop -ArgumentList ([Windows.Media.ColorConverter]::ConvertFromString('#F209060F')), 0.6))
-    $ov.Background = $ob
-    $os = New-Object Windows.Controls.StackPanel
-    $t1 = New-Object Windows.Controls.TextBlock
-    $t1.Text = $g.Name; $t1.Foreground = Brush '#FFFFFF'; $t1.FontSize = $(if ($small) { 11 } else { 13 }); $t1.FontWeight = 'SemiBold'
-    $t1.TextTrimming = 'CharacterEllipsis'
-    [void]$os.Children.Add($t1)
-    $t2 = New-Object Windows.Controls.TextBlock
-    $t2.Text = $(if ($i.Sec -gt 0) { (Fmt-Hours $i.Sec) + ', ' + (Fmt-Ago $i.Last) } else { $g.Source + ', mai giocato' })
-    $t2.FontSize = 10; $t2.Foreground = Brush '#C4B5FD'; $t2.TextTrimming = 'CharacterEllipsis'
-    [void]$os.Children.Add($t2)
-    $ov.Child = $os
-    $ov.Opacity = 0
-    [void]$grid.Children.Add($ov)
-    [void]$sp.Children.Add($grid)
-    $b.Content = $sp
-    $b.Tag = $g
-    $b.ToolTip = $g.Name
-    $b.Add_Click({ param($s, $e) Select-Game $s.Tag })
-    $b.Add_MouseEnter({ param($s, $e) foreach ($c in $s.Content.Children[0].Children) { if ($c.Tag -eq 'ov') { $c.Opacity = 1 } } })
-    $b.Add_MouseLeave({ param($s, $e) foreach ($c in $s.Content.Children[0].Children) { if ($c.Tag -eq 'ov') { $c.Opacity = 0 } } })
-
-    # Menu con il tasto destro
-    $cm = New-Object Windows.Controls.ContextMenu
-    $items = @(
-        @{ T = $(if ($inst) { 'Gioca (ottimizzato)' } else { 'Installa' }); A = { param($s, $e) Select-Game $s.Tag; Start-Game $s.Tag $true } },
-        @{ T = $(if ($script:favs.Contains($g.Id)) { 'Togli dai preferiti' } else { 'Aggiungi ai preferiti' }); A = { param($s, $e) Toggle-Fav $s.Tag } },
-        @{ T = 'Apri cartella'; A = { param($s, $e) Open-GameFolder $s.Tag } }
-    )
-    if ($id) { $items += @{ T = 'Pagina del negozio'; A = { param($s, $e) Open-Uri ("steam://store/" + (Get-SteamAppId $s.Tag)) 'Steam' } } }
-    if ($g.Source -eq 'Manuale') { $items += @{ T = 'Rimuovi da Stellar'; A = { param($s, $e) Remove-Manual $s.Tag } } }
-    foreach ($it in $items) {
-        $mi = New-Object Windows.Controls.MenuItem
-        $mi.Header = $it.T; $mi.Tag = $g
-        $mi.Add_Click($it.A)
-        [void]$cm.Items.Add($mi)
-    }
-    $b.ContextMenu = $cm
-    return $b
+    if ($art) { $script:artQueue.Enqueue(@{ Grid = $grid; Art = $art; W = $w; R = $radius }) }
+    elseif ($g.Source -eq 'Manuale' -or $g.Source -eq 'GOG') { $script:artQueue.Enqueue(@{ Grid = $grid; Exe = [string]$g.Launch; W = $w; R = $radius }) }
+    $artTimer.Start()
+    return $grid
 }
 
-
+# ---------------------------------------------------------------- HOME
+function Select-Game($g, $noSave) {
+    if (-not $g) { return }
+    $script:selected = $g
+    $script:cfg.selectedId = $g.Id
+    if (-not $noSave) { Save-Soon }
+    Update-Hero
+    Update-HomeStats
+    Render-Recent
+}
+function Update-Hero {
+    $g = $script:selected
+    $inst = Is-Installed $g
+    $lblGameName.Text = $g.Name
+    $lblStore.Text = $g.Source + $(if ($inst) { '' } else { ', da installare' })
+    $lblGameDesc.Text = Get-GameDesc $g
+    $i = Get-GameInfo $g
+    $lblGameHours.Text = $(if ($i.Sec -gt 0) { "Ci hai giocato " + (Fmt-Hours $i.Sec) + ", l'ultima volta " + (Fmt-Ago $i.Last) } else { 'Non ci hai ancora giocato' })
+    $lblFav.Text = $(if ($script:favs.Contains($g.Id)) { Ico 0xE735 } else { Ico 0xE734 })
+    $lblProfileHome_set = Get-ProfileLabel (Resolve-GameProfile $g)
+    $btnProfileHome.Content = $lblProfileHome_set
+    $hsrc = Get-HeroArt $g
+    $bmp = $null
+    if ($hsrc) { $bmp = Get-Bitmap $hsrc 1400 }
+    if ($bmp) {
+        $ib = New-Object Windows.Media.ImageBrush -ArgumentList $bmp
+        $ib.Stretch = 'UniformToFill'; $ib.AlignmentX = 'Right'
+        $heroBg.Background = $ib
+    } else { $heroBg.Background = New-Grad $script:T.Acd '#08060F' }
+    Anim $heroBg $OpacityDP 1 250 0.35
+    Anim $heroText $OpacityDP 1 250 0
+    Update-StartButtons
+}
+function Update-StartButtons {
+    $g = $script:selected
+    $inst = Is-Installed $g
+    $busy = ($script:state -ne 'ready')
+    if ($script:state -eq 'wait') { $lblStartText.Text = 'Annulla avvio' }
+    elseif ($inst) { $lblStartText.Text = 'Avvia ottimizzato' } else { $lblStartText.Text = 'Installa con Steam' }
+    $btnStart.IsEnabled = (-not $busy -or $script:state -eq 'wait')
+    $btnPlain.IsEnabled = (-not $busy) -and $inst
+    $btnPlain.Visibility = $(if ($inst) { 'Visible' } else { 'Collapsed' })
+}
+function Resolve-GameProfile($g) {
+    if ($g -and $script:cfg.gameProfiles.ContainsKey($g.Id)) { return [string]$script:cfg.gameProfiles[$g.Id] }
+    return 'global'
+}
 function Render-Recent {
     $wpRecent.Children.Clear()
-    $all = @($script:Library | ForEach-Object {
-        $i = Get-GameInfo $_
-        [pscustomobject]@{ G = $_; Last = $i.Last; Sec = $i.Sec }
-    })
-    $items = @($all | Where-Object { $_.Last } | Sort-Object Last -Descending | Select-Object -First 8)
-    foreach ($it in $items) { [void]$wpRecent.Children.Add((New-GameCard $it.G 112 168 $true)) }
+    $all = @($script:Library | ForEach-Object { $i = Get-GameInfo $_; @{ G = $_; Last = $i.Last; Sec = $i.Sec } })
+    $items = @($all | Where-Object { $_.Last } | Sort-Object { $_.Last } -Descending)
+    foreach ($it in ($items | Select-Object -First 3)) {
+        $b = New-Object Windows.Controls.Button
+        $b.Style = $win.Resources['Tile']; $b.Padding = '0'; $b.Margin = '0,0,8,0'; $b.Height = 84
+        $b.Tag = $it.G; $b.ToolTip = $it.G.Name + ', ' + (Fmt-Ago $it.Last)
+        $b.Content = (New-CoverGrid $it.G 76 82 14)
+        $b.Add_Click({ param($s, $e) Select-Game $s.Tag })
+        [void]$wpRecent.Children.Add($b)
+    }
     $lblNoRecent.Visibility = $(if ($items.Count -gt 0) { 'Collapsed' } else { 'Visible' })
-
-    # Attività recente (pannello a destra della libreria)
-    $spActivity.Children.Clear()
-    foreach ($it in ($items | Select-Object -First 7)) {
-        $bt = New-Object Windows.Controls.Button
-        $bt.Style = $win.Resources['Nav']; $bt.Height = 48; $bt.Margin = '-8,0,0,2'; $bt.Tag = $it.G
-        $st = New-Object Windows.Controls.StackPanel
-        $a1 = New-Object Windows.Controls.TextBlock; $a1.Text = $it.G.Name; $a1.Foreground = Brush '#FFFFFF'; $a1.FontSize = 12; $a1.FontWeight = 'SemiBold'; $a1.TextTrimming = 'CharacterEllipsis'; $a1.MaxWidth = 190
-        $a2 = New-Object Windows.Controls.TextBlock; $a2.Text = (Fmt-Ago $it.Last).Substring(0,1).ToUpper() + (Fmt-Ago $it.Last).Substring(1) + ", " + (Fmt-Hours $it.Sec); $a2.Foreground = Brush '#9D8FC0'; $a2.FontSize = 11; $a2.FontWeight = 'Normal'
-        [void]$st.Children.Add($a1); [void]$st.Children.Add($a2)
-        $bt.Content = $st
-        $bt.Add_Click({ param($s, $e) Select-Game $s.Tag })
-        [void]$spActivity.Children.Add($bt)
-    }
-    if ($items.Count -eq 0) {
-        $tx = New-Object Windows.Controls.TextBlock; $tx.Text = "Ancora nessuna partita."; $tx.Foreground = Brush '#6E6290'; $tx.FontSize = 12
-        [void]$spActivity.Children.Add($tx)
-    }
-
-    # Numeri della Home
-    $lblStatGames.Text = [string]@($script:Library | Where-Object { Is-Installed $_ }).Count
-    $tot = ($all | Measure-Object -Property Sec -Sum).Sum
-    $lblStatHours.Text = ("{0:N0} h" -f ($tot / 3600))
-
-    # Carosello: gioco scelto, preferiti e recenti
+    $wpRecent.Visibility = $(if ($items.Count -gt 0) { 'Visible' } else { 'Collapsed' })
+    # carosello: gioco scelto, preferiti e recenti
     $list = New-Object System.Collections.Generic.List[object]
     $ids = @{}
     foreach ($g in @($script:selected) + @($script:Library | Where-Object { $script:favs.Contains($_.Id) }) + @($items | ForEach-Object { $_.G })) {
         if ($g -and -not $ids.ContainsKey($g.Id) -and $list.Count -lt 6) { $ids[$g.Id] = $true; $list.Add($g) }
     }
     if ($script:heroList) {
-        # se il gioco scelto era già nel carosello, tengo l'ordine di prima
         $old = @($script:heroList | Where-Object { $_ -and $ids.ContainsKey($_.Id) })
         if ($old.Count -eq $list.Count) { $list = New-Object System.Collections.Generic.List[object]; foreach ($o in $old) { $list.Add($o) } }
     }
@@ -1572,511 +774,653 @@ function Render-Recent {
     $heroDots.Children.Clear()
     foreach ($g in $script:heroList) {
         $d = New-Object Windows.Controls.Border
-        $on = ($script:selected -and $g.Id -eq $script:selected.Id)
-        $d.Width = $(if ($on) { 22 } else { 8 }); $d.Height = 6; $d.CornerRadius = 3; $d.Margin = '3,0,3,0'
-        $d.Background = Brush $(if ($on) { '#A855F7' } else { '#3B2A66' })
+        $on = ($g.Id -eq $script:selected.Id)
+        $d.Width = $(if ($on) { 22 } else { 7 }); $d.Height = 6; $d.CornerRadius = 3; $d.Margin = '3,0,3,0'
+        $d.Background = Brush $(if ($on) { $script:T.Acl } else { '#55FFFFFF' })
         [void]$heroDots.Children.Add($d)
     }
     $vis = $(if ($script:heroList.Count -gt 1) { 'Visible' } else { 'Collapsed' })
     $heroPrev.Visibility = $vis; $heroNext.Visibility = $vis
 }
-# Cielo stellato nel riquadro del gioco: disegnato una volta, sempre uguale
+function Move-Hero($dir) {
+    $l = @($script:heroList)
+    if ($l.Count -lt 2) { return }
+    $i = 0
+    for ($k = 0; $k -lt $l.Count; $k++) { if ($l[$k].Id -eq $script:selected.Id) { $i = $k } }
+    Select-Game $l[($i + $dir + $l.Count) % $l.Count]
+}
 function Draw-Stars {
     $heroStars.Children.Clear()
     $w = $heroStars.ActualWidth; $h = $heroStars.ActualHeight
     if ($w -lt 50) { return }
     $rnd = New-Object System.Random 7
-    for ($k = 0; $k -lt 110; $k++) {
-        $x = $rnd.NextDouble(); $y = $rnd.NextDouble()
-        # più fitte a destra, dove l'immagine è più scura
-        $x = [math]::Sqrt($x)
-        $d = 0.8 + 2.2 * [math]::Pow($rnd.NextDouble(), 3)
+    for ($k = 0; $k -lt 70; $k++) {
+        $x = [math]::Sqrt($rnd.NextDouble()); $y = $rnd.NextDouble()
+        $d = 0.8 + 2.0 * [math]::Pow($rnd.NextDouble(), 3)
         $e = New-Object Windows.Shapes.Ellipse
         $e.Width = $d; $e.Height = $d
-        $e.Fill = Brush $(if ($rnd.NextDouble() -lt 0.25) { '#E9D5FF' } else { '#FFFFFF' })
-        $e.Opacity = 0.25 + 0.65 * $rnd.NextDouble()
-        [Windows.Controls.Canvas]::SetLeft($e, $x * $w); [Windows.Controls.Canvas]::SetTop($e, $y * $h)
+        $e.Fill = Brush $(if ($rnd.NextDouble() -lt 0.3) { $script:T.Acl } else { '#FFFFFF' })
+        $e.Opacity = 0.2 + 0.5 * $rnd.NextDouble()
+        [Windows.Controls.Canvas]::SetLeft($e, $x * $w); [Windows.Controls.Canvas]::SetTop($e, $y * $h * 0.7)
         [void]$heroStars.Children.Add($e)
     }
-    # una sola stella più grande, con alone
-    $big = New-Object Windows.Shapes.Ellipse
-    $big.Width = 5; $big.Height = 5; $big.Fill = Brush '#FFFFFF'
-    $gl = New-Object Windows.Media.Effects.DropShadowEffect
-    $gl.Color = [Windows.Media.ColorConverter]::ConvertFromString('#C084FC'); $gl.BlurRadius = 18; $gl.ShadowDepth = 0; $gl.Opacity = 1
-    $big.Effect = $gl
-    [Windows.Controls.Canvas]::SetLeft($big, $w * 0.86); [Windows.Controls.Canvas]::SetTop($big, $h * 0.18)
-    [void]$heroStars.Children.Add($big)
 }
-function Move-Hero($dir) {
-    $l = @($script:heroList)
-    if ($l.Count -lt 2) { return }
-    $i = 0
-    for ($k = 0; $k -lt $l.Count; $k++) { if ($script:selected -and $l[$k].Id -eq $script:selected.Id) { $i = $k } }
-    $n = ($i + $dir + $l.Count) % $l.Count
-    Select-Game $l[$n]
+function Update-HomeStats {
+    $g = $script:selected
+    $i = Get-GameInfo $g
+    $lblStGame.Text = Fmt-Hours $i.Sec
+    $lblStGameName.Text = "ore giocate a " + $g.Name
+    $tot = 0.0
+    foreach ($x in $script:Library) { $tot += (Get-GameInfo $x).Sec }
+    $lblStTotal.Text = Fmt-Hours $tot
+    $lblStSessions.Text = [string]$script:sessions.Count
+    if ($script:sessions.Count -gt 0) {
+        $ls = $script:sessions[$script:sessions.Count - 1]
+        $d = Parse-Date $ls.start
+        $lblStLast.Text = Fmt-Ago $d
+        $lblStLastSub.Text = "ultima sessione: " + $ls.name + ", " + (Fmt-Dur $ls.sec)
+    } else { $lblStLast.Text = 'mai'; $lblStLastSub.Text = 'ultima sessione registrata con Stellar' }
+    Update-SysState
+    Update-UpdateCard
 }
-function Click-Btn($b) { $b.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
-function Update-Account {
-    $nm = $(if ($script:steamLinked -and $script:steamName) { $script:steamName } else { 'Giocatore' })
-    $lblAccName.Text = $nm
-    $lblAvatar.Text = $nm.Substring(0, 1).ToUpper()
-    $lblAccState.Text = $(if ($script:steamLinked) { 'Steam collegato' } else { 'Steam non collegato' })
-    $dotOnline.Fill = Brush $(if ($script:steamLinked) { '#22C55E' } else { '#6B7280' })
+# Stato sistema: solo controlli reali, nessun voto inventato
+function Update-SysState {
+    $issues = New-Object System.Collections.Generic.List[string]
+    if (Test-Path -LiteralPath $StateFile) { if ($script:state -eq 'ready') { $issues.Add('impostazioni di gioco ancora attive: premi Ripristina in Ottimizzazioni') } }
+    try {
+        $sd = New-Object IO.DriveInfo ($env:SystemDrive)
+        if ($sd.IsReady -and $sd.TotalSize -gt 0 -and ($sd.AvailableFreeSpace / $sd.TotalSize) -lt 0.1) { $issues.Add(("disco {0} quasi pieno: {1} liberi" -f $env:SystemDrive, (Fmt-GB $sd.AvailableFreeSpace))) }
+    } catch {}
+    if ($script:lastRamPct -and $script:lastRamPct -gt 88) { $issues.Add("RAM quasi piena ($([int]$script:lastRamPct)%)") }
+    if ($script:hwInfo -and $script:hwInfo.sys -and $script:hwInfo.sys.secureBoot -eq 'off' -and $script:selected.Id -eq $BuiltIn.Id) { $issues.Add('Secure Boot spento: Battlefield 6 lo richiede') }
+    if ($issues.Count -eq 0) {
+        $lblSysState.Text = 'Tutto pronto'
+        $lblSysDetail.Text = 'Nessun problema trovato: spazio su disco, memoria e impostazioni a posto.'
+        $sysStateIcon.Text = Ico 0xE73E; $sysStateIcon.Foreground = Brush '#00D26A'; $sysStateBg.Fill = Brush '#1A00D26A'
+    } else {
+        $lblSysState.Text = $(if ($issues.Count -eq 1) { 'Da controllare' } else { "$($issues.Count) cose da controllare" })
+        $lblSysDetail.Text = ($issues -join '; ')
+        $sysStateIcon.Text = Ico 0xE7BA; $sysStateIcon.Foreground = Brush '#FFB547'; $sysStateBg.Fill = Brush '#1AFFB547'
+    }
 }
-# Ottimizzazioni rapide nella Home: interruttori collegati a quelli della pagina Ottimizzazioni
-function Build-QuickOpt {
-    $spQuickOpt.Children.Clear()
-    $defs = @(
-        @('chkPower', 'Piano energetico al massimo'), @('chkGameMode', 'Modalità Gioco di Windows'),
-        @('chkClose', 'Chiudi i programmi inutili'), @('chkRam', 'Libera la RAM'),
-        @('chkDvr', 'Niente registrazione Game Bar'), @('chkMouse', 'Mouse senza accelerazione')
-    )
-    foreach ($d in $defs) {
-        $orig = Get-Variable -Name $d[0] -ValueOnly
-        $gr = New-Object Windows.Controls.Grid
-        $gr.Margin = '0,0,0,10'
-        $tb = New-Object Windows.Controls.TextBlock
-        $tb.Text = $d[1]; $tb.Foreground = Brush '#E9DDFF'; $tb.FontSize = 13; $tb.VerticalAlignment = 'Center'
-        [void]$gr.Children.Add($tb)
-        $sw = New-Object Windows.Controls.CheckBox
-        $sw.Style = $win.Resources['Switch']; $sw.HorizontalAlignment = 'Right'; $sw.Tag = $d[0]
-        $bind = New-Object Windows.Data.Binding 'IsChecked'
-        $bind.Source = $orig; $bind.Mode = 'TwoWay'
-        [void]$sw.SetBinding([Windows.Controls.Primitives.ToggleButton]::IsCheckedProperty, $bind)
-        $sw.Add_Click({ param($s, $e)
-            if ($s.Tag -eq 'chkMouse') { Set-MouseAccel ([bool]$chkMouse.IsChecked) }
-            Save-Settings; Update-Score
-        })
-        [void]$gr.Children.Add($sw)
-        [void]$spQuickOpt.Children.Add($gr)
+function Update-UpdateCard {
+    if ($script:remote -and (Test-NewerVersion $script:remote.version $AppVersion)) {
+        $lblUpdTitle.Text = "Nuova versione $($script:remote.version)"
+        $lblUpdSub.Text = "Tu hai la $AppVersion. Prima di installare salvo una copia dei file attuali."
+        $btnUpdHome.Visibility = 'Visible'; $updDot.Visibility = 'Visible'
+    } else {
+        $lblUpdTitle.Text = "Stellar $AppVersion"
+        $lblUpdSub.Text = $(if ($script:remote) { 'È la versione più recente.' } elseif ($script:updChecked) { 'Controllo non riuscito (sei offline?).' } else { 'Controllo su GitHub in corso.' })
+        $btnUpdHome.Visibility = 'Collapsed'; $updDot.Visibility = 'Collapsed'
     }
 }
 
-function Open-Uri($u, $what) { try { Start-Process $u } catch { Log "$what non trovato su questo PC." } }
+# ---------------------------------------------------------------- Monitoraggio hardware
+# Contatori creati in background (la prima creazione di Windows è lenta), poi letti dalla finestra in pochi microsecondi
+function Init-Counters {
+    Start-Bg 'counters' {
+        $r = @{ Cpu = $null; Perf = $null; Temp = @(); Ci = (New-Object Microsoft.VisualBasic.Devices.ComputerInfo) }
+        foreach ($pair in @(@('Processor Information', '% Processor Utility'), @('Processor', '% Processor Time'))) {
+            try { $c = New-Object Diagnostics.PerformanceCounter($pair[0], $pair[1], '_Total'); [void]$c.NextValue(); $r.Cpu = $c; break } catch {}
+        }
+        try { $c = New-Object Diagnostics.PerformanceCounter('Processor Information', '% Processor Performance', '_Total'); [void]$c.NextValue(); $r.Perf = $c } catch {}
+        try {
+            $cat = New-Object Diagnostics.PerformanceCounterCategory('Thermal Zone Information')
+            $list = New-Object System.Collections.ArrayList
+            foreach ($n in $cat.GetInstanceNames()) { try { $c = New-Object Diagnostics.PerformanceCounter('Thermal Zone Information', 'Temperature', $n); [void]$c.NextValue(); [void]$list.Add($c) } catch {} }
+            $r.Temp = $list.ToArray()
+        } catch {}
+        $r
+    } @() {
+        param($r)
+        if ($r) { $script:pc.Cpu = $r.Cpu; $script:pc.Perf = $r.Perf; $script:pc.Temp = @($r.Temp); $script:pc.Ci = $r.Ci }
+        if (-not $script:pc.Ci) { $script:pc.Ci = New-Object Microsoft.VisualBasic.Devices.ComputerInfo }
+        Update-Stats
+    }
+}
+# Ciclo GPU in background: nvidia-smi (come nella 2.x) oppure i contatori di Windows per le altre schede
+function Start-GpuLoop {
+    Start-Bg 'gpu' {
+        param($HW)
+        $smi = Get-NvidiaSmi
+        $cnt = @{}; $lastNames = [datetime]::MinValue; $mem = @{}
+        while ($HW.Run) {
+            if (-not $HW.Pause) {
+                $g = $null
+                if ($smi) { $g = Read-NvidiaGpu $smi }
+                if (-not $g) {
+                    try {
+                        if (((Get-Date) - $lastNames).TotalSeconds -gt 15) {
+                            $lastNames = Get-Date
+                            $cat = New-Object Diagnostics.PerformanceCounterCategory('GPU Engine')
+                            foreach ($n in @($cat.GetInstanceNames() | Where-Object { $_ -like '*engtype_3D' })) {
+                                if (-not $cnt.ContainsKey($n)) { try { $c = New-Object Diagnostics.PerformanceCounter('GPU Engine', 'Utilization Percentage', $n); [void]$c.NextValue(); $cnt[$n] = $c } catch {} }
+                            }
+                            $mc = New-Object Diagnostics.PerformanceCounterCategory('GPU Adapter Memory')
+                            foreach ($n in $mc.GetInstanceNames()) { if (-not $mem.ContainsKey($n)) { try { $mem[$n] = New-Object Diagnostics.PerformanceCounter('GPU Adapter Memory', 'Dedicated Usage', $n) } catch {} } }
+                        }
+                        $sum = 0.0
+                        foreach ($k in @($cnt.Keys)) { try { $sum += $cnt[$k].NextValue() } catch { $cnt.Remove($k) } }
+                        $used = $null
+                        foreach ($k in @($mem.Keys)) { try { $v = $mem[$k].NextValue(); if ($null -eq $used -or $v -gt $used) { $used = $v } } catch {} }
+                        $g = @{ Util = [math]::Min(100.0, $sum); Temp = $null; Used = $(if ($null -ne $used) { $used / 1MB } else { $null }); Total = $null; Clock = $null; Src = 'windows' }
+                    } catch { $g = $null }
+                }
+                $HW.Gpu = $g
+            }
+            for ($i = 0; $i -lt [int]($HW.Interval / 200) -and $HW.Run; $i++) { Start-Sleep -Milliseconds 200 }
+        }
+        'fine'
+    } @(, $script:HW) $null
+}
+function Draw-Spark($cv, $line, $fill, $hist, $max) {
+    $w = $cv.ActualWidth; $h = $cv.ActualHeight
+    if ($w -lt 10 -or $h -lt 10 -or $hist.Count -lt 2) { return }
+    if (-not $max -or $max -le 0) { $max = 100.0 }
+    $n = $hist.Count
+    $step = $w / 39.0
+    $x0 = $w - ($n - 1) * $step
+    $pts = New-Object Windows.Media.PointCollection
+    $fp = New-Object Windows.Media.PointCollection
+    [void]$fp.Add((New-Object Windows.Point $x0, $h))
+    for ($i = 0; $i -lt $n; $i++) {
+        $v = [math]::Min($max, [math]::Max(0.0, $hist[$i]))
+        $pt = New-Object Windows.Point ($x0 + $i * $step), ($h - 3 - ($h - 6) * $v / $max)
+        [void]$pts.Add($pt); [void]$fp.Add($pt)
+    }
+    [void]$fp.Add((New-Object Windows.Point $w, $h))
+    $line.Points = $pts; $fill.Points = $fp
+    # scorrimento morbido verso sinistra (linea animata, leggera)
+    if ($script:cfg.anim -and $win.IsActive) {
+        foreach ($el in @($line, $fill)) {
+            if (-not ($el.RenderTransform -is [Windows.Media.TranslateTransform])) { $el.RenderTransform = New-Object Windows.Media.TranslateTransform }
+            Anim $el.RenderTransform $TxDP 0 450 $step
+        }
+    }
+}
+function Push-Hist($list, $v, $max) { $list.Add([double]$v); while ($list.Count -gt $max) { $list.RemoveAt(0) } }
+function Update-Stats {
+    $homeVis = ($script:page -eq 'Home' -and $win.WindowState -ne 'Minimized')
+    $ci = $script:pc.Ci
+    # CPU
+    $cpu = $null
+    if ($script:pc.Cpu) { try { $cpu = [math]::Min(100.0, [double]$script:pc.Cpu.NextValue()) } catch {} }
+    if ($null -ne $cpu) {
+        Push-Hist $script:cpuHist $cpu 40
+        $lblCpu.Text = ("{0:N0}%" -f $cpu)
+        $sub = New-Object System.Collections.Generic.List[string]
+        if ($script:pc.Perf -and $script:hwInfo -and $script:hwInfo.cpu -and $script:hwInfo.cpu.maxMhz) {
+            try { $mhz = $script:hwInfo.cpu.maxMhz * $script:pc.Perf.NextValue() / 100.0; $sub.Add(("{0:N2} GHz" -f ($mhz / 1000))) } catch {}
+        }
+        if ($script:hwInfo -and $script:hwInfo.cpu) { $sub.Add(("{0} core, {1} thread" -f $script:hwInfo.cpu.cores, $script:hwInfo.cpu.threads)) }
+        $lblCpuSub.Text = ($sub -join ', ')
+        $t = $null
+        foreach ($c in @($script:pc.Temp)) { try { $k = $c.NextValue(); if ($k -gt 200 -and $k -lt 400) { $cc = $k - 273.15; if ($null -eq $t -or $cc -gt $t) { $t = $cc } } } catch {} }
+        $lblCpuTemp.Text = $(if ($null -ne $t) { "{0:N0} °C" -f $t } else { 'temp. N/D' })
+        $lblCpuTemp.ToolTip = $(if ($null -ne $t) { 'Sensore termico ACPI di Windows: può differire dalla temperatura dei core.' } else { 'Questo PC non espone la temperatura del processore a Windows.' })
+        $script:lastCpuTemp = $t
+        if ($homeVis) { Draw-Spark $cvCpu $polyCpu $polyCpuFill $script:cpuHist 100 }
+    }
+    # RAM
+    if ($ci) {
+        try {
+            $tot = [double]$ci.TotalPhysicalMemory; $av = [double]$ci.AvailablePhysicalMemory
+            $pct = 100.0 * ($tot - $av) / $tot
+            $script:lastRamPct = $pct; $script:lastRam = @{ Total = $tot; Avail = $av }
+            Push-Hist $script:ramHist $pct 40
+            $lblRam.Text = ("{0:N0}%" -f $pct)
+            $lblRamSub.Text = ("{0:N1} di {1:N1} GB usati" -f (($tot - $av) / 1GB), ($tot / 1GB))
+            if ($homeVis) { Draw-Spark $cvRam $polyRam $polyRamFill $script:ramHist 100 }
+            if ($script:page -eq 'Tools') {
+                $lblMemPct.Text = ("{0:N0}% usata" -f $pct)
+                $memBar.Width = [math]::Max(0, ($memBar.Parent.ActualWidth) * $pct / 100.0)
+                $lblMemUsed.Text = ("In uso: {0} su {1}" -f (Fmt-GB ($tot - $av)), (Fmt-GB $tot))
+                $lblMemAvail.Text = ("Disponibile: {0}" -f (Fmt-GB $av))
+            }
+        } catch {}
+    }
+    # GPU
+    $g = $script:HW.Gpu
+    if ($g -and $null -ne $g.Util) {
+        Push-Hist $script:gpuHist $g.Util 40
+        $lblGpu.Text = ("{0:N0}%" -f $g.Util)
+        $lblGpuHead.Text = $(if ($g.Src -eq 'nvidia-smi') { 'GPU (NVIDIA)' } else { 'GPU' })
+        $lblGpuTemp.Text = $(if ($null -ne $g.Temp) { "{0:N0} °C" -f $g.Temp } else { 'temp. N/D' })
+        $vr = ''
+        if ($null -ne $g.Used -and $null -ne $g.Total -and $g.Total -gt 0) { $vr = ("VRAM {0:N1} di {1:N1} GB" -f ($g.Used / 1024), ($g.Total / 1024)) }
+        elseif ($null -ne $g.Used) {
+            $totV = $null
+            if ($script:hwInfo -and $script:hwInfo.gpus) { foreach ($x in @($script:hwInfo.gpus)) { if ($x.vram -and ($null -eq $totV -or $x.vram -gt $totV)) { $totV = $x.vram } } }
+            $vr = $(if ($totV) { "VRAM {0:N1} di {1:N1} GB" -f ($g.Used / 1024), ($totV / 1GB) } else { "VRAM {0:N1} GB in uso" -f ($g.Used / 1024) })
+        }
+        $lblGpuSub.Text = $vr
+        if ($homeVis) { Draw-Spark $cvGpu $polyGpu $polyGpuFill $script:gpuHist 100 }
+    } elseif ($script:gpuChecks -gt 3) {
+        $lblGpu.Text = 'N/D'; $lblGpuSub.Text = 'utilizzo non leggibile su questo PC'; $lblGpuTemp.Text = ''
+    }
+    $script:gpuChecks++
+    if ($script:page -eq 'Pc') { Update-PcLive }
+}
+function Update-Session {
+    if ($script:sessionStart) {
+        $span = (Get-Date) - $script:sessionStart
+        $lblSession.Text = ("{0:00}:{1:00}:{2:00}" -f [int][math]::Floor($span.TotalHours), $span.Minutes, $span.Seconds)
+        $lblSessionSub.Text = $script:cur.Name
+        $sessBar.Width = ($sessBar.Parent.ActualWidth) * (($span.TotalMinutes % 120) / 120.0)
+    }
+}
+# Intervalli intelligenti: veloce solo se serve, fermo durante il gioco o a finestra ridotta
+function Update-Timers {
+    $min = ($win.WindowState -eq 'Minimized')
+    $statsNeeded = ($script:page -in @('Home', 'Tools', 'Pc')) -and -not $min -and $script:state -ne 'game'
+    if ($statsNeeded) {
+        $statTimer.Interval = [TimeSpan]::FromMilliseconds($(if (-not $win.IsActive) { 5000 } elseif ($script:page -eq 'Home') { 1500 } else { 2500 }))
+        if (-not $statTimer.IsEnabled) { $statTimer.Start() }
+    } else { $statTimer.Stop() }
+    $script:HW.Pause = -not ($statsNeeded -and ($script:page -in @('Home', 'Pc')))
+    $script:HW.Interval = $(if ($win.IsActive) { 2000 } else { 5000 })
+    if ($script:sessionStart -and -not $min) { if (-not $sessionTimer.IsEnabled) { $sessionTimer.Start() } } else { $sessionTimer.Stop() }
+    Update-Led
+}
+$statTimer = New-Object Windows.Threading.DispatcherTimer
+$statTimer.Interval = [TimeSpan]::FromMilliseconds(1500)
+$statTimer.Add_Tick({ Update-Stats })
+$sessionTimer = New-Object Windows.Threading.DispatcherTimer
+$sessionTimer.Interval = [TimeSpan]::FromSeconds(1)
+$sessionTimer.Add_Tick({ Update-Session })
+
+# ---------------------------------------------------------------- LIBRERIA
+function Rebuild-Library {
+    $script:Library = Build-Library $script:lib.scanned $script:lib.manual $script:lib.owned
+    $script:libDirty = $true
+}
+function Render-Library {
+    $script:libDirty = $false
+    $wpGames.Children.Clear()
+    $script:artQueue.Clear()
+    $q = $txtSearch.Text.Trim()
+    $f = [string]$script:cfg.filter
+    $items = @($script:Library | Where-Object {
+        $g = $_; $ok = $true
+        if ($f -eq 'fav') { $ok = $script:favs.Contains($g.Id) }
+        elseif ($f -eq 'inst') { $ok = (Is-Installed $g) }
+        elseif ($f -ne 'all') { $ok = ($g.Source -eq $f) }
+        $ok -and (-not $q -or $g.Name.IndexOf($q, [StringComparison]::OrdinalIgnoreCase) -ge 0)
+    } | ForEach-Object {
+        $i = Get-GameInfo $_
+        [pscustomobject]@{ G = $_; Sec = $i.Sec; Last = $(if ($i.Last) { $i.Last } else { [datetime]::MinValue }); Inst = (Is-Installed $_); Fav = $script:favs.Contains($_.Id); Name = $_.Name; Info = $i }
+    })
+    $order = @(@{ Expression = 'Inst'; Descending = $true })
+    switch ([string]$script:cfg.sort) {
+        'recent' { $order += @{ Expression = 'Last'; Descending = $true } }
+        'hours'  { $order += @{ Expression = 'Sec';  Descending = $true } }
+        default  { $order += @{ Expression = 'Fav';  Descending = $true } }
+    }
+    $order += @{ Expression = 'Name'; Descending = $false }
+    $items = @($items | Sort-Object -Property $order)
+    foreach ($it in $items) {
+        if ($script:cfg.view -eq 'list') { [void]$wpGames.Children.Add((New-GameRow $it.G $it.Info)) }
+        else { [void]$wpGames.Children.Add((New-GameCard $it.G $it.Info)) }
+    }
+    if ($items.Count -eq 0) {
+        $t = New-Text $(if ($q) { "Nessun gioco trovato per ""$q""." } else { 'Nessun gioco in questo filtro.' }) 13 '#7F739A'
+        $t.Margin = '4,20,0,0'
+        [void]$wpGames.Children.Add($t)
+    }
+    $nInst = @($script:Library | Where-Object { Is-Installed $_ }).Count
+    $lblLibInfo.Text = $(if ($script:scanning) { 'Cerco i giochi installati...' } else { ("{0} giochi mostrati, {1} installati su {2}" -f $items.Count, $nInst, @($script:Library).Count) })
+    foreach ($fb in @($fAll, $fFav, $fInst, $fSteam, $fEpic, $fGog, $fXbox, $fManual)) { Set-Chip $fb ($fb.Tag -eq $f) }
+    foreach ($sb in @($sName, $sHours, $sRecent)) { Set-Chip $sb ($sb.Tag -eq $script:cfg.sort) }
+    foreach ($vb in @($vGrid, $vList)) { Set-Chip $vb ($vb.Tag -eq $script:cfg.view) }
+    $lblSearchHint.Visibility = $(if ($txtSearch.Text) { 'Collapsed' } else { 'Visible' })
+}
+function Set-Chip($b, $on) {
+    if ($on) { $b.Background = Brush ('#33' + $script:T.Acc.Substring(1)); $b.BorderBrush = Brush $script:T.Acc; $b.Foreground = Brush '#FFFFFF' }
+    else { $b.Background = Brush '#12101B'; $b.BorderBrush = Brush $script:T.Acd; $b.Foreground = Brush '#AFA3C7' }
+}
+function New-GameCard($g, $info) {
+    $inst = Is-Installed $g
+    $b = New-Object Windows.Controls.Button
+    $b.Style = $win.Resources['CoverCard']
+    $sel = ($script:libSel -and $script:libSel.Id -eq $g.Id)
+    $b.BorderBrush = Brush $(if ($sel) { $script:T.Acl } else { '#00000000' })
+    $sp = New-Object Windows.Controls.StackPanel
+    $sp.Width = 160
+    $cg = New-CoverGrid $g 160 240 14
+    if ($script:favs.Contains($g.Id)) {
+        $st = New-Icon 0xE735 14 '#FDE68A'; $st.HorizontalAlignment = 'Right'; $st.VerticalAlignment = 'Top'; $st.Margin = '0,8,10,0'
+        [void]$cg.Children.Add($st)
+    }
+    $tag = New-Object Windows.Controls.Border
+    $tag.CornerRadius = 6; $tag.Padding = '7,2'; $tag.HorizontalAlignment = 'Left'; $tag.VerticalAlignment = 'Bottom'; $tag.Margin = '8'
+    if ($inst) { $tag.Background = Brush '#CC0B1F14'; $tag.Child = (New-Text 'installato' 10 '#00D26A' 'SemiBold') }
+    else { $tag.Background = Brush '#CC09060F'; $tag.Child = (New-Text 'da installare' 10 '#E9DDFF' 'SemiBold'); $cg.Opacity = 0.6 }
+    [void]$cg.Children.Add($tag)
+    [void]$sp.Children.Add($cg)
+    $t1 = New-Object Windows.Controls.TextBlock
+    $t1.Text = $g.Name; $t1.FontSize = 13; $t1.FontWeight = 'SemiBold'; $t1.TextTrimming = 'CharacterEllipsis'; $t1.Margin = '4,10,4,0'
+    [void]$sp.Children.Add($t1)
+    $t2 = New-Text ($g.Source) 11 '#AFA3C7'; $t2.Margin = '4,2,4,0'
+    [void]$sp.Children.Add($t2)
+    $t3 = New-Text $(if ($info.Sec -gt 0) { (Fmt-Hours $info.Sec) + ', ' + (Fmt-Ago $info.Last) } else { 'mai giocato' }) 11 $script:T.Acl
+    $t3.Margin = '4,1,4,8'; $t3.TextTrimming = 'CharacterEllipsis'
+    [void]$sp.Children.Add($t3)
+    $b.Content = $sp
+    $b.Tag = $g
+    $b.ToolTip = $g.Name
+    $b.Add_Click({ param($s, $e) Open-Detail $s.Tag })
+    $b.Add_MouseDoubleClick({ param($s, $e) $e.Handled = $true; Start-Game $s.Tag $true })
+    return $b
+}
+function New-GameRow($g, $info) {
+    $inst = Is-Installed $g
+    $b = New-Object Windows.Controls.Button
+    $b.Style = $win.Resources['Tile']
+    $b.Margin = '0,0,0,8'; $b.Padding = '10'
+    $b.Width = [math]::Max(680, $svLib.ActualWidth - 30)
+    $sel = ($script:libSel -and $script:libSel.Id -eq $g.Id)
+    if ($sel) { $b.BorderBrush = Brush $script:T.Acl }
+    $gr = New-Object Windows.Controls.Grid
+    Add-Cols $gr @('126', '*', '150', '150', 'Auto')
+    $th = New-CoverGrid $g 112 52 8
+    if (-not $inst) { $th.Opacity = 0.5 }
+    [void]$gr.Children.Add($th)
+    $sp = New-Object Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'
+    $t1 = New-Text $(if ($script:favs.Contains($g.Id)) { [string][char]0x2605 + '  ' + $g.Name } else { $g.Name }) 14 '#FFFFFF' 'SemiBold'
+    $t1.TextTrimming = 'CharacterEllipsis'
+    [void]$sp.Children.Add($t1)
+    [void]$sp.Children.Add((New-Text ($g.Source + $(if ($inst) { ', installato' } else { ', da installare' })) 12 '#AFA3C7'))
+    [void]$gr.Children.Add((Set-Col $sp 1))
+    $h = New-Text $(if ($info.Sec -gt 0) { Fmt-Hours $info.Sec } else { 'mai giocato' }) 12 $script:T.Acl; $h.VerticalAlignment = 'Center'
+    [void]$gr.Children.Add((Set-Col $h 2))
+    $l = New-Text ('ultima: ' + (Fmt-Ago $info.Last)) 12 '#AFA3C7'; $l.VerticalAlignment = 'Center'
+    [void]$gr.Children.Add((Set-Col $l 3))
+    $pb = New-Object Windows.Controls.Button
+    $pb.Style = $win.Resources[$(if ($inst) { 'BtnSmallAcc' } else { 'BtnSmall' })]
+    $pb.Content = $(if ($inst) { 'Gioca' } else { 'Installa' })
+    $pb.Tag = $g; $pb.Margin = '0'
+    $pb.Add_Click({ param($s, $e) $e.Handled = $true; Start-Game $s.Tag $true })
+    [void]$gr.Children.Add((Set-Col $pb 4))
+    $b.Content = $gr
+    $b.Tag = $g
+    $b.Add_Click({ param($s, $e) Open-Detail $s.Tag })
+    return $b
+}
+function Open-Detail($g) {
+    if (-not $g) { return }
+    $script:libSel = $g
+    foreach ($c in $wpGames.Children) { if ($c -is [Windows.Controls.Button] -and $c.Tag) { $c.BorderBrush = Brush $(if ($c.Tag.Id -eq $g.Id) { $script:T.Acl } elseif ($c.Style -eq $win.Resources['Tile']) { '#1F1A2C' } else { '#00000000' }) } }
+    Fill-Detail $g
+    if ($detailLayer.Visibility -ne 'Visible') {
+        $detailLayer.Visibility = 'Visible'
+        Anim $detailScrim $OpacityDP 1 300 0
+        Anim $detailShift $TxDP 0 300 420
+    }
+}
+function Fill-Detail($g) {
+    $inst = Is-Installed $g
+    $i = Get-GameInfo $g
+    $id = Get-SteamAppId $g
+    $lblDName.Text = $g.Name
+    $lblDStore.Text = $g.Source
+    $lblDInst.Text = $(if ($inst) { 'installato' } else { 'da installare' })
+    $lblDInst.Foreground = Brush $(if ($inst) { '#00D26A' } else { '#FFB547' })
+    $dInstBadge.Background = Brush $(if ($inst) { '#1A00D26A' } else { '#1AFFB547' })
+    $lblDDesc.Text = Get-GameDesc $g
+    $lblDHours.Text = $(if ($i.Sec -gt 0) { Fmt-Hours $i.Sec } else { '0 h' })
+    $lblDLast.Text = Fmt-Ago $i.Last
+    $lblDSess.Text = [string]$i.Sessions
+    $src = Get-HeroArt $g
+    if (-not $src) { $a = Get-CoverArt $g; if ($a) { $src = $a.Src } }
+    $bmp = $null; if ($src) { $bmp = Get-Bitmap $src 800 }
+    if ($bmp) { $ib = New-Object Windows.Media.ImageBrush -ArgumentList $bmp; $ib.Stretch = 'UniformToFill'; $dImg.Background = $ib } else { $dImg.Background = New-Grad $script:T.Acd '#0E0C17' }
+    $wpDProfile.Children.Clear()
+    $cur = Resolve-GameProfile $g
+    foreach ($p in @(@('global', 'Come la pagina Ottimizzazioni'), @('max', 'Massime'), @('bal', 'Equilibrato'), @('none', 'Nessuna'))) {
+        $c = New-Object Windows.Controls.Button
+        $c.Style = $win.Resources['Chip']; $c.Content = $p[1]; $c.Tag = @{ G = $g; P = $p[0] }
+        Set-Chip $c ($p[0] -eq $cur)
+        $c.Add_Click({ param($s, $e)
+            $gg = $s.Tag.G
+            if ($s.Tag.P -eq 'global') { [void]$script:cfg.gameProfiles.Remove($gg.Id) } else { $script:cfg.gameProfiles[$gg.Id] = $s.Tag.P }
+            Save-Soon
+            Fill-Detail $gg
+            if ($script:selected.Id -eq $gg.Id) { Update-Hero }
+            Write-Event ("Profilo di {0}: {1}" -f $gg.Name, (Get-ProfileLabel $s.Tag.P)) 'act'
+        })
+        [void]$wpDProfile.Children.Add($c)
+    }
+    $lblDStart.Text = $(if ($inst) { 'Avvia ottimizzato' } else { 'Installa con Steam' })
+    $btnDPlain.Visibility = $(if ($inst) { 'Visible' } else { 'Collapsed' })
+    $btnDFav.Content = $(if ($script:favs.Contains($g.Id)) { 'Togli dai preferiti' } else { 'Aggiungi ai preferiti' })
+    $btnDFolder.Visibility = $(if ($inst -and $g.Dir) { 'Visible' } else { 'Collapsed' })
+    $btnDVerify.Visibility = $(if ($inst -and $id) { 'Visible' } else { 'Collapsed' })
+    $btnDStore.Visibility = $(if ($id) { 'Visible' } else { 'Collapsed' })
+    $btnDUninstall.Visibility = $(if ($inst -or $g.Source -eq 'Manuale') { 'Visible' } else { 'Collapsed' })
+    $btnDUninstall.Content = $(if ($g.Source -eq 'Manuale') { 'Rimuovi da Stellar' } else { 'Disinstalla' })
+    $lblDPath.Text = $(if ($g.Dir) { [string]$g.Dir } elseif ($g.Launch -and $g.Source -eq 'Manuale') { [string]$g.Launch } else { '' })
+}
+function Close-Detail {
+    if ($detailLayer.Visibility -ne 'Visible') { return }
+    Anim $detailScrim $OpacityDP 0 200
+    Anim $detailShift $TxDP 420 200
+    After 210 { $detailLayer.Visibility = 'Collapsed' }
+}
+function Toggle-Fav($g) {
+    if (-not $g) { return }
+    if ($script:favs.Contains($g.Id)) { [void]$script:favs.Remove($g.Id); Write-Event "Tolto dai preferiti: $($g.Name)" 'info' }
+    else { [void]$script:favs.Add($g.Id); Write-Event "Aggiunto ai preferiti: $($g.Name)" 'ok' }
+    $script:cfg.favs = @($script:favs)
+    Save-Soon
+    if ($script:selected.Id -eq $g.Id) { Update-Hero }
+    if ($detailLayer.Visibility -eq 'Visible' -and $script:libSel) { Fill-Detail $script:libSel }
+    Render-Recent
+    $script:libDirty = $true
+    if ($script:page -eq 'Lib') { Render-Library }
+}
+function Test-Protocol($scheme) { return (Test-Path -LiteralPath ("Registry::HKEY_CLASSES_ROOT\" + $scheme)) }
+function Open-Uri($u, $what, $fallback) {
+    $scheme = $null
+    if ($u -match '^([A-Za-z][A-Za-z0-9.+\-]*):' -and $u -notmatch '^https?:') { $scheme = $Matches[1] }
+    if ($scheme -and -not (Test-Protocol $scheme)) {
+        if ($fallback) { try { Start-Process $fallback; return } catch {} }
+        Toast "$what non è installato" 'Il collegamento non si può aprire su questo PC.' 'warn'
+        return
+    }
+    try { Start-Process $u } catch { if ($fallback) { try { Start-Process $fallback } catch {} } else { Toast "Impossibile aprire $what" '' 'err' } }
+}
 function Open-GameFolder($g) {
-    if ($g -and $g.Dir -and (Test-Path ([string]$g.Dir))) { Start-Process explorer.exe ([string]$g.Dir) }
-    else { Log "Cartella del gioco non trovata." }
+    if ($g -and $g.Dir -and (Test-Path -LiteralPath ([string]$g.Dir))) { Start-Process explorer.exe ('"' + [string]$g.Dir + '"') }
+    else { Toast 'Cartella non trovata' 'Il gioco potrebbe essere stato spostato o disinstallato.' 'warn' }
 }
 function Remove-Manual($g) {
-    if ($g -and $g.Source -eq 'Manuale') {
-        $script:manual = @(@($script:manual) | Where-Object { $_ -and $_.Id -ne $g.Id })
+    if (-not $g -or $g.Source -ne 'Manuale') { return }
+    Show-Dialog "Rimuovere $($g.Name)?" 'Lo tolgo solo da Stellar: il gioco resta sul PC e le ore giocate restano salvate.' 'Rimuovi' {
+        param($gg)
+        $script:lib.manual = @(@($script:lib.manual) | Where-Object { $_ -and $_.Id -ne $gg.Id })
+        if ($gg.PSObject.Properties['Extra']) { Write-Event 'Il gioco viene da una cartella extra: toglila nelle Impostazioni se non vuoi che torni' 'warn' }
         Save-Library; Rebuild-Library
-        if ($script:selected -and $script:selected.Id -eq $g.Id) { $script:selected = $BuiltIn }
+        if ($script:selected.Id -eq $gg.Id) { Select-Game $BuiltIn }
+        Close-Detail
         Render-Library; Render-Recent
-        Log "Gioco rimosso: $($g.Name)"
-    } else { Log "Si possono rimuovere solo i giochi aggiunti a mano." }
+        Toast 'Gioco rimosso' $gg.Name 'ok' 'ok'
+        Write-Event "Gioco rimosso da Stellar: $($gg.Name)" 'info'
+    } $g
 }
 function Uninstall-Game($g) {
     if (-not $g) { return }
     $id = Get-SteamAppId $g
     switch ($g.Source) {
         'Steam'   { Open-Uri "steam://uninstall/$id" 'Steam' }
-        'Epic'    { Open-Uri 'com.epicgames.launcher://library' 'Epic Games'; Log "In Epic: tre puntini sul gioco, poi Disinstalla." }
+        'Epic'    { Open-Uri 'com.epicgames.launcher://library' 'Epic Games'; Toast 'Disinstallazione in Epic' 'In Epic Games premi i tre puntini sul gioco, poi Disinstalla.' 'info' }
         'Manuale' { Remove-Manual $g }
-        default   { Open-Uri 'ms-settings:appsfeatures' 'Impostazioni'; Log "Cerca il gioco nell'elenco e premi Disinstalla." }
+        default   { Open-Uri 'ms-settings:appsfeatures' 'Impostazioni'; Toast 'Disinstallazione' 'Cerca il gioco nell''elenco di Windows e premi Disinstalla.' 'info' }
     }
 }
-function Update-GameActions($g) {
-    if (-not $g) { return }
-    $inst = Is-Installed $g
-    $isSteam = [bool](Get-SteamAppId $g)
-    $btnFav.Content = $(if ($script:favs.Contains($g.Id)) { [string][char]0x2605 } else { [string][char]0x2606 })
-    $btnStart.Content = $(if ($inst) { [string][char]0x25B6 + "  Avvia ottimizzato" } else { "Installa con Steam" })
-    $btnPlain.Visibility = $(if ($inst) { 'Visible' } else { 'Collapsed' })
-    $btnGFolder.Visibility = $(if ($inst -and $g.Dir) { 'Visible' } else { 'Collapsed' })
-    $btnGVerify.Visibility = $(if ($inst -and $isSteam) { 'Visible' } else { 'Collapsed' })
-    $btnGStore.Visibility = $(if ($isSteam) { 'Visible' } else { 'Collapsed' })
-    $btnGUninstall.Visibility = $(if ($inst) { 'Visible' } else { 'Collapsed' })
-    $btnGUninstall.Content = $(if ($g.Source -eq 'Manuale') { 'Rimuovi da Stellar' } else { 'Disinstalla' })
-    # Immagine grande del gioco sullo sfondo
-    $hero = $null
-    $hsrc = Get-HeroArt $g
-    if ($hsrc) { $hero = Get-Bitmap $hsrc 1400 }
-    if ($hero) {
-        $ib = New-Object Windows.Media.ImageBrush -ArgumentList $hero
-        $ib.Stretch = 'UniformToFill'; $ib.AlignmentX = 'Right'
-        $heroBg.Background = $ib
-    } else { $heroBg.Background = New-Grad '#4C1D95' '#0B0714' }
+function Add-ManualGame {
+    $dlg = New-Object Microsoft.Win32.OpenFileDialog
+    $dlg.Filter = 'Programmi (*.exe)|*.exe'
+    $dlg.Title = "Scegli l'eseguibile del gioco"
+    if (-not $dlg.ShowDialog()) { return }
+    $name = [IO.Path]::GetFileNameWithoutExtension($dlg.FileName)
+    $id = 'manual:' + $dlg.FileName.ToLower()
+    if (Find-Game $id) { Toast 'Già presente' "$name è già nella libreria." 'info'; return }
+    $g = [pscustomobject]@{ Id = $id; Name = $name; Source = 'Manuale'; Launch = $dlg.FileName; Process = $name; Dir = (Split-Path $dlg.FileName) }
+    $script:lib.manual = @(@($script:lib.manual) | Where-Object { $_ -and $_.Id -ne $g.Id }) + @($g)
+    Save-Library; Rebuild-Library
+    if (-not (Find-Game $id)) { Toast 'Gioco già presente' 'Questo file appartiene a un gioco già trovato in automatico.' 'info'; return }
+    Render-Library
+    Open-Detail $g
+    Toast 'Gioco aggiunto' $name 'ok' 'ok'
+    Write-Event "Gioco aggiunto a mano: $name" 'ok'
 }
-
-function Render-Library {
-    $wpGames.Children.Clear()
-    $q = $txtSearch.Text.Trim()
-    $f = $script:filter
-    $items = @($script:Library | Where-Object {
-        $g = $_
-        $ok = $true
-        if ($f -eq 'Preferiti') { $ok = $script:favs.Contains($g.Id) }
-        elseif ($f -eq 'Installati') { $ok = (Is-Installed $g) }
-        elseif ($f -ne 'Tutti') { $ok = ($g.Source -eq $f) }
-        $ok -and (-not $q -or $g.Name -like "*$q*")
-    } | ForEach-Object {
-        $i = Get-GameInfo $_
-        [pscustomobject]@{ G = $_; Sec = $i.Sec; Last = $(if ($i.Last) { $i.Last } else { [datetime]::MinValue })
-                           Inst = (Is-Installed $_); Fav = $script:favs.Contains($_.Id); Name = $_.Name }
-    })
-    $order = @(@{ Expression = 'Inst'; Descending = $true })
-    switch ($script:sort) {
-        'Recenti' { $order += @{ Expression = 'Last'; Descending = $true } }
-        'Ore'     { $order += @{ Expression = 'Sec';  Descending = $true } }
-        default   { $order += @{ Expression = 'Fav';  Descending = $true } }
+# Scansione in background; se le cartelle dei negozi non sono cambiate non rifà tutto
+function Start-Scan($force) {
+    if ($script:scanning) { return }
+    $script:scanning = $true
+    if ($script:page -eq 'Lib') { $lblLibInfo.Text = 'Cerco i giochi installati...' }
+    Start-Bg 'scan' {
+        param($force, $oldSig, $extra)
+        $sig = ''
+        try { $sig = Get-LibrarySignature $extra } catch {}
+        if (-not $force -and $sig -and $sig -eq $oldSig) { @{ Skipped = $true; Sig = $sig } }
+        else { Invoke-LibraryScan $extra }
+    } @([bool]$force, [string]$script:lib.sig, @($script:cfg.extraDirs)) {
+        param($r)
+        $script:scanning = $false
+        if (-not $r) { Write-Event 'Scansione della libreria non riuscita' 'err'; return }
+        if ($r.Skipped) { Write-Log 'Libreria invariata: scansione completa non necessaria' 'info'; if ($script:page -eq 'Lib') { Render-Library }; return }
+        $before = @($script:lib.scanned).Count
+        $script:lib.scanned = @($r.Games | Where-Object { -not $_.PSObject.Properties['Extra'] })
+        $extraGames = @($r.Games | Where-Object { $_.PSObject.Properties['Extra'] })
+        # i giochi delle cartelle extra entrano tra i manuali (senza doppioni)
+        $man = @($script:lib.manual | Where-Object { -not $_.PSObject.Properties['Extra'] })
+        $script:lib.manual = @($man) + @($extraGames)
+        $script:lib.sig = [string]$r.Sig
+        $script:lib.scannedAt = (Get-Date).ToUniversalTime().ToString('o')
+        $script:lib.scanMs = $r.Ms
+        Save-Library; Rebuild-Library
+        if ($script:page -eq 'Lib') { Render-Library }
+        Render-Recent
+        $sel = Find-Game $script:selected.Id
+        if ($sel) { $script:selected = $sel }
+        $msg = "Libreria aggiornata: {0} giochi trovati in {1:N1} s" -f @($r.Games).Count, ($r.Ms / 1000)
+        if (@($r.Errors).Count -gt 0) { Write-Event ("Scansione non riuscita per: " + (@($r.Errors) -join ', ')) 'warn' }
+        Write-Event $msg 'ok'
+        Ensure-Art
     }
-    $order += @{ Expression = 'Name'; Descending = $false }
-    $items = @($items | Sort-Object -Property $order)
-    foreach ($it in $items) {
-        if ($script:view -eq 'list') { [void]$wpGames.Children.Add((New-GameRow $it.G)) }
-        else { [void]$wpGames.Children.Add((New-GameCard $it.G 156 234 $false)) }
-    }
-    $nInst = @($script:Library | Where-Object { Is-Installed $_ }).Count
-    $lblLibInfo.Text = ("{0} giochi mostrati su {2}, di cui {1} installati." -f $items.Count, $nInst, @($script:Library).Count)
-    foreach ($fb in @($fAll, $fFav, $fInst, $fSteam, $fEpic, $fXbox, $fGog, $fManual)) {
-        $act = ($fb.Tag -eq $script:filter)
-        $fb.Foreground = Brush $(if ($act) { '#FFFFFF' } else { '#9D8FC0' })
-        $fb.BorderBrush = Brush $(if ($act) { '#A855F7' } else { '#00000000' })
-    }
-    foreach ($sb in @($sName, $sRecent, $sHours)) { $sb.Background = Brush $(if ($sb.Tag -eq $script:sort) { '#7C3AED' } else { '#24193A' }) }
-    foreach ($vb in @($vGrid, $vList)) { $vb.Background = Brush $(if ($vb.Tag -eq $script:view) { '#7C3AED' } else { '#24193A' }) }
 }
-# Riga per la vista a elenco
-function New-GameRow($g) {
-    $inst = Is-Installed $g
-    $i = Get-GameInfo $g
-    $b = New-Object Windows.Controls.Button
-    $b.Style = $win.Resources['Card']
-    $b.Margin = '0,0,0,6'
-    $b.Width = [math]::Max(640, $wpGames.ActualWidth - 12)
-    $sel = ($script:selected -and $script:selected.Id -eq $g.Id)
-    $b.BorderBrush = Brush $(if ($sel) { '#A855F7' } else { '#00000000' })
-    $bd = New-Object Windows.Controls.Border
-    $bd.Background = Brush '#130E1F'; $bd.CornerRadius = 10; $bd.Padding = '8'
-    $gr = New-Object Windows.Controls.Grid
-    foreach ($w in @('124', '*', '200', 'Auto')) {
-        $cd = New-Object Windows.Controls.ColumnDefinition
-        $cd.Width = $(if ($w -eq '*') { New-Object Windows.GridLength 1, 'Star' } elseif ($w -eq 'Auto') { [Windows.GridLength]::Auto } else { New-Object Windows.GridLength ([double]$w) })
-        [void]$gr.ColumnDefinitions.Add($cd)
+# Dati e immagini dal negozio Steam per i giochi che non le hanno (poche alla volta, in background)
+function Ensure-Art {
+    if (Test-Job 'art') { return }
+    $ids = New-Object System.Collections.Generic.List[string]
+    foreach ($g in $script:Library) {
+        $id = Get-SteamAppId $g
+        if (-not $id -or $script:details.ContainsKey($id)) { continue }
+        if ($script:artIndex.ContainsKey("$id|library_600x900.jpg") -and $script:artIndex.ContainsKey("$id|library_hero.jpg")) { continue }
+        $ids.Add($id)
     }
-    $th = New-Object Windows.Controls.Grid
-    $th.Width = 112; $th.Height = 52; $th.HorizontalAlignment = 'Left'; $th.ClipToBounds = $true
-    $ph = New-Object Windows.Controls.Border
-    $ph.CornerRadius = 8; $ph.Background = New-Grad '#4C1D95' '#140A26'
-    [void]$th.Children.Add($ph)
-    $art = Get-CoverArt $g
-    if ($art) {
-        $bmp = Get-Bitmap $art.Src $(if ($art.Kind -eq 'portrait') { 300 } else { 460 })
-        if ($bmp) {
-            $cv = New-Object Windows.Controls.Border
-            $cv.CornerRadius = 8
-            $ib = New-Object Windows.Media.ImageBrush -ArgumentList $bmp
-            $ib.Stretch = 'UniformToFill'
-            $cv.Background = $ib
-            [void]$th.Children.Add($cv)
+    if ($script:selected -and (Get-SteamAppId $script:selected) -and -not $script:details.ContainsKey((Get-SteamAppId $script:selected))) { $ids.Insert(0, (Get-SteamAppId $script:selected)) }
+    if ($ids.Count -eq 0) { return }
+    Start-Bg 'art' { param($ids, $dir) Get-SteamDetailsBatch $ids $dir 20 } @(([string[]]@($ids | Select-Object -Unique)), $ImgCacheDir) {
+        param($r)
+        if (-not $r) { return }
+        $n = 0
+        foreach ($k in @($r.Details.Keys)) { $script:details[$k] = $r.Details[$k]; $n++ }
+        if ($n -gt 0) {
+            [void](Write-Json $NamesFile $script:details 3)
+            $script:imgCache = @{}
+            Update-Hero; Render-Recent
+            $script:libDirty = $true
+            if ($script:page -eq 'Lib') { Render-Library }
         }
     }
-    if (-not $inst) { $th.Opacity = 0.5 }
-    [void]$gr.Children.Add($th)
-    $sp = New-Object Windows.Controls.StackPanel
-    $sp.VerticalAlignment = 'Center'
-    [Windows.Controls.Grid]::SetColumn($sp, 1)
-    $t1 = New-Object Windows.Controls.TextBlock
-    $t1.Text = $(if ($script:favs.Contains($g.Id)) { [string][char]0x2605 + '  ' + $g.Name } else { $g.Name })
-    $t1.Foreground = Brush '#FFFFFF'; $t1.FontSize = 14; $t1.FontWeight = 'SemiBold'; $t1.TextTrimming = 'CharacterEllipsis'
-    $t2 = New-Object Windows.Controls.TextBlock
-    $t2.Text = $g.Source + $(if ($inst) { '' } else { ', da installare' })
-    $t2.Foreground = Brush '#9D8FC0'; $t2.FontSize = 12
-    [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2)
-    [void]$gr.Children.Add($sp)
-    $t3 = New-Object Windows.Controls.TextBlock
-    $t3.Text = $(if ($i.Sec -gt 0) { (Fmt-Hours $i.Sec) + ', ' + (Fmt-Ago $i.Last) } else { 'mai giocato' })
-    $t3.Foreground = Brush '#C4B5FD'; $t3.FontSize = 12; $t3.VerticalAlignment = 'Center'
-    [Windows.Controls.Grid]::SetColumn($t3, 2)
-    [void]$gr.Children.Add($t3)
-    $pb = New-Object Windows.Controls.Button
-    $pb.Style = $win.Resources['Btn']
-    $pb.Content = $(if ($inst) { [string][char]0x25B6 + '  Gioca' } else { 'Installa' })
-    $pb.Background = Brush $(if ($inst) { '#A855F7' } else { '#2A1B47' })
-    $pb.FontSize = 12; $pb.Padding = '18,7'; $pb.VerticalAlignment = 'Center'; $pb.Tag = $g
-    $pb.Add_Click({ param($s, $e) $e.Handled = $true; Select-Game $s.Tag; Start-Game $s.Tag $true })
-    [Windows.Controls.Grid]::SetColumn($pb, 3)
-    [void]$gr.Children.Add($pb)
-    $bd.Child = $gr
-    $b.Content = $bd
-    $b.Tag = $g
-    $b.Add_Click({ param($s, $e) Select-Game $s.Tag })
-    return $b
 }
-
-function Select-Game($g) {
-    if (-not $g) { return }
-    $script:selected = $g
-    $lblGameName.Text = $g.Name
-    $lblGameSrc.Text  = $g.Source + $(if (Is-Installed $g) { '' } else { ', da installare' })
-    Show-Total
-    Update-GameActions $g
-    Save-Settings
-    Show-Panel 'Home'
-    Render-Recent
-    $lblToast.Text = "Selezionato: " + $g.Name
+function Connect-Steam {
+    if (-not (Get-SteamRoot)) { Toast 'Steam non è installato' 'Apro la pagina per scaricarlo.' 'warn'; Start-Process 'https://store.steampowered.com/about/'; return }
+    $u = Get-SteamUser
+    if (-not $u) { Toast 'Accedi a Steam' 'Entra nel tuo account nella finestra di Steam, poi premi di nuovo Collega Steam.' 'info'; Open-Uri 'steam://open/main' 'Steam'; return }
+    $script:cfg.steamLinked = $true
+    $script:cfg.steamName = $(if ($u.Name) { $u.Name } else { $u.Id })
+    Save-Config; Update-Online
+    Start-Scan $true
+    Load-SteamData
+    Toast 'Steam collegato' ("Account {0}: leggo giochi, ore e ultime partite." -f $script:cfg.steamName) 'ok' 'ok'
 }
-
-# ---------- Funzioni di sistema ----------
-function Get-ActivePlan {
-    [regex]::Match((powercfg /getactivescheme | Out-String), '[a-fA-F0-9]{8}-[a-fA-F0-9\-]{27}').Value.ToLower()
-}
-function Get-PlanList {
-    @([regex]::Matches((powercfg /list | Out-String), '[a-fA-F0-9]{8}-[a-fA-F0-9\-]{27}') | ForEach-Object { $_.Value.ToLower() })
-}
-# Trova un piano "prestazioni" che esiste davvero su questo PC (molti portatili hanno solo "Bilanciato").
-function Find-PerfPlan {
-    $list = Get-PlanList
-    foreach ($g in @($script:perfPlan, $PlanUltimate, $PlanHigh)) { if ($g -and ($list -contains $g)) { return $g } }
-    # Non c'e': provo a crearlo copiando il modello di Windows (una volta sola, poi lo ricordo nelle impostazioni)
-    foreach ($tpl in @($PlanHigh, $PlanUltimate)) {
-        $out = powercfg /duplicatescheme $tpl 2>$null | Out-String
-        $g = [regex]::Match($out, '[a-fA-F0-9]{8}-[a-fA-F0-9\-]{27}').Value.ToLower()
-        if ($g -and ((Get-PlanList) -contains $g)) { $script:perfPlan = $g; Save-Settings; return $g }
+function Load-SteamData {
+    Start-Bg 'steamlocal' { @{ Apps = (Read-SteamLocal); Art = (Get-SteamArtIndex) } } @() {
+        param($r)
+        if (-not $r) { return }
+        $script:steamApps = $r.Apps; $script:artIndex = $r.Art
+        $script:imgCache = @{}
+        Update-Hero; Render-Recent; Update-HomeStats
+        $script:libDirty = $true
+        if ($script:page -eq 'Lib') { Render-Library }
+        Ensure-Art
     }
-    return $null
 }
-function Set-PerfPower {
-    $script:oldPlan = $null
-    $before = Get-ActivePlan
-    $target = Find-PerfPlan
-    if (-not $target) { Log "Piano energetico: questo PC non ha un piano Prestazioni elevate, resta quello attuale."; return }
-    if ($before -eq $target) { Log "Piano energetico: già su Prestazioni elevate."; return }
-    powercfg /setactive $target 2>$null
-    if ((Get-ActivePlan) -eq $target) { $script:oldPlan = $before; Log "Piano energetico: Prestazioni elevate" }
-    else { Log "Piano energetico: Windows non ha permesso il cambio, resta quello attuale." }
-}
-function Restore-Power {
-    if ($script:oldPlan) { powercfg /setactive $script:oldPlan 2>$null; $script:oldPlan = $null; Log "Piano energetico ripristinato." }
-}
-
-function Trim-Ram {
-    $skip = @("explorer", "dwm", "System", "Idle", "csrss", "winlogon", "powershell")
-    if ($script:cur -and $script:cur.Process) { $skip += $script:cur.Process }
-    $count = 0
-    Get-Process | Where-Object { $skip -notcontains $_.ProcessName -and $_.WorkingSet64 -gt 50MB } | ForEach-Object {
-        try { [void][Win.Mem]::EmptyWorkingSet($_.Handle); $count++ } catch {}
-    }
-    return $count
-}
-
-function Disable-GameDvr {
-    try {
-        $k1 = 'HKCU:\System\GameConfigStore'
-        if (-not (Test-Path $k1)) { New-Item $k1 -Force | Out-Null }
-        Set-ItemProperty $k1 -Name GameDVR_Enabled -Value 0 -Type DWord
-        $k2 = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR'
-        if (-not (Test-Path $k2)) { New-Item $k2 -Force | Out-Null }
-        Set-ItemProperty $k2 -Name AppCaptureEnabled -Value 0 -Type DWord
-        Log "Registrazione Game Bar: disattivata"
-    } catch { Log "Registrazione Game Bar non modificabile." }
-}
-
-function Get-GpuInfo {
-    try {
-        $exe = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source
-        if (-not $exe) {
-            $alt = Join-Path $env:ProgramFiles "NVIDIA Corporation\NVSMI\nvidia-smi.exe"
-            if (Test-Path $alt) { $exe = $alt }
+function Get-SteamOwned {
+    if ($script:steamApps.Count -eq 0) { Toast 'Collega prima Steam' 'Apri Steam con il tuo account, poi premi Collega Steam.' 'info'; return }
+    $installed = @{}
+    foreach ($g in @($BuiltIn) + @($script:lib.scanned)) { if ($g) { $installed[$g.Id] = $true } }
+    $todo = @($script:steamApps.Keys | Where-Object { -not $installed.ContainsKey("steam:$_") -and -not $script:details.ContainsKey($_) })
+    $lblLibInfo.Text = 'Cerco i nomi dei giochi del tuo account...'
+    Start-Bg 'owned' { param($ids) Get-SteamDetailsBatch $ids $null 60 } @(, $todo) {
+        param($r)
+        if ($r) { foreach ($k in @($r.Details.Keys)) { $script:details[$k] = $r.Details[$k] }; [void](Write-Json $NamesFile $script:details 3) }
+        $installed = @{}
+        foreach ($g in @($BuiltIn) + @($script:lib.scanned)) { if ($g) { $installed[$g.Id] = $true } }
+        $list = New-Object System.Collections.Generic.List[object]
+        foreach ($id in @($script:steamApps.Keys)) {
+            if ($installed.ContainsKey("steam:$id")) { continue }
+            $nm = $script:details[$id]
+            if (-not $nm -or $nm.type -ne 'game' -or -not $nm.name) { continue }
+            $list.Add([pscustomobject]@{ Id = "steam:$id"; Name = $nm.name; Source = 'Steam'; Launch = "steam://rungameid/$id"; Process = ''; Dir = ''; Installed = $false })
         }
-        if (-not $exe) { return $null }
-        $o = & $exe --query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>$null
-        $v = (($o | Select-Object -First 1) -split ',\s*')
-        return @{ Util = [int]$v[0]; Temp = [int]$v[1]; Used = [int]$v[2]; Total = [int]$v[3] }
-    } catch { return $null }
-}
-
-# Arco degli indicatori rotondi (0-100%)
-function Set-Arc($p, $pct, $size, $th) {
-    $v = [math]::Max(0.0, [math]::Min(99.99, [double]$pct))
-    $r = ($size - $th) / 2.0; $c = $size / 2.0
-    $a = 2 * [math]::PI * $v / 100.0
-    $x2 = $c + $r * [math]::Sin($a); $y2 = $c - $r * [math]::Cos($a)
-    $large = $(if ($v -gt 50) { 1 } else { 0 })
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    if ($v -le 0.01) { $p.Data = $null; return }
-    $p.Data = [Windows.Media.Geometry]::Parse([string]::Format($inv, "M {0},{1} A {2},{2} 0 {3} 1 {4},{5}", $c, ($c - $r), $r, $large, $x2, $y2))
-}
-# Grafico della CPU
-function Add-CpuPoint($v) {
-    $script:cpuHist.Add([double]$v)
-    while ($script:cpuHist.Count -gt 60) { $script:cpuHist.RemoveAt(0) }
-    $w = $cvCpu.ActualWidth; $h = $cvCpu.ActualHeight
-    if ($w -lt 10 -or $h -lt 10) { return }
-    $n = $script:cpuHist.Count
-    $pts = New-Object Windows.Media.PointCollection
-    $fill = New-Object Windows.Media.PointCollection
-    $step = $w / 59.0
-    $x0 = $w - ($n - 1) * $step
-    [void]$fill.Add((New-Object Windows.Point $x0, $h))
-    for ($i = 0; $i -lt $n; $i++) {
-        $pt = New-Object Windows.Point ($x0 + $i * $step), ($h - 4 - ($h - 8) * $script:cpuHist[$i] / 100.0)
-        [void]$pts.Add($pt); [void]$fill.Add($pt)
+        $script:lib.owned = @($list)
+        Save-Library; Rebuild-Library; Render-Library
+        $left = @($script:steamApps.Keys | Where-Object { -not $installed.ContainsKey("steam:$_") -and -not $script:details.ContainsKey($_) }).Count
+        $msg = "Giochi Steam non installati: {0}" -f $list.Count
+        if ($left -gt 0) { $msg += " (premi di nuovo per controllarne altri $left)" }
+        if ($r -and $r.Offline) { $msg += '. Il negozio Steam non risponde, riprova più tardi.' }
+        Write-Event $msg 'ok'
     }
-    [void]$fill.Add((New-Object Windows.Point $w, $h))
-    $polyCpu.Points = $pts
-    $polyCpuFill.Points = $fill
 }
-# Punteggio: quante ottimizzazioni sono accese
-function Update-Score {
-    $all = @($chkPower, $chkClose, $chkLower, $chkRam, $chkGameMode, $chkDvr, $chkMouse, $chkTransp, $chkAnim)
-    $on = @($all | Where-Object { $_.IsChecked }).Count
-    $pct = [int](100 * $on / $all.Count)
-    Set-Arc $arcScore $pct 56 6
-    $lblScore.Text = "$pct%"
-    $lblStatOpt.Text = "$on / $($all.Count)"
-    $who = $(if ($script:steamName) { ", " + $script:steamName } else { "" })
-    $lblWelcome.Text = "Bentornato$who"
-    $lblWelcomeSub.Text = $(if ($pct -ge 70) { "Il PC è pronto per giocare: $on ottimizzazioni su $($all.Count) sono attive." }
-                             else { "Puoi spremere di più il PC: attiva altre ottimizzazioni dalla pagina Ottimizzazioni." })
-}
-
-# ---------- Regolazioni di Windows (si tolgono spegnendo l'interruttore) ----------
-$TranspKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
-function Get-MouseAccelOff { $m = New-Object int[] 3; [void][Win.Spi]::Arr(3, 0, $m, 0); return ($m[2] -eq 0) }
-function Set-MouseAccel($off) {
-    $m = $(if ($off) { [int[]](0, 0, 0) } else { [int[]](6, 10, 1) })
-    [void][Win.Spi]::Arr(4, 0, $m, 3)
-    Log $(if ($off) { "Accelerazione del mouse: disattivata" } else { "Accelerazione del mouse: come prima" })
-}
-function Get-AnimOff { $b = $true; [void][Win.Spi]::GetBool(0x1042, 0, [ref]$b, 0); return (-not $b) }
-function Set-Anim($off) {
-    [void][Win.Spi]::Ptr(0x1043, 0, [IntPtr][int](-not $off), 3)
-    Log $(if ($off) { "Animazioni di Windows: ridotte" } else { "Animazioni di Windows: come prima" })
-}
-function Get-TranspOff { try { return ((Get-ItemProperty $TranspKey -Name EnableTransparency -ErrorAction Stop).EnableTransparency -eq 0) } catch { return $false } }
-function Set-Transp($off) {
-    try {
-        Set-ItemProperty $TranspKey -Name EnableTransparency -Value $(if ($off) { 0 } else { 1 }) -Type DWord
-        Log $(if ($off) { "Trasparenze di Windows: disattivate" } else { "Trasparenze di Windows: come prima" })
-    } catch { Log "Trasparenze non modificabili." }
-}
-
-function Update-Stats {
-    # Mentre giochi il launcher non misura nulla: aggiorna solo il cronometro.
-    if ($script:state -ne 'running') {
-        $script:tick++
-        try {
-            $cpu = [int]((Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average)
-            $os  = Get-CimInstance Win32_OperatingSystem
-            $tot = $os.TotalVisibleMemorySize; $free = $os.FreePhysicalMemory
-            Set-Arc $arcCpu $cpu 80 8; $lblCpu.Text = "$cpu%"
-            Add-CpuPoint $cpu
-            $ramPct = [int](100 * ($tot - $free) / $tot)
-            Set-Arc $arcRam $ramPct 80 8; $lblRam.Text = "$ramPct%"
-            $lblRamSub.Text = ("{0:N1} / {1:N1} GB" -f (($tot - $free) / 1MB), ($tot / 1MB))
-        } catch {}
-        if ($script:tick % 2 -eq 1) {
-            $g = Get-GpuInfo
-            if ($g) {
-                Set-Arc $arcGpu $g.Util 80 8; $lblGpu.Text = "$($g.Util)%"
-                $lblGpuSub.Text = ("{0}°C, VRAM {1:N1}/{2:N1} GB" -f $g.Temp, ($g.Used / 1024), ($g.Total / 1024))
-            } else { Set-Arc $arcGpu 0 80 8; $lblGpu.Text = "N/D"; $lblGpuSub.Text = "solo schede NVIDIA" }
+function Show-GamePicker {
+    Show-Dialog 'Cambia gioco' 'Scegli il gioco da mettere in evidenza nella Home.' '-' $null $null 'Chiudi'
+    $tb = New-Object Windows.Controls.TextBox
+    $tb.Style = $win.Resources['Input']; $tb.Margin = '0,0,0,10'; $tb.ToolTip = 'Cerca'
+    $list = New-Object Windows.Controls.StackPanel
+    [void]$dlgBody.Children.Add($tb); [void]$dlgBody.Children.Add($list)
+    $script:pickList = $list
+    $fill = {
+        param($q)
+        $script:pickList.Children.Clear()
+        $n = 0
+        foreach ($g in @($script:Library | Where-Object { Is-Installed $_ } | Sort-Object Name)) {
+            if ($q -and $g.Name.IndexOf($q, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+            if ($n -ge 60) { break }; $n++
+            $b = New-Object Windows.Controls.Button
+            $b.Style = $win.Resources['Tile']; $b.Padding = '8'; $b.Margin = '0,0,0,6'; $b.Tag = $g
+            $gr = New-Object Windows.Controls.Grid
+            Add-Cols $gr @('80', '*')
+            [void]$gr.Children.Add((New-CoverGrid $g 70 34 6))
+            $sp = New-Object Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'
+            [void]$sp.Children.Add((New-Text $g.Name 13 '#FFFFFF' 'SemiBold'))
+            [void]$sp.Children.Add((New-Text $g.Source 11 '#AFA3C7'))
+            [void]$gr.Children.Add((Set-Col $sp 1))
+            $b.Content = $gr
+            $b.Add_Click({ param($s, $e) Close-Dialog; Select-Game $s.Tag; Show-Page 'Home' })
+            [void]$script:pickList.Children.Add($b)
         }
     }
-    if ($script:sessionStart) {
-        $span = (Get-Date) - $script:sessionStart
-        $lblSession.Text = ("{0:00}:{1:00}:{2:00}" -f [int][math]::Floor($span.TotalHours), $span.Minutes, $span.Seconds)
-    }
+    $script:pickFill = $fill
+    & $fill ''
+    $tb.Add_TextChanged({ param($s, $e) & $script:pickFill $s.Text.Trim() })
+    $tb.Focus() | Out-Null
 }
 
-function Refresh-Top {
-    $lines = Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 | ForEach-Object {
-        "{0,-26}{1,8:N0} MB" -f $_.ProcessName, ($_.WorkingSet64 / 1MB)
-    }
-    $txtTop.Text = ($lines -join "`r`n")
-}
-
-function Refresh-Sys {
-    $script:sysLoaded = $true
-    $L = New-Object System.Collections.Generic.List[string]
-    try {
-        $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-        $L.Add("Processore    : " + $cpu.Name.Trim())
-        $L.Add(("Core / thread : {0} / {1}" -f $cpu.NumberOfCores, $cpu.NumberOfLogicalProcessors))
-    } catch { $L.Add("Processore    : non leggibile") }
-    try { $L.Add("Scheda video  : " + ((Get-CimInstance Win32_VideoController).Name -join " + ")) } catch {}
-    try {
-        $mods = @(Get-CimInstance Win32_PhysicalMemory)
-        $totGb = ($mods | Measure-Object -Property Capacity -Sum).Sum / 1GB
-        $L.Add(("RAM           : {0:N0} GB in {1} moduli ({2} MHz)" -f $totGb, $mods.Count, $mods[0].Speed))
-        if ($mods.Count -lt 2) { $L.Add("                 Un solo modulo = single channel, più lento. Due moduli uguali aiutano molto.") }
-        if ($totGb -lt 15)     { $L.Add("                 Con meno di 16 GB Battlefield 6 può andare a scatti.") }
-    } catch {}
-    try { Get-PhysicalDisk | ForEach-Object { $L.Add(("Disco         : {0} ({1})" -f $_.FriendlyName, $_.MediaType)) } } catch {}
-    try { $o = Get-CimInstance Win32_OperatingSystem; $L.Add("Windows       : " + $o.Caption + " (build " + $o.BuildNumber + ")") } catch {}
-    try {
-        $sb = Confirm-SecureBootUEFI -ErrorAction Stop
-        $L.Add("Secure Boot   : " + $(if ($sb) { "attivo" } else { "NON attivo (Battlefield 6 lo richiede)" }))
-    } catch { $L.Add("Secure Boot   : non verificabile da qui (serve avviare come amministratore)") }
-    $txtSys.Text = ($L -join "`r`n")
-}
-
-function Test-PingHost($h) {
-    $p = New-Object System.Net.NetworkInformation.Ping
-    $ok = 0; $sum = 0
-    for ($i = 0; $i -lt 3; $i++) {
-        try { $r = $p.Send($h, 800); if ($r.Status -eq 'Success') { $ok++; $sum += $r.RoundtripTime } } catch {}
-    }
-    if ($ok -eq 0) { return "$h : nessuna risposta" }
-    return ("{0} : {1:N0} ms ({2}/3 risposte)" -f $h, ($sum / $ok), $ok)
-}
-
-# ---------- LED e badge ----------
-function Init-Led {
-    $br = New-Object Windows.Media.LinearGradientBrush
-    $br.StartPoint = New-Object Windows.Point 0, 0
-    $br.EndPoint   = New-Object Windows.Point 1, 1
-    $stops = @(@('#A855F7', 0.0), @('#6366F1', 0.33), @('#EC4899', 0.66), @('#A855F7', 1.0))
-    foreach ($s in $stops) {
-        $c = [Windows.Media.ColorConverter]::ConvertFromString($s[0])
-        [void]$br.GradientStops.Add((New-Object Windows.Media.GradientStop -ArgumentList $c, ([double]$s[1])))
-    }
-    $script:ledRot = New-Object Windows.Media.RotateTransform -ArgumentList 0, 0.5, 0.5
-    $br.RelativeTransform = $script:ledRot
-    $ledBorder.BorderBrush = $br
-}
-function Update-Led {
-    if ($chkLed.IsChecked -and $script:state -ne 'running' -and $win.WindowState -ne 'Minimized') { $ledTimer.Start() } else { $ledTimer.Stop() }
-}
-function Update-Badge {
-    switch ($script:state) {
-        'running' { $lblBadge.Text = 'In gioco';  $badge.Background = Brush '#E91916' }
-        'idle'    { $lblBadge.Text = 'Pronto';    $badge.Background = Brush '#2A2140' }
-        default   { $lblBadge.Text = 'Avvio...';  $badge.Background = Brush '#B7791F' }
-    }
-}
-function Set-State($s) { $script:state = $s; Update-Badge; Update-Led }
-
-# ---------- Navigazione ----------
-$panels = @{ Home = $pnlHome; Lib = $pnlLib; Opt = $pnlOpt; Tools = $pnlTools; Cloud = $pnlCloud; Sys = $pnlSys }
-$navs   = @{ Home = $navHome; Lib = $navLib; Opt = $navOpt; Tools = $navTools; Cloud = $navCloud; Sys = $navSys }
-$pills  = @{ Home = $pillHome; Lib = $pillLib; Opt = $pillOpt; Tools = $pillTools; Cloud = $pillCloud; Sys = $pillSys }
-$titles = @{ Home = "Home"; Lib = "Libreria"; Opt = "Ottimizzazioni"; Tools = "Strumenti"; Cloud = "Cloud e collegamenti"; Sys = "Il tuo PC" }
-
-function Show-Panel($k) {
-    foreach ($key in @($panels.Keys)) {
-        if ($key -eq $k) {
-            $panels[$key].Visibility = 'Visible'; $pills[$key].Visibility = 'Visible'
-            $navs[$key].Background = Brush '#2A1B47'; $navs[$key].Foreground = Brush '#FFFFFF'; $navs[$key].Tag = 'active'
-        } else {
-            $panels[$key].Visibility = 'Collapsed'; $pills[$key].Visibility = 'Collapsed'
-            $navs[$key].Background = Brush '#00000000'; $navs[$key].Foreground = Brush '#B9AED3'; $navs[$key].Tag = ''
-        }
-    }
-    $lblTitle.Text = $titles[$k]
-    if ($k -eq 'Sys' -and -not $script:sysLoaded) { Refresh-Sys }
-    if ($k -eq 'Tools') { Refresh-Top }
-    if ($k -eq 'Lib') {
-        if (-not $script:libShown) {
-            $script:libShown = $true
-            if (-not (Test-Path $LibFile)) { Render-Library; Scan-Library } else { Render-Library }
-        } else { Render-Library }
-    }
-}
-
-# ---------- Avvio dei giochi ----------
+# ---------------------------------------------------------------- AVVIO DEI GIOCHI
 function Find-GameProcess($g) {
     if ($g.Process) {
         $p = Get-Process -Name $g.Process -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -2090,459 +1434,1643 @@ function Find-GameProcess($g) {
     }
     return $null
 }
-
+# Controlli prima dell'avvio: il gioco esiste e il percorso è giusto
+function Test-GameReady($g) {
+    $l = [string]$g.Launch
+    switch ($g.Source) {
+        'Steam' {
+            if (-not (Get-SteamRoot)) { return 'Steam non è installato su questo PC.' }
+            if ($g.Dir -and -not (Test-Path -LiteralPath ([string]$g.Dir))) { return "La cartella del gioco non esiste più: $($g.Dir). Premi Aggiorna in Libreria." }
+        }
+        'Epic' {
+            if (-not (Test-Protocol 'com.epicgames.launcher')) { return 'Epic Games Launcher non è installato.' }
+            if ($g.Dir -and -not (Test-Path -LiteralPath ([string]$g.Dir))) { return "La cartella del gioco non esiste più: $($g.Dir)." }
+        }
+        'Xbox' { if ($g.Dir -and -not (Test-Path -LiteralPath ([string]$g.Dir))) { return 'Il gioco Xbox non risulta più installato.' } }
+        default { if ($l -and $l -notmatch '^[A-Za-z][A-Za-z0-9.+\-]*:' -and -not (Test-Path -LiteralPath $l)) { return "File del gioco non trovato: $l" } }
+    }
+    return $null
+}
 function Invoke-GameLaunch($g) {
     try {
-        if (([string]$g.Launch) -match '^[A-Za-z][A-Za-z0-9.+\-]*://' -or ([string]$g.Launch) -like 'shell:*') { Start-Process $g.Launch }
-        else { Start-Process -FilePath $g.Launch -WorkingDirectory (Split-Path $g.Launch) }
-    } catch { Log "Errore nell'avvio: $_" }
+        $l = [string]$g.Launch
+        if ($l -match '^[A-Za-z][A-Za-z0-9.+\-]*://' -or $l -like 'shell:*') { Start-Process $l }
+        else { Start-Process -FilePath $l -WorkingDirectory (Split-Path $l) }
+        return $true
+    } catch { Write-Event "Avvio non riuscito: $_" 'err'; return $false }
 }
-
-function Run-Optimizations {
-    if ($chkPower.IsChecked) { Set-PerfPower }
-
-    if ($chkGameMode.IsChecked) {
-        try {
-            $k = 'HKCU:\Software\Microsoft\GameBar'
-            if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
-            Set-ItemProperty $k -Name AutoGameModeEnabled -Value 1 -Type DWord
-            Log "Modalità Gioco di Windows: attiva"
-        } catch { Log "Modalità Gioco non modificabile." }
-    }
-    if ($chkDvr.IsChecked) { Disable-GameDvr }
-
-    $prot = @($Protected)
-    if ($script:cur -and $script:cur.Process) { $prot += $script:cur.Process }
-    if ($chkClose.IsChecked) {
-        foreach ($n in (Get-List $txtCloseApps.Text)) {
-            if ($prot -contains $n) { continue }
-            foreach ($pr in @(Get-Process -Name $n -ErrorAction SilentlyContinue)) { Log "Chiudo $($pr.ProcessName)"; [void]$pr.CloseMainWindow() }
-        }
-    }
-    if ($chkLower.IsChecked) {
-        foreach ($n in (Get-List $txtLowerApps.Text)) {
-            foreach ($pr in @(Get-Process -Name $n -ErrorAction SilentlyContinue)) { try { $pr.PriorityClass = "BelowNormal" } catch {} }
-            Log "Priorità bassa: $n"
-        }
-    }
-    if ($chkRam.IsChecked) {
-        Start-Sleep -Milliseconds 1500
-        $c = Trim-Ram
-        Log "RAM alleggerita su $c programmi"
-    }
+function Set-LaunchProgress($pct, $text) {
+    $lblLaunchStep.Text = $text
+    $w = 470 * $pct / 100.0
+    Anim $launchBar ([Windows.FrameworkElement]::WidthProperty) $w 400
 }
-
+function Show-LaunchOverlay($g) {
+    $lblLaunchTitle.Text = "Avvio di $($g.Name)"
+    $spLaunchLog.Children.Clear()
+    $launchBar.BeginAnimation([Windows.FrameworkElement]::WidthProperty, $null); $launchBar.Width = 0
+    $launchOv.Visibility = 'Visible'
+    Anim $launchOv $OpacityDP 1 250 0
+    Loop-Anim $launchShineX $TxDP -80 470 1400 $false 30
+}
+function Hide-LaunchOverlay {
+    $launchShineX.BeginAnimation($TxDP, $null)
+    $launchOv.Visibility = 'Collapsed'
+}
 function Start-Game($g, $optimize) {
     if (-not $g) { return }
+    if ($script:state -eq 'wait' -and $script:cur -and $g.Id -eq $script:cur.Id) { Finish-Game 'Avvio annullato.'; return }
+    if ($script:state -ne 'ready') { Toast 'Un gioco è già in corso' 'Aspetta che finisca prima di avviarne un altro.' 'info'; return }
     if (-not (Is-Installed $g)) {
         $id = Get-SteamAppId $g
-        if ($id) { Open-Uri "steam://install/$id" 'Steam'; Log "Steam apre l'installazione di $($g.Name). Quando finisce premi Aggiorna libreria." }
+        if ($id) { Open-Uri "steam://install/$id" 'Steam'; Write-Event "Steam apre l'installazione di $($g.Name)" 'info'; Toast 'Installazione' "Steam installa $($g.Name). Quando finisce, la libreria si aggiorna da sola all'apertura." 'info' }
         return
     }
-    $script:lastPlayed[$g.Id] = (Get-Date).ToUniversalTime().ToString('o'); Save-Stats
+    $err = Test-GameReady $g
+    if ($err) { Write-Event $err 'err'; return }
+    if ($script:selected.Id -ne $g.Id) { Select-Game $g }
     $script:cur = $g
-    $script:optimized = [bool]$optimize
-    $btnStart.IsEnabled = $false; $btnPlain.IsEnabled = $false
-    $txtLog.Clear()
-    Save-Settings
-    if ($optimize) { $lblStatus.Text = "Ottimizzo il sistema..."; Flush-UI; Run-Optimizations }
-    Log "Avvio $($g.Name)..."
-    Invoke-GameLaunch $g
-    $script:t0 = Get-Date
-    Set-State 'waiting'
-    $lblStatus.Text = "In attesa del gioco..."
-    $timer.Start()
+    $prof = Resolve-GameProfile $g
+    if (-not $optimize) { $prof = 'none' }
+    $script:curProfile = $prof
+    $script:curOpts = Get-ProfileOptions $prof $script:cfg.opt
+    $script:optimized = ($prof -ne 'none') -and (@($script:curOpts.Values | Where-Object { $_ }).Count -gt 0)
+    $script:prioDone = $false
+    $script:stats.last[$g.Id] = (Get-Date).ToUniversalTime().ToString('o'); Save-Stats
+    $script:cfg.usage.launches = [int]$script:cfg.usage.launches + 1; Save-Soon
+    Close-Detail
+    Show-Page 'Home'
+    Set-State 'launch'
+    Show-LaunchOverlay $g
+    if ($script:optimized) {
+        Set-LaunchProgress 15 ("Ottimizzo il sistema: profilo " + (Get-ProfileLabel $prof))
+        Write-Event ("Ottimizzazione avviata per {0} ({1})" -f $g.Name, (Get-ProfileLabel $prof)) 'act'
+        $script:optT0 = Get-Date
+        Start-Bg 'optimize' {
+            param($o, $progs, $gp, $pp, $prot)
+            Invoke-Optimize $o $progs $gp $pp $prot
+        } @($script:curOpts, @($script:cfg.programs), [string]$g.Process, [string]$script:cfg.perfPlan, $Protected) { param($r) Continue-Launch $r }
+    } else {
+        Write-Event "Avvio senza ottimizzazioni: $($g.Name)" 'info'
+        Continue-Launch $null
+    }
 }
-
+function Continue-Launch($r) {
+    $g = $script:cur
+    if (-not $g) { return }
+    if ($r) {
+        $script:restore = $r
+        Save-RestoreState @{ restore = $r }
+        if ($r.perfPlan -and $r.perfPlan -ne $script:cfg.perfPlan) { $script:cfg.perfPlan = $r.perfPlan; Save-Soon }
+        $secs = ((Get-Date) - $script:optT0).TotalSeconds
+        $lvl = $(if ($r.failed -gt 0) { 'warn' } else { 'ok' })
+        Write-Event ("Ottimizzazione completata in {0:N1} s: {1} operazioni riuscite, {2} non riuscite" -f $secs, $r.done, $r.failed) $lvl
+    }
+    Set-LaunchProgress 60 'Avvio del gioco'
+    if (-not (Invoke-GameLaunch $g)) { Finish-Game 'Il gioco non si è avviato.'; return }
+    Write-Event "Gioco avviato: $($g.Name)" 'act'
+    $script:t0 = Get-Date
+    Set-State 'wait'
+    Set-LaunchProgress 75 'In attesa che il gioco si apra'
+    $gameTimer.Interval = [TimeSpan]::FromSeconds(2)
+    $gameTimer.Start()
+}
+function Enter-Game($p) {
+    $g = $script:cur
+    $script:curPid = $p.Id
+    $script:sessionStart = Get-Date
+    $script:t0 = Get-Date
+    $script:lastCheckpoint = Get-Date
+    Set-LaunchProgress 100 'Gioco avviato, buon divertimento'
+    Write-Event "Gioco rilevato: $($p.ProcessName)" 'ok'
+    Save-RestoreState @{ restore = $script:restore; session = @{ id = $g.Id; name = $g.Name; pid = $p.Id; proc = $p.ProcessName; start = $script:sessionStart.ToUniversalTime().ToString('o'); last = (Get-Date).ToUniversalTime().ToString('o'); opt = $script:optimized; profile = $script:curProfile } }
+    Set-State 'game'
+    Toast "In gioco: $($g.Name)" $(if ($script:optimized) { 'Stellar passa in modalità leggera e ripristina tutto quando chiudi il gioco.' } else { 'Le ore di gioco vengono registrate.' }) 'ok' 'game'
+    $gameTimer.Interval = [TimeSpan]::FromSeconds(4)
+    After 1400 { Hide-LaunchOverlay }
+    # modalità leggera: niente grafici, LED fermo, priorità bassa per Stellar, memoria restituita a Windows
+    try { $me = [Diagnostics.Process]::GetCurrentProcess(); $me.PriorityClass = 'BelowNormal'; [void][Stellar.Native]::EmptyWorkingSet($me.Handle) } catch {}
+    if ($script:cfg.minimizeOnGame) { After 1600 { $win.WindowState = 'Minimized' } }
+    if ($script:fps -eq $null -and $script:cfg.presentMon -and (Find-PresentMon $script:cfg.presentMon) -and $script:cfg.fpsAuto) { Start-Fps }
+}
+$gameTimer = New-Object Windows.Threading.DispatcherTimer
+$gameTimer.Add_Tick({
+    $g = $script:cur
+    if (-not $g) { $gameTimer.Stop(); return }
+    switch ($script:state) {
+        'wait' {
+            $p = Find-GameProcess $g
+            if ($p) { Enter-Game $p }
+            elseif (((Get-Date) - $script:t0).TotalMinutes -gt 5) { Finish-Game 'Gioco non rilevato dopo 5 minuti: impostazioni ripristinate.' }
+        }
+        'game' {
+            $p = Get-Process -Id $script:curPid -ErrorAction SilentlyContinue
+            if (-not $p) {
+                # alcuni giochi passano da un launcher al gioco vero: controllo prima di chiudere la sessione
+                $np = Find-GameProcess $g
+                if ($np) { $script:curPid = $np.Id; Write-Log "Processo del gioco cambiato: $($np.ProcessName)" 'info' }
+                else { Finish-Game 'Gioco chiuso.' }
+                return
+            }
+            if (-not $script:prioDone -and $script:optimized -and $script:curOpts.gameprio -and ((Get-Date) - $script:t0).TotalSeconds -gt 20) {
+                $script:prioDone = $true
+                try { $p.PriorityClass = 'High'; $p.Refresh(); if ($p.PriorityClass -eq 'High') { Write-Event 'Priorità CPU del gioco impostata su alta' 'ok' } else { Write-Event 'Priorità del gioco non cambiata' 'warn' } }
+                catch { Write-Event 'Priorità del gioco non modificabile (protezione anti-cheat): nessun problema' 'warn' }
+            }
+            if (((Get-Date) - $script:lastCheckpoint).TotalMinutes -ge 5) {
+                $script:lastCheckpoint = Get-Date
+                Save-RestoreState @{ restore = $script:restore; session = @{ id = $g.Id; name = $g.Name; pid = $script:curPid; proc = $p.ProcessName; start = $script:sessionStart.ToUniversalTime().ToString('o'); last = (Get-Date).ToUniversalTime().ToString('o'); opt = $script:optimized; profile = $script:curProfile } }
+            }
+            if ($script:fps) { Read-Fps }
+        }
+    }
+})
 function End-Session {
     if ($script:sessionStart -and $script:cur) {
         $sec = ((Get-Date) - $script:sessionStart).TotalSeconds
-        $script:totalSec += $sec
         $id = $script:cur.Id
-        if ($script:gameSec.ContainsKey($id)) { $script:gameSec[$id] += $sec } else { $script:gameSec[$id] = $sec }
-        $script:lastPlayed[$id] = (Get-Date).ToUniversalTime().ToString('o')
+        $script:stats.total = [double]$script:stats.total + $sec
+        if ($script:stats.games.ContainsKey($id)) { $script:stats.games[$id] = [double]$script:stats.games[$id] + $sec } else { $script:stats.games[$id] = $sec }
+        $script:stats.last[$id] = (Get-Date).ToUniversalTime().ToString('o')
         Save-Stats
-        Render-Recent
+        $fs = $null
+        if ($script:fps) { $fs = Get-FpsNow $script:fps }
+        Add-Session $script:cur $script:sessionStart $sec $script:optimized $script:curProfile $fs
+        Update-SessionIndex
         $script:sessionStart = $null
-        Show-Total
+        Write-Event ("Sessione registrata: {0}, {1}" -f $script:cur.Name, (Fmt-Dur $sec)) 'ok'
+        return $sec
+    }
+    return 0
+}
+function Finish-Game($msg) {
+    $gameTimer.Stop()
+    $sec = End-Session
+    if ($script:fps) { Stop-Fps $true }
+    if ($script:restore) { Invoke-Restore $script:restore ([bool]$script:cfg.opt.reopen); $script:restore = $null }
+    Clear-RestoreState
+    try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Normal' } catch {}
+    $script:curPid = 0
+    Hide-LaunchOverlay
+    Set-State 'ready'
+    $lblSession.Text = '00:00:00'; $lblSessionSub.Text = 'nessuna partita in corso'; $sessBar.Width = 0
+    Update-Hero; Update-HomeStats; Render-Recent
+    $script:libDirty = $true
+    $body = $msg
+    if ($sec -gt 0) { $body = "$msg Hai giocato " + (Fmt-Dur $sec) + '.' }
+    if ($script:optimized) { $body += ' Impostazioni ripristinate.' }
+    Toast 'Sessione terminata' $body 'info' 'game'
+}
+# Recupero dopo una chiusura improvvisa di Stellar (o del PC) durante il gioco
+function Resume-OrRecover {
+    $st = $null
+    $o = Read-Json $StateFile
+    if ($o) { $st = ConvertTo-Hash $o }
+    if (-not $st) { return }
+    $s = $st.session
+    if ($s -and $s.pid) {
+        $p = Get-Process -Id ([int]$s.pid) -ErrorAction SilentlyContinue
+        if ($p -and $p.ProcessName -eq $s.proc) {
+            $g = Find-Game $s.id
+            if (-not $g) { $g = [pscustomobject]@{ Id = $s.id; Name = $s.name; Source = 'Steam'; Launch = ''; Process = $s.proc; Dir = '' } }
+            $script:cur = $g; $script:curPid = $p.Id; $script:restore = $st.restore
+            $script:sessionStart = Parse-Date $s.start; $script:optimized = [bool]$s.opt; $script:curProfile = [string]$s.profile
+            $script:curOpts = Get-ProfileOptions $script:curProfile $script:cfg.opt; $script:prioDone = $true; $script:t0 = Get-Date; $script:lastCheckpoint = Get-Date
+            Set-State 'game'
+            $gameTimer.Interval = [TimeSpan]::FromSeconds(4); $gameTimer.Start()
+            Write-Event "Ripresa la sessione di $($g.Name), ancora in corso" 'ok'
+            return
+        }
+        $start = Parse-Date $s.start; $last = Parse-Date $s.last
+        if ($start -and $last -and $last -gt $start) {
+            $sec = ($last - $start).TotalSeconds
+            $script:stats.total = [double]$script:stats.total + $sec
+            if ($script:stats.games.ContainsKey($s.id)) { $script:stats.games[$s.id] = [double]$script:stats.games[$s.id] + $sec } else { $script:stats.games[$s.id] = $sec }
+            Save-Stats
+            Add-Session ([pscustomobject]@{ Id = $s.id; Name = $s.name }) $start $sec ([bool]$s.opt) ([string]$s.profile) $null
+            Update-SessionIndex
+            Write-Event ("Recuperata una sessione interrotta: {0}, {1} (fino all'ultimo salvataggio)" -f $s.name, (Fmt-Dur $sec)) 'warn'
+        }
+    }
+    if ($st.restore) { Invoke-Restore $st.restore $false; Write-Event 'Ripristinate le impostazioni rimaste attive da una sessione precedente' 'warn' }
+    Clear-RestoreState
+}
+
+# ---------------------------------------------------------------- OTTIMIZZAZIONI
+$OptRows = @(
+    @('power', 'Piano energetico Prestazioni elevate', 'Il processore lavora al massimo mentre giochi. A fine partita torna il piano di prima.'),
+    @('close', 'Chiudi i programmi non necessari', 'Chiude i programmi della lista con azione Chiudi. Se un programma non si chiude da solo viene lasciato aperto.'),
+    @('lower', 'Rallenta i programmi in background', 'I programmi con azione Rallenta restano aperti ma lasciano la precedenza al gioco.'),
+    @('ram', 'Alleggerisci la RAM', 'Chiede a Windows di liberare la memoria inutilizzata dei programmi aperti, senza chiuderli.'),
+    @('gamemode', 'Modalità Gioco di Windows', 'Windows dà la precedenza al gioco e rimanda aggiornamenti e notifiche.'),
+    @('dvr', 'Sospendi la registrazione della Game Bar', 'Niente registrazione video in background durante il gioco; poi torna come prima.'),
+    @('gameprio', 'Priorità alta al gioco dopo l''avvio', 'Dopo 20 secondi alza la priorità del gioco. Se l''anti-cheat non lo permette, non succede niente.'),
+    @('reopen', 'Riapri i programmi chiusi a fine partita', 'Quando chiudi il gioco riapre (ridotti a icona) i programmi che Stellar aveva chiuso.')
+)
+function New-SwitchRow($title, $desc, $checked, $tag, [scriptblock]$onClick, $last) {
+    $gr = New-Object Windows.Controls.Grid
+    $gr.Margin = '12,12,12,12'
+    Add-Cols $gr @('*', 'Auto')
+    $sp = New-Object Windows.Controls.StackPanel
+    $t1 = New-Text $title 14 '#FFFFFF' 'SemiBold'
+    $t2 = New-Text $desc 12 '#AFA3C7'; $t2.TextWrapping = 'Wrap'; $t2.Margin = '0,3,18,0'
+    [void]$sp.Children.Add($t1); [void]$sp.Children.Add($t2)
+    [void]$gr.Children.Add($sp)
+    $sw = New-Object Windows.Controls.CheckBox
+    $sw.Style = $win.Resources['Switch']; $sw.IsChecked = [bool]$checked; $sw.Tag = $tag
+    $sw.Add_Click($onClick)
+    [void]$gr.Children.Add((Set-Col $sw 1))
+    $wrap = New-Object Windows.Controls.StackPanel
+    [void]$wrap.Children.Add($gr)
+    if (-not $last) { $ln = New-Object Windows.Shapes.Rectangle; $ln.Height = 1; $ln.Fill = Brush '#1A1526'; $ln.Margin = '12,0'; [void]$wrap.Children.Add($ln) }
+    return @{ Row = $wrap; Switch = $sw }
+}
+$script:optSwitches = @{}
+function Build-OptRows {
+    $spOptRows.Children.Clear()
+    for ($i = 0; $i -lt $OptRows.Count; $i++) {
+        $d = $OptRows[$i]
+        $r = New-SwitchRow $d[1] $d[2] $script:cfg.opt[$d[0]] $d[0] {
+            param($s, $e)
+            $script:cfg.opt[$s.Tag] = [bool]$s.IsChecked
+            $script:cfg.profile = Detect-Profile
+            Save-Soon; Update-ProfileCards
+        } ($i -eq $OptRows.Count - 1)
+        $script:optSwitches[$d[0]] = $r.Switch
+        [void]$spOptRows.Children.Add($r.Row)
+    }
+    $spWinRows.Children.Clear()
+    $wins = @(
+        @('mouse', 'Mira precisa: niente accelerazione del mouse', 'Il puntatore si sposta sempre della stessa distanza, utile negli sparatutto.'),
+        @('transp', 'Trasparenze di Windows disattivate', 'Barra delle applicazioni e menu senza effetto vetro: un po'' di scheda video libera.'),
+        @('anim', 'Animazioni di Windows ridotte', 'Finestre e menu si aprono subito, senza animazioni.')
+    )
+    $vals = @{ mouse = $false; transp = $false; anim = $false }
+    try { $vals.mouse = Get-MouseAccelOff; $vals.transp = Get-TranspOff; $vals.anim = Get-AnimOff } catch {}
+    for ($i = 0; $i -lt $wins.Count; $i++) {
+        $d = $wins[$i]
+        $r = New-SwitchRow $d[1] $d[2] $vals[$d[0]] $d[0] {
+            param($s, $e)
+            $on = [bool]$s.IsChecked
+            $ok = switch ($s.Tag) { 'mouse' { Set-MouseAccel $on } 'transp' { Set-Transp $on } 'anim' { Set-Anim $on } }
+            if (-not $ok) { $s.IsChecked = -not $on }
+        } ($i -eq $wins.Count - 1)
+        [void]$spWinRows.Children.Add($r.Row)
+    }
+}
+function Detect-Profile {
+    foreach ($p in 'max', 'bal') {
+        $o = Get-ProfileOptions $p $null
+        $same = $true
+        foreach ($k in @('power', 'close', 'lower', 'ram', 'gamemode', 'dvr', 'gameprio')) { if ([bool]$script:cfg.opt[$k] -ne [bool]$o[$k]) { $same = $false; break } }
+        if ($same) { return $p }
+    }
+    return 'custom'
+}
+function Apply-Profile($p) {
+    $o = Get-ProfileOptions $p $null
+    foreach ($k in @($o.Keys)) { $script:cfg.opt[$k] = $o[$k]; if ($script:optSwitches.ContainsKey($k)) { $script:optSwitches[$k].IsChecked = $o[$k] } }
+    $script:cfg.profile = $p
+    Save-Config; Update-ProfileCards
+    Write-Event ("Profilo {0} applicato" -f (Get-ProfileLabel $p)) 'ok'
+    Toast 'Profilo applicato' (Get-ProfileLabel $p) 'ok' 'ok'
+    Update-Hero
+}
+function Update-ProfileCards {
+    $p = [string]$script:cfg.profile
+    $btnProfMax.BorderBrush = Brush $(if ($p -eq 'max') { $script:T.Acl } else { '#1F1A2C' })
+    $btnProfBal.BorderBrush = Brush $(if ($p -eq 'bal') { $script:T.Acl } else { '#1F1A2C' })
+    $lblProfMaxOn.Text = $(if ($p -eq 'max') { 'attivo' } else { '' })
+    $lblProfBalOn.Text = $(if ($p -eq 'bal') { 'attivo' } else { '' })
+    $lblProfState.Text = $(if ($p -eq 'custom') { 'Profilo personalizzato: hai scelto tu le singole ottimizzazioni qui sotto.' } else { 'Puoi anche scegliere un profilo diverso per ogni gioco dal suo pannello in Libreria.' })
+    $restoreOn = (Test-Path -LiteralPath $StateFile)
+    $btnRestoreNow.IsEnabled = ($restoreOn -and $script:state -eq 'ready')
+}
+# Gestione programmi: elenco modificabile
+$ProgCats = @('Musica', 'Chat', 'Browser', 'Cloud', 'Registrazione', 'Grafica', 'Altro')
+$ProgActs = @(@('close', 'Chiudi'), @('kill', 'Chiudi forzato'), @('lower', 'Rallenta'), @('none', 'Nessuna'))
+function ActLabel($a) { foreach ($x in $ProgActs) { if ($x[0] -eq $a) { return $x[1] } }; return $a }
+function Render-ProgForm {
+    $wpProgCat.Children.Clear()
+    foreach ($c in $ProgCats) {
+        $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources['Chip']; $b.Content = $c; $b.Tag = $c
+        Set-Chip $b ($c -eq $script:progCat)
+        $b.Add_Click({ param($s, $e) $script:progCat = $s.Tag; Render-ProgForm })
+        [void]$wpProgCat.Children.Add($b)
+    }
+    $wpProgAct.Children.Clear()
+    foreach ($a in $ProgActs) {
+        $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources['Chip']; $b.Content = $a[1]; $b.Tag = $a[0]
+        Set-Chip $b ($a[0] -eq $script:progAct)
+        $b.Add_Click({ param($s, $e) $script:progAct = $s.Tag; Render-ProgForm })
+        [void]$wpProgAct.Children.Add($b)
+    }
+    $lblProgForm.Text = $(if ($script:progEdit -ge 0) { 'Modifica programma' } else { 'Aggiungi un programma' })
+    $btnProgSave.Content = $(if ($script:progEdit -ge 0) { 'Salva' } else { 'Aggiungi' })
+    $btnProgCancel.Visibility = $(if ($script:progEdit -ge 0) { 'Visible' } else { 'Collapsed' })
+}
+function Render-Programs {
+    $spProgs.Children.Clear()
+    $running = @{}
+    try { foreach ($p in (Get-Process)) { $running[$p.ProcessName.ToLower()] = $true } } catch {}
+    $list = @($script:cfg.programs)
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        $p = $list[$i]
+        $bd = New-Object Windows.Controls.Border
+        $bd.CornerRadius = 10; $bd.Background = Brush '#0E0B17'; $bd.Padding = '10,8'; $bd.Margin = '0,0,0,6'
+        $gr = New-Object Windows.Controls.Grid
+        Add-Cols $gr @('2*', '1.3*', '1.2*', '1.4*', '170')
+        $nm = New-Text $p.name 13 '#FFFFFF' 'SemiBold'; $nm.VerticalAlignment = 'Center'; $nm.TextTrimming = 'CharacterEllipsis'
+        [void]$gr.Children.Add($nm)
+        $on = $running.ContainsKey(([string]$p.name).ToLower())
+        $stp = New-Object Windows.Controls.StackPanel; $stp.Orientation = 'Horizontal'; $stp.VerticalAlignment = 'Center'
+        $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 7; $dot.Height = 7; $dot.Margin = '0,0,7,0'; $dot.Fill = Brush $(if ($on) { '#00D26A' } else { '#4A4260' })
+        [void]$stp.Children.Add($dot); [void]$stp.Children.Add((New-Text $(if ($on) { 'in esecuzione' } else { 'non aperto' }) 12 '#AFA3C7'))
+        [void]$gr.Children.Add((Set-Col $stp 1))
+        $ct = New-Text $p.cat 12 '#AFA3C7'; $ct.VerticalAlignment = 'Center'
+        [void]$gr.Children.Add((Set-Col $ct 2))
+        $acol = switch ($p.action) { 'close' { '#FF8A8A' } 'kill' { '#FF4D4D' } 'lower' { '#FFB547' } default { '#AFA3C7' } }
+        $ac = New-Text (ActLabel $p.action) 12 $acol 'SemiBold'; $ac.VerticalAlignment = 'Center'
+        [void]$gr.Children.Add((Set-Col $ac 3))
+        $bp = New-Object Windows.Controls.StackPanel; $bp.Orientation = 'Horizontal'; $bp.HorizontalAlignment = 'Right'
+        $be = New-Object Windows.Controls.Button; $be.Style = $win.Resources['BtnSmall']; $be.Content = 'Modifica'; $be.Height = 30; $be.Tag = $i
+        $be.Add_Click({ param($s, $e)
+            $pp = @($script:cfg.programs)[$s.Tag]
+            $script:progEdit = $s.Tag; $txtProgName.Text = $pp.name; $script:progCat = $pp.cat; $script:progAct = $pp.action
+            Render-ProgForm; $txtProgName.Focus() | Out-Null
+        })
+        $br = New-Object Windows.Controls.Button; $br.Style = $win.Resources['BtnSmall']; $br.Content = 'Rimuovi'; $br.Height = 30; $br.Margin = '0'; $br.Tag = $i
+        $br.Add_Click({ param($s, $e)
+            $l = New-Object System.Collections.ArrayList; foreach ($x in @($script:cfg.programs)) { [void]$l.Add($x) }
+            $rem = $l[$s.Tag]; $l.RemoveAt($s.Tag)
+            $script:cfg.programs = $l.ToArray(); Save-Config
+            $script:progEdit = -1; Render-ProgForm; Render-Programs
+            Write-Event "Programma tolto dalla lista: $($rem.name)" 'info'
+        })
+        [void]$bp.Children.Add($be); [void]$bp.Children.Add($br)
+        [void]$gr.Children.Add((Set-Col $bp 4))
+        $bd.Child = $gr
+        [void]$spProgs.Children.Add($bd)
+    }
+    if ($list.Count -eq 0) { [void]$spProgs.Children.Add((New-Text 'La lista è vuota: aggiungi qui sotto i programmi da chiudere o rallentare.' 12 '#7F739A')) }
+}
+function Save-ProgForm {
+    $name = ($txtProgName.Text.Trim()) -replace '\.exe$', ''
+    if (-not $name) { $lblProgMsg.Text = 'Scrivi il nome del programma.'; return }
+    if ($Protected -contains $name.ToLower()) { $lblProgMsg.Text = "$name è un programma essenziale o un launcher di giochi: Stellar non lo tocca."; $lblProgMsg.Foreground = Brush '#FF4D4D'; return }
+    $l = New-Object System.Collections.ArrayList; foreach ($x in @($script:cfg.programs)) { [void]$l.Add($x) }
+    for ($i = 0; $i -lt $l.Count; $i++) { if ($i -ne $script:progEdit -and ([string]$l[$i].name) -ieq $name) { $lblProgMsg.Text = "$name è già nella lista."; $lblProgMsg.Foreground = Brush '#FFB547'; return } }
+    $item = @{ name = $name; cat = $script:progCat; action = $script:progAct }
+    if ($script:progEdit -ge 0 -and $script:progEdit -lt $l.Count) { $l[$script:progEdit] = $item } else { [void]$l.Add($item) }
+    $script:cfg.programs = $l.ToArray(); Save-Config
+    Write-Event ("Programma {0}: {1}, azione {2}" -f $(if ($script:progEdit -ge 0) { 'modificato' } else { 'aggiunto' }), $name, (ActLabel $script:progAct)) 'ok'
+    $script:progEdit = -1; $txtProgName.Text = ''; $lblProgMsg.Text = ''; $lblProgMsg.Foreground = Brush '#AFA3C7'
+    Render-ProgForm; Render-Programs
+}
+function Show-ProcPicker {
+    Show-Dialog 'Programmi aperti' 'Scegli un programma: lo metto nel modulo qui sotto, poi decidi cosa farne.' '-' $null $null 'Chiudi'
+    $seen = @{}
+    $procs = @(Get-Process | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -or $_.WorkingSet64 -gt 150MB } | Sort-Object WorkingSet64 -Descending)
+    foreach ($p in $procs) {
+        $n = $p.ProcessName
+        if ($seen.ContainsKey($n.ToLower()) -or ($Protected -contains $n.ToLower()) -or $n -eq 'ApplicationFrameHost' -or $n -eq 'TextInputHost') { continue }
+        $seen[$n.ToLower()] = $true
+        if ($seen.Count -gt 30) { break }
+        $b = New-Object Windows.Controls.Button
+        $b.Style = $win.Resources['Tile']; $b.Padding = '12,8'; $b.Margin = '0,0,0,6'; $b.Tag = $n
+        $gr = New-Object Windows.Controls.Grid; Add-Cols $gr @('*', 'Auto')
+        [void]$gr.Children.Add((New-Text $n 13 '#FFFFFF' 'SemiBold'))
+        [void]$gr.Children.Add((Set-Col (New-Text ("{0:N0} MB" -f ($p.WorkingSet64 / 1MB)) 12 '#AFA3C7') 1))
+        $b.Content = $gr
+        $b.Add_Click({ param($s, $e) Close-Dialog; $txtProgName.Text = $s.Tag; $script:progCat = Get-ProgramCategory $s.Tag; Render-ProgForm })
+        [void]$dlgBody.Children.Add($b)
     }
 }
 
-function Finish-Game($msg) {
-    $timer.Stop()
-    Set-State 'idle'
-    End-Session
-    Restore-Power
-    $script:curPid = 0
-    $btnStart.IsEnabled = $true; $btnPlain.IsEnabled = $true
-    $lblStatus.Text = $msg
+# ---------------------------------------------------------------- STRUMENTI
+$ToolDefs = @(
+    @{ K = 'ram';    I = 0xE964; T = 'Libera RAM';             D = 'Chiede a Windows di liberare la memoria non usata dei programmi aperti, senza chiuderli.'; B = 'Esegui' },
+    @{ K = 'temp';   I = 0xE74D; T = 'Pulisci file temporanei'; D = 'Elimina i file temporanei più vecchi di un giorno. Quelli in uso vengono saltati.'; B = 'Esegui' },
+    @{ K = 'shader'; I = 0xE7B8; T = 'Pulisci cache shader';    D = 'Cache DirectX, NVIDIA e AMD. Si ricrea da sola: il primo avvio dei giochi può essere più lento.'; B = 'Esegui' },
+    @{ K = 'dns';    I = 0xE774; T = 'Svuota cache DNS';        D = 'Utile se un sito o un server di gioco non risponde dopo un cambio di rete.'; B = 'Esegui' },
+    @{ K = 'ping';   I = 0xE701; T = 'Test connessione';        D = 'Misura la latenza verso il router e due server pubblici (1.1.1.1 e 8.8.8.8).'; B = 'Esegui' },
+    @{ K = 'task';   I = 0xE9D9; T = 'Gestione attività';       D = 'Apre Gestione attività di Windows.'; B = 'Apri' },
+    @{ K = 'gfx';    I = 0xE7F4; T = 'Impostazioni grafiche';   D = 'Preferenze della scheda video per ogni app (Windows).'; B = 'Apri' },
+    @{ K = 'power';  I = 0xE945; T = 'Impostazioni alimentazione'; D = 'Opzioni risparmio energia di Windows.'; B = 'Apri' },
+    @{ K = 'nvidia'; I = 0xE896; T = 'Driver NVIDIA';           D = 'Pagina ufficiale per scaricare il driver più recente.'; B = 'Apri' },
+    @{ K = 'bf6';    I = 0xE8B7; T = 'Impostazioni Battlefield 6'; D = 'Cartella con i file di configurazione del gioco (Documenti).'; B = 'Apri' },
+    @{ K = 'top';    I = 0xE9F9; T = 'Programmi che usano più RAM'; D = 'Elenco aggiornato dei programmi più pesanti, qui sotto.'; B = 'Mostra' }
+)
+function Build-Tools {
+    $wpTools.Children.Clear()
+    foreach ($d in $ToolDefs) {
+        $bd = New-Object Windows.Controls.Border
+        $bd.Style = $win.Resources['Card']; $bd.Width = 252; $bd.Height = 178; $bd.Margin = '0,0,14,14'; $bd.Padding = '16'
+        $gr = New-Object Windows.Controls.Grid
+        foreach ($h in 'Auto', '*', 'Auto') { $rd = New-Object Windows.Controls.RowDefinition; $rd.Height = $(if ($h -eq '*') { New-Object Windows.GridLength 1, 'Star' } else { [Windows.GridLength]::Auto }); [void]$gr.RowDefinitions.Add($rd) }
+        $top = New-Object Windows.Controls.StackPanel; $top.Orientation = 'Horizontal'
+        $ic = New-Object Windows.Controls.Grid; $ic.Width = 38; $ic.Height = 38; $ic.Margin = '0,0,12,0'
+        $el = New-Object Windows.Shapes.Ellipse; $el.Fill = Brush ('#33' + $script:T.Acc.Substring(1)); [void]$ic.Children.Add($el)
+        $it = New-Icon $d.I 16 $script:T.Acl; $it.HorizontalAlignment = 'Center'; [void]$ic.Children.Add($it)
+        [void]$top.Children.Add($ic)
+        $tt = New-Text $d.T 14 '#FFFFFF' 'SemiBold'; $tt.VerticalAlignment = 'Center'; $tt.TextWrapping = 'Wrap'; $tt.MaxWidth = 170
+        [void]$top.Children.Add($tt)
+        [void]$gr.Children.Add($top)
+        $ds = New-Text $d.D 12 '#AFA3C7'; $ds.TextWrapping = 'Wrap'; $ds.Margin = '0,10,0,0'
+        [Windows.Controls.Grid]::SetRow($ds, 1); [void]$gr.Children.Add($ds)
+        $bot = New-Object Windows.Controls.Grid; Add-Cols $bot @('*', 'Auto')
+        $stp = New-Object Windows.Controls.StackPanel; $stp.Orientation = 'Horizontal'; $stp.VerticalAlignment = 'Center'
+        $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 7; $dot.Height = 7; $dot.Margin = '0,0,7,0'; $dot.Fill = Brush '#4A4260'
+        $stt = New-Text 'pronto' 11 '#AFA3C7'; $stt.TextTrimming = 'CharacterEllipsis'; $stt.MaxWidth = 120
+        [void]$stp.Children.Add($dot); [void]$stp.Children.Add($stt)
+        [void]$bot.Children.Add($stp)
+        $btn = New-Object Windows.Controls.Button; $btn.Style = $win.Resources['BtnSmallAcc']; $btn.Content = $d.B; $btn.Margin = '0'; $btn.Tag = $d.K
+        $btn.Add_Click({ param($s, $e) Run-Tool $s.Tag })
+        [void]$bot.Children.Add((Set-Col $btn 1))
+        [Windows.Controls.Grid]::SetRow($bot, 2); [void]$gr.Children.Add($bot)
+        $bd.Child = $gr
+        $script:toolUi[$d.K] = @{ Dot = $dot; Text = $stt; Btn = $btn; Title = $d.T }
+        [void]$wpTools.Children.Add($bd)
+    }
 }
-
-# ---------- Aggiornamenti online ----------
-function Restart-App {
-    $win.Close()
-    Start-Process wscript.exe ('"' + (Join-Path $AppDir 'Avvia_Stellar.vbs') + '"')
+function Set-ToolState($k, $st, $text) {
+    if (-not $script:toolUi.ContainsKey($k)) { return }
+    $u = $script:toolUi[$k]
+    $col = switch ($st) { 'run' { $script:T.Acl } 'ok' { '#00D26A' } 'err' { '#FF4D4D' } 'warn' { '#FFB547' } default { '#4A4260' } }
+    $u.Dot.Fill = Brush $col
+    $u.Dot.BeginAnimation($OpacityDP, $null); $u.Dot.Opacity = 1
+    if ($st -eq 'run') { Loop-Anim $u.Dot $OpacityDP 1 0.3 600 $true 20 }
+    $u.Text.Text = $text; $u.Text.ToolTip = $text
+    $u.Btn.IsEnabled = ($st -ne 'run')
 }
-
-function Get-RemoteManifest($base) {
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $r = Invoke-WebRequest -Uri ($base + 'update.json') -UseBasicParsing -TimeoutSec 6 -ErrorAction Stop
-        return ($r.Content | ConvertFrom-Json)
-    } catch { return $null }
-}
-
-function Apply-Update($base, $m) {
-    $files = @($m.files)
-    if ($files.Count -eq 0) { Log "Aggiornamento vuoto."; return }
-    $tmp = Join-Path $env:TEMP ('stellar_upd_' + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-    try {
-        foreach ($name in $files) {
-            if ($name -notmatch '^[A-Za-z0-9_\-]+\.(ps1|png|ico|vbs)$') { throw "Nome file non ammesso: $name" }
-            $dest = Join-Path $tmp $name
-            Invoke-WebRequest -Uri ($base + $name) -OutFile $dest -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop
-            if ($name -like '*.ps1') {
-                $errs = $null; $tok = $null
-                [void][System.Management.Automation.Language.Parser]::ParseFile($dest, [ref]$tok, [ref]$errs)
-                if ($errs.Count -gt 0) { throw "File non valido: $name" }
+function Run-Tool($k) {
+    $title = $script:toolUi[$k].Title
+    switch ($k) {
+        'ram' {
+            Set-ToolState 'ram' 'run' 'in corso...'
+            Start-Bg 'tool-ram' {
+                param($skip)
+                Add-Type -AssemblyName Microsoft.VisualBasic
+                $ci = New-Object Microsoft.VisualBasic.Devices.ComputerInfo
+                $before = [double]$ci.AvailablePhysicalMemory
+                $t = Invoke-TrimRam $skip
+                Start-Sleep -Milliseconds 1200
+                $after = [double]$ci.AvailablePhysicalMemory
+                @{ Count = $t.Count; Before = $before; After = $after }
+            } @(, @($(if ($script:cur) { $script:cur.Process } else { '' }))) {
+                param($r)
+                if (-not $r) { Set-ToolState 'ram' 'err' 'non riuscito'; return }
+                $delta = ($r.After - $r.Before) / 1MB
+                $txt = "Disponibile prima {0}, dopo {1}" -f (Fmt-GB $r.Before), (Fmt-GB $r.After)
+                Set-ToolState 'ram' 'ok' ("fatto alle " + (Get-Date).ToString('HH:mm'))
+                $lblMemLast.Text = "Ultima pulizia: $txt. Windows può riprendersi parte della memoria quando i programmi la richiedono."
+                Write-Event ("RAM alleggerita su {0} programmi ({1:+0;-0;0} MB disponibili)" -f $r.Count, $delta) 'ok'
+                Toast 'Pulizia RAM completata' $txt 'ok' 'ok'
+                Refresh-Top
             }
         }
-        $cur = Join-Path $AppDir 'Stellar_Launcher.ps1'
-        if (Test-Path $cur) { Copy-Item $cur ($cur + '.bak') -Force }
-        foreach ($name in $files) { Copy-Item (Join-Path $tmp $name) (Join-Path $AppDir $name) -Force }
-        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
-        Log "Aggiornato alla versione $($m.version). Riavvio..."
-        Restart-App
-    } catch {
-        Log "Aggiornamento non riuscito: $_"
-        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        'temp' {
+            Show-Dialog 'Pulire i file temporanei?' 'Elimino dalla cartella TEMP i file più vecchi di 24 ore. I file in uso vengono saltati, i documenti non vengono toccati.' 'Pulisci' {
+                Set-ToolState 'temp' 'run' 'in corso...'
+                Start-Bg 'tool-temp' { param($d) Invoke-CleanFolder @($d) 24 } @(, $env:TEMP) {
+                    param($r)
+                    if (-not $r) { Set-ToolState 'temp' 'err' 'non riuscito'; return }
+                    $txt = "{0} elementi eliminati, {1:N0} MB liberati ({2} saltati perché in uso o recenti)" -f $r.Count, ($r.Bytes / 1MB), $r.Skipped
+                    Set-ToolState 'temp' 'ok' ("{0:N0} MB liberati" -f ($r.Bytes / 1MB))
+                    Write-Event "Pulizia file temporanei: $txt" 'ok'
+                    Toast 'Pulizia completata' $txt 'ok' 'ok'
+                }
+            } $null
+        }
+        'shader' {
+            if ($script:state -ne 'ready') { Toast 'Chiudi prima il gioco' 'La cache shader non si pulisce mentre un gioco è aperto.' 'warn'; return }
+            Show-Dialog 'Pulire la cache degli shader?' 'Elimino la cache di DirectX, NVIDIA e AMD. Si ricrea da sola; il primo avvio di ogni gioco può essere un po'' più lento.' 'Pulisci' {
+                Set-ToolState 'shader' 'run' 'in corso...'
+                $dirs = @("$env:LOCALAPPDATA\D3DSCache", "$env:LOCALAPPDATA\NVIDIA\DXCache", "$env:LOCALAPPDATA\NVIDIA\GLCache", "$env:LOCALAPPDATA\AMD\DxCache", "$env:LOCALAPPDATA\AMD\DxcCache", "$env:LOCALAPPDATA\AMD\GLCache")
+                Start-Bg 'tool-shader' { param($d) Invoke-CleanFolder $d 0 } @(, $dirs) {
+                    param($r)
+                    if (-not $r) { Set-ToolState 'shader' 'err' 'non riuscito'; return }
+                    $txt = "{0} elementi eliminati, {1:N0} MB liberati" -f $r.Count, ($r.Bytes / 1MB)
+                    Set-ToolState 'shader' 'ok' ("{0:N0} MB liberati" -f ($r.Bytes / 1MB))
+                    Write-Event "Cache shader pulita: $txt" 'ok'
+                    Toast 'Cache shader pulita' $txt 'ok' 'ok'
+                }
+            } $null
+        }
+        'dns' {
+            $out = ipconfig /flushdns 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0) { Set-ToolState 'dns' 'ok' ("fatto alle " + (Get-Date).ToString('HH:mm')); Write-Event 'Cache DNS svuotata' 'ok'; Toast 'Cache DNS svuotata' '' 'ok' 'ok' }
+            else { Set-ToolState 'dns' 'err' 'non riuscito'; Write-Event "Cache DNS non svuotata: $($out.Trim())" 'err' }
+        }
+        'ping' {
+            Set-ToolState 'ping' 'run' 'misuro...'
+            Start-Bg 'tool-ping' {
+                $gw = Get-Gateway
+                $l = @()
+                if ($gw) { $l += Test-PingHost $gw }
+                $l += Test-PingHost '1.1.1.1'
+                $l += Test-PingHost '8.8.8.8'
+                @{ List = $l; Gw = $gw }
+            } @() {
+                param($r)
+                if (-not $r) { Set-ToolState 'ping' 'err' 'non riuscito'; return }
+                $lines = @(); $worst = 0; $lost = $false
+                foreach ($p in @($r.List)) {
+                    $who = $(if ($p.Host -eq $r.Gw) { "Router ($($p.Host))" } else { $p.Host })
+                    if ($p.Ok -eq 0) { $lines += "${who}: nessuna risposta"; $lost = $true }
+                    else { $lines += ("{0}: {1} ms di media, massimo {2} ms ({3}/4 risposte)" -f $who, $p.Avg, $p.Max, $p.Ok); if ($p.Avg -gt $worst) { $worst = $p.Avg }; if ($p.Ok -lt 4) { $lost = $true } }
+                }
+                $verdict = $(if ($lost -and $worst -eq 0) { 'Nessuna connessione a Internet.' } elseif ($worst -le 40 -and -not $lost) { 'Ottima per giocare online.' } elseif ($worst -le 80) { 'Buona per giocare online.' } else { 'Lenta: prova il cavo di rete o avvicinati al router.' })
+                Set-ToolState 'ping' $(if ($lost) { 'warn' } else { 'ok' }) $(if ($worst) { "$worst ms" } else { 'nessuna risposta' })
+                Write-Event ("Test connessione: " + ($lines -join '; ')) $(if ($lost) { 'warn' } else { 'ok' })
+                Show-Dialog 'Test connessione' (($lines -join "`r`n") + "`r`n`r`n" + $verdict) '-' $null $null 'Chiudi'
+            }
+        }
+        'task'   { Start-Process taskmgr; Set-ToolState 'task' 'ok' 'aperto' }
+        'gfx'    { Open-Uri 'ms-settings:display-advancedgraphics' 'Impostazioni'; Set-ToolState 'gfx' 'ok' 'aperto' }
+        'power'  { try { Start-Process 'control.exe' 'powercfg.cpl'; Set-ToolState 'power' 'ok' 'aperto' } catch { Set-ToolState 'power' 'err' 'non aperto' } }
+        'nvidia' { Start-Process 'https://www.nvidia.com/it-it/drivers/'; Set-ToolState 'nvidia' 'ok' 'aperto' }
+        'bf6' {
+            $d = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Battlefield 6'
+            if (Test-Path -LiteralPath $d) { Start-Process explorer.exe ('"' + $d + '"'); Set-ToolState 'bf6' 'ok' 'aperta' }
+            else { Set-ToolState 'bf6' 'warn' 'non trovata'; Toast 'Cartella non trovata' 'Si crea al primo avvio di Battlefield 6.' 'warn' }
+        }
+        'top' { Refresh-Top; $cardTop.BringIntoView(); Set-ToolState 'top' 'ok' 'aggiornato' }
+    }
+}
+function Refresh-Top {
+    Start-Bg 'top' { @{ L = @(Get-TopProcesses 10) } } @() {
+        param($r)
+        $spTop.Children.Clear()
+        $list = $(if ($r) { @($r.L) } else { @() })
+        if ($list.Count -eq 0) { return }
+        $max = [double]$list[0].Mb
+        foreach ($p in $list) {
+            $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,0,0,8'
+            Add-Cols $gr @('190', '*', '90')
+            $nm = $p.Name + $(if ($p.Count -gt 1) { " ($($p.Count))" } else { '' })
+            $t = New-Text $nm 12 '#FFFFFF'; $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'
+            [void]$gr.Children.Add($t)
+            $bar = New-Object Windows.Controls.Grid; $bar.Height = 6; $bar.Margin = '8,0,12,0'; $bar.VerticalAlignment = 'Center'
+            $b1 = New-Object Windows.Controls.Border; $b1.CornerRadius = 3; $b1.Background = Brush '#1D1828'; [void]$bar.Children.Add($b1)
+            $b2 = New-Object Windows.Controls.Border; $b2.CornerRadius = 3; $b2.Background = $win.Resources['AccGrad']; $b2.HorizontalAlignment = 'Left'
+            $b2.Width = [math]::Max(4, 300 * $p.Mb / $max); [void]$bar.Children.Add($b2)
+            [void]$gr.Children.Add((Set-Col $bar 1))
+            $mb = New-Text ("{0:N0} MB" -f $p.Mb) 12 '#AFA3C7'; $mb.HorizontalAlignment = 'Right'
+            [void]$gr.Children.Add((Set-Col $mb 2))
+            [void]$spTop.Children.Add($gr)
+        }
     }
 }
 
-# $true solo se la versione online e' PIU' NUOVA di quella installata (mai tornare indietro)
-function Test-NewerVersion($remote, $local) {
-    $r = $null; $l = $null
-    if ([version]::TryParse(([string]$remote).Trim(), [ref]$r) -and [version]::TryParse(([string]$local).Trim(), [ref]$l)) { return ($r -gt $l) }
-    return $false
+# ---------------------------------------------------------------- IL TUO PC (dati reali; se mancano lo dico)
+function Add-KV($panel, $label, $value, $color) {
+    $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,0,0,8'
+    Add-Cols $gr @('150', '*')
+    [void]$gr.Children.Add((New-Text $label 12 '#AFA3C7'))
+    $v = New-Text $(if ($null -eq $value -or [string]$value -eq '') { 'non disponibile' } else { [string]$value }) 13 $(if ($null -eq $value -or [string]$value -eq '') { '#6E6290' } elseif ($color) { $color } else { '#FFFFFF' })
+    $v.TextWrapping = 'Wrap'
+    [void]$gr.Children.Add((Set-Col $v 1))
+    [void]$panel.Children.Add($gr)
+    return $v
+}
+function Load-PcInfo($force) {
+    if (-not $script:hwInfo) {
+        $o = Read-Json $HwCacheFile
+        if ($o) { $script:hwInfo = ConvertTo-Hash $o }
+    }
+    if ($script:hwInfo) { Render-PcInfo }
+    $old = $true
+    if ($script:hwInfo -and $script:hwInfo.when) { $w = Parse-Date $script:hwInfo.when; if ($w -and ((Get-Date) - $w).TotalHours -lt 24) { $old = $false } }
+    if (($force -or $old -or -not $script:svcState) -and -not (Test-Job 'hw')) {
+        $lblPcWhen.Text = 'Lettura dei componenti in corso...'
+        Start-Bg 'hw' { @{ Hw = $(if ($args[0]) { Get-StaticHwInfo } else { $null }); Svc = (Get-GameServicesState) } } @([bool]($force -or $old)) {
+            param($r)
+            if (-not $r) { $lblPcWhen.Text = 'Lettura non riuscita'; return }
+            if ($r.Hw) { $script:hwInfo = ConvertTo-Hash $r.Hw; [void](Write-Json $HwCacheFile $script:hwInfo 6) }
+            $script:svcState = @($r.Svc)
+            Render-PcInfo
+            Update-SysState
+        }
+    }
+}
+function Render-PcInfo {
+    $h = $script:hwInfo
+    if (-not $h) { return }
+    $w = Parse-Date $h.when
+    $lblPcWhen.Text = $(if ($w) { 'Componenti letti ' + (Fmt-Ago $w) + ' alle ' + $w.ToString('HH:mm') + '. I valori in tempo reale si aggiornano da soli.' } else { '' })
+    $spCpu.Children.Clear()
+    if ($h.cpu) {
+        [void](Add-KV $spCpu 'modello' $h.cpu.name)
+        [void](Add-KV $spCpu 'core / thread' ("{0} / {1}" -f $h.cpu.cores, $h.cpu.threads))
+        [void](Add-KV $spCpu 'frequenza massima' $(if ($h.cpu.maxMhz) { "{0:N2} GHz" -f ($h.cpu.maxMhz / 1000) } else { $null }))
+        $script:pcLiveCpu = Add-KV $spCpu 'utilizzo adesso' '...' $script:T.Acl
+        $script:pcLiveFreq = Add-KV $spCpu 'frequenza adesso' '...'
+        $script:pcLiveTemp = Add-KV $spCpu 'temperatura' '...'
+    } else { [void](Add-KV $spCpu 'processore' $null) }
+    $spGpu.Children.Clear()
+    $first = $true
+    foreach ($g in @($h.gpus)) {
+        if (-not $first) { $ln = New-Object Windows.Shapes.Rectangle; $ln.Height = 1; $ln.Fill = Brush '#1A1526'; $ln.Margin = '0,4,0,10'; [void]$spGpu.Children.Add($ln) }
+        [void](Add-KV $spGpu 'modello' $g.name)
+        [void](Add-KV $spGpu 'VRAM' $(if ($g.vram) { Fmt-GB $g.vram } else { $null }))
+        $age = ''
+        if ($g.driverDate) { try { $dd = [datetime]::ParseExact($g.driverDate, 'yyyy-MM-dd', $null); $age = ' del ' + $dd.ToString('d MMM yyyy', [Globalization.CultureInfo]::GetCultureInfo('it-IT')); if (((Get-Date) - $dd).TotalDays -gt 365) { $age += ', più vecchio di un anno: conviene aggiornarlo' } } catch {} }
+        [void](Add-KV $spGpu 'driver' ($g.driver + $age))
+        if ($g.res) { [void](Add-KV $spGpu 'schermo' ($g.res + $(if ($g.hz) { ", $($g.hz) Hz" } else { '' }))) }
+        if ($first) { $script:pcLiveGpu = Add-KV $spGpu 'utilizzo adesso' '...' $script:T.Acl; $script:pcLiveGpuT = Add-KV $spGpu 'temperatura' '...' }
+        $first = $false
+    }
+    if (@($h.gpus).Count -eq 0) { [void](Add-KV $spGpu 'scheda video' $null) }
+    $spRam.Children.Clear()
+    if ($h.ram) {
+        [void](Add-KV $spRam 'memoria totale' (Fmt-GB $h.ram.total))
+        $script:pcLiveRam = Add-KV $spRam 'in uso adesso' '...' $script:T.Acl
+        $mods = @($h.ram.modules)
+        [void](Add-KV $spRam 'moduli installati' ("{0}{1}" -f $mods.Count, $(if ($h.ram.slots) { " su $($h.ram.slots) slot" } else { '' })))
+        $sp = @($mods | ForEach-Object { if ($_.conf) { $_.conf } else { $_.speed } } | Where-Object { $_ } | Select-Object -Unique)
+        [void](Add-KV $spRam 'velocità' $(if ($sp.Count) { ($sp -join ' / ') + ' MT/s' } else { $null }))
+        foreach ($m in $mods) { [void](Add-KV $spRam ([string]$m.slot) ("{0} {1} {2}" -f (Fmt-GB $m.size), $m.maker, $m.part).Trim()) }
+        if ($mods.Count -eq 1) { [void](Add-KV $spRam 'consiglio' 'Un solo modulo lavora in single channel: due moduli uguali rendono la RAM molto più veloce.' '#FFB547') }
+    } else { [void](Add-KV $spRam 'memoria' $null) }
+    $spSys.Children.Clear()
+    if ($h.sys) {
+        $ver = $h.sys.caption
+        if ($h.sys.display) { $ver += " $($h.sys.display)" }
+        [void](Add-KV $spSys 'versione Windows' $ver)
+        [void](Add-KV $spSys 'build' ($h.sys.build + $(if ($null -ne $h.sys.ubr) { ".$($h.sys.ubr)" } else { '' })))
+        [void](Add-KV $spSys 'architettura' $h.sys.arch)
+        $sb = switch ($h.sys.secureBoot) { 'on' { 'attivo' } 'off' { 'non attivo (alcuni giochi come Battlefield 6 lo richiedono)' } default { $null } }
+        [void](Add-KV $spSys 'Secure Boot' $sb $(if ($h.sys.secureBoot -eq 'on') { '#00D26A' } else { '#FFB547' }))
+        [void](Add-KV $spSys 'avvio' $(if ($h.sys.uefi) { 'UEFI' } else { 'BIOS tradizionale o non rilevato' }))
+        [void](Add-KV $spSys 'computer' ((@($h.sys.maker, $h.sys.model) | Where-Object { $_ }) -join ' '))
+        [void](Add-KV $spSys 'nome del PC' $h.sys.pcName)
+        $bt = Parse-Date $h.sys.boot
+        [void](Add-KV $spSys 'acceso da' $(if ($bt) { Fmt-Dur ((Get-Date) - $bt).TotalSeconds } else { $null }))
+    }
+    $spDisks.Children.Clear()
+    foreach ($d in @($h.disks)) {
+        $used = $d.size - $d.free
+        $pct = $(if ($d.size -gt 0) { 100.0 * $used / $d.size } else { 0 })
+        $kind = $(if ($d.type -eq 'SSD') { 'SSD' + $(if ($d.bus -eq 'NVMe') { ' NVMe' } else { '' }) } elseif ($d.type -eq 'HDD') { 'HDD' } else { 'tipo non rilevato' })
+        $t = New-Text ("{0} {1}  {2}" -f $d.letter, $(if ($d.label) { $d.label } else { '' }), $kind) 13 '#FFFFFF' 'SemiBold'
+        [void]$spDisks.Children.Add($t)
+        if ($d.model) { $m = New-Text $d.model 11 '#7F739A'; [void]$spDisks.Children.Add($m) }
+        $bar = New-Object Windows.Controls.Grid; $bar.Height = 8; $bar.Margin = '0,6,0,4'
+        $b1 = New-Object Windows.Controls.Border; $b1.CornerRadius = 4; $b1.Background = Brush '#1D1828'; [void]$bar.Children.Add($b1)
+        $b2 = New-Object Windows.Controls.Border; $b2.CornerRadius = 4; $b2.HorizontalAlignment = 'Left'
+        $b2.Background = $(if ($pct -gt 90) { Brush '#FF4D4D' } else { $win.Resources['AccGrad'] })
+        $b2.Width = [math]::Max(4, 380 * $pct / 100.0)
+        [void]$bar.Children.Add($b2)
+        [void]$spDisks.Children.Add($bar)
+        $s = New-Text ("{0} usati, {1} liberi su {2}" -f (Fmt-GB $used), (Fmt-GB $d.free), (Fmt-GB $d.size)) 12 $(if ($pct -gt 90) { '#FF4D4D' } else { '#AFA3C7' })
+        $s.Margin = '0,0,0,12'
+        [void]$spDisks.Children.Add($s)
+    }
+    $spSvc.Children.Clear()
+    foreach ($s in @($script:svcState)) {
+        $col = switch ($s.status) { 'Running' { '#00D26A' } 'assente' { '#4A4260' } default { '#FFB547' } }
+        $txt = switch ($s.status) { 'Running' { 'attivo' } 'Stopped' { $(if ($s.start -eq 'Disabled') { 'disattivato' } else { 'fermo (parte quando serve)' }) } 'assente' { 'non installato' } default { $s.status } }
+        $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,0,0,8'; Add-Cols $gr @('18', '*', 'Auto')
+        $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 7; $dot.Height = 7; $dot.Fill = Brush $col; $dot.VerticalAlignment = 'Center'; $dot.HorizontalAlignment = 'Left'
+        [void]$gr.Children.Add($dot)
+        $sp = New-Object Windows.Controls.StackPanel
+        [void]$sp.Children.Add((New-Text $s.name 13 '#FFFFFF')); [void]$sp.Children.Add((New-Text $s.what 11 '#7F739A'))
+        [void]$gr.Children.Add((Set-Col $sp 1))
+        $st = New-Text $txt 12 $col; $st.VerticalAlignment = 'Center'
+        [void]$gr.Children.Add((Set-Col $st 2))
+        [void]$spSvc.Children.Add($gr)
+    }
+    if (@($script:svcState).Count -gt 0) { [void]$spSvc.Children.Add((New-Text 'Stellar legge solo lo stato: non avvia e non ferma servizi.' 11 '#7F739A')) }
+}
+function Update-PcLive {
+    if ($script:pcLiveCpu -and $script:cpuHist.Count) { $script:pcLiveCpu.Text = ("{0:N0}%" -f $script:cpuHist[$script:cpuHist.Count - 1]) }
+    if ($script:pcLiveFreq) { $script:pcLiveFreq.Text = $(if ($lblCpuSub.Text -match '([\d,\.]+ GHz)') { $Matches[1] } else { 'non disponibile' }) }
+    if ($script:pcLiveTemp) { $script:pcLiveTemp.Text = $(if ($null -ne $script:lastCpuTemp) { "{0:N0} °C (sensore ACPI)" -f $script:lastCpuTemp } else { 'non disponibile su questo PC' }) }
+    $g = $script:HW.Gpu
+    if ($script:pcLiveGpu) { $script:pcLiveGpu.Text = $(if ($g -and $null -ne $g.Util) { "{0:N0}%" -f $g.Util } else { 'non disponibile' }) }
+    if ($script:pcLiveGpuT) { $script:pcLiveGpuT.Text = $(if ($g -and $null -ne $g.Temp) { "{0:N0} °C" -f $g.Temp } else { 'non disponibile (solo schede NVIDIA con nvidia-smi)' }) }
+    if ($script:pcLiveRam -and $script:lastRam) { $script:pcLiveRam.Text = ("{0} ({1:N0}%)" -f (Fmt-GB ($script:lastRam.Total - $script:lastRam.Avail)), $script:lastRamPct) }
+}
+
+# ---------------------------------------------------------------- FPS (solo letture affidabili, tramite PresentMon)
+$FpsCsv = Join-Path $env:TEMP 'stellar_fps.csv'
+function Update-FpsPage {
+    $pm = Find-PresentMon $script:cfg.presentMon
+    if ($pm) {
+        $lblFpsTool.Text = "PresentMon trovato: $pm. Avvia un gioco, poi premi Avvia la misura: Windows chiede il permesso perché PresentMon legge i fotogrammi dal sistema. La misura si ferma da sola quando chiudi il gioco."
+    } else {
+        $lblFpsTool.Text = "Per leggere gli FPS in modo affidabile serve PresentMon, uno strumento gratuito e open source di Intel. Stellar non lo installa da solo: scaricalo da GitHub (PresentMon-...-x64.exe), mettilo nella cartella di Stellar oppure sceglilo con il pulsante. Senza PresentMon Stellar non mostra numeri inventati."
+    }
+    $btnFpsStart.IsEnabled = [bool]$pm -and -not $script:fps
+    $btnFpsStop.IsEnabled = [bool]$script:fps
+    $lblFpsState.Text = $(if ($script:fps) { "Misura in corso: $($script:fpsTarget)" } elseif ($pm) { 'Pronto a misurare' } else { 'Misura FPS non disponibile' })
+    $spFpsHist.Children.Clear()
+    $hist = @($script:sessions | Where-Object { $_.fps } | Select-Object -Last 8)
+    [array]::Reverse($hist)
+    foreach ($s in $hist) {
+        $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,0,0,8'; Add-Cols $gr @('*', 'Auto')
+        $d = Parse-Date $s.start
+        [void]$gr.Children.Add((New-Text ("{0}, {1}" -f $s.name, (Fmt-Ago $d)) 12 '#FFFFFF'))
+        [void]$gr.Children.Add((Set-Col (New-Text ("{0:N0} FPS medi, 1% {1:N0}" -f $s.fps, $s.low) 12 $script:T.Acl) 1))
+        [void]$spFpsHist.Children.Add($gr)
+    }
+    if ($hist.Count -eq 0) { [void]$spFpsHist.Children.Add((New-Text 'Nessuna sessione misurata finora.' 12 '#7F739A')) }
+}
+function Start-Fps {
+    $pm = Find-PresentMon $script:cfg.presentMon
+    if (-not $pm) { Update-FpsPage; return }
+    $proc = $null
+    if ($script:cur -and $script:curPid) { try { $proc = (Get-Process -Id $script:curPid -ErrorAction Stop).ProcessName } catch {} }
+    if (-not $proc) { $p = $null; if ($script:selected) { $p = Find-GameProcess $script:selected }; if ($p) { $proc = $p.ProcessName } }
+    if (-not $proc) { Toast 'Nessun gioco aperto' 'Avvia prima il gioco: PresentMon deve sapere quale programma misurare.' 'warn'; return }
+    Remove-Item -LiteralPath $FpsCsv -Force -ErrorAction SilentlyContinue
+    try {
+        Start-Process -FilePath $pm -ArgumentList ('--process_name "{0}.exe" --output_file "{1}" --session_name StellarFPS --stop_existing_session --terminate_on_proc_exit' -f $proc, $FpsCsv) -Verb RunAs -WindowStyle Hidden
+    } catch { Toast 'Misura annullata' 'Senza il permesso di Windows PresentMon non può leggere i fotogrammi.' 'warn'; return }
+    $script:fps = New-FpsState $FpsCsv
+    $script:fpsTarget = $proc
+    $script:fpsHist.Clear()
+    $fpsTimer.Start()
+    Write-Event "Misura FPS avviata su $proc" 'act'
+    Update-FpsPage
+}
+function Stop-Fps($quiet) {
+    $fpsTimer.Stop()
+    if ($script:fps) {
+        $s = Get-FpsNow $script:fps
+        if ($s -and $s.Avg) { Write-Event ("Misura FPS: {0:N0} di media, 1% più lenti {1:N0}" -f $s.Avg, $s.Low) 'ok' }
+        if (-not $quiet) {
+            $pm = Find-PresentMon $script:cfg.presentMon
+            if ($pm) { try { Start-Process -FilePath $pm -ArgumentList '--terminate_existing_session --session_name StellarFPS' -Verb RunAs -WindowStyle Hidden } catch {} }
+        }
+    }
+    $script:fps = $null
+    if ($script:page -eq 'Fps') { Update-FpsPage }
+}
+function Read-Fps {
+    if (-not $script:fps) { return }
+    [void](Read-FpsCsv $script:fps)
+    $s = Get-FpsNow $script:fps
+    if (-not $s) { $lblFps.Text = '--'; return }
+    Push-Hist $script:fpsHist $s.Fps 60
+    if ($script:page -eq 'Fps' -and $win.WindowState -ne 'Minimized') {
+        $lblFps.Text = ("{0:N0}" -f $s.Fps); $lblFpsLow.Text = ("{0:N0}" -f $s.Low)
+        $lblFpsFt.Text = ("{0:N1} ms" -f $s.FrameTime); $lblFpsAvg.Text = $(if ($s.Avg) { "{0:N0}" -f $s.Avg } else { '--' })
+        $mx = [math]::Max(60.0, (($script:fpsHist | Measure-Object -Maximum).Maximum) * 1.15)
+        Draw-Spark $cvFps $polyFps $polyFpsFill $script:fpsHist $mx
+    }
+}
+$fpsTimer = New-Object Windows.Threading.DispatcherTimer
+$fpsTimer.Interval = [TimeSpan]::FromSeconds(1)
+$fpsTimer.Add_Tick({ Read-Fps; if ($script:state -ne 'game' -and $script:fps -and ((Get-Date) - $script:t0).TotalSeconds -gt 10 -and -not (Get-Process -Name $script:fpsTarget -ErrorAction SilentlyContinue)) { Stop-Fps $true } })
+
+# ---------------------------------------------------------------- CLOUD E COLLEGAMENTI
+function New-ServiceCard($icon, $name, $desc, $url, $fallback, $tall) {
+    $bd = New-Object Windows.Controls.Border
+    $bd.CornerRadius = 18; $bd.Margin = '0,0,14,14'; $bd.Padding = '18'; $bd.BorderThickness = '1'; $bd.BorderBrush = Brush '#1F1A2C'
+    $bd.Background = New-Grad $(if ($tall) { $script:T.Acd } else { '#15111F' }) '#0D0B15'
+    $gr = New-Object Windows.Controls.Grid
+    foreach ($h in 'Auto', '*', 'Auto') { $rd = New-Object Windows.Controls.RowDefinition; $rd.Height = $(if ($h -eq '*') { New-Object Windows.GridLength 1, 'Star' } else { [Windows.GridLength]::Auto }); [void]$gr.RowDefinitions.Add($rd) }
+    $top = New-Object Windows.Controls.StackPanel; $top.Orientation = $(if ($tall) { 'Vertical' } else { 'Horizontal' })
+    $ic = New-Object Windows.Controls.Grid; $ic.Width = $(if ($tall) { 52 } else { 38 }); $ic.Height = $ic.Width; $ic.HorizontalAlignment = 'Left'; $ic.Margin = $(if ($tall) { '0,0,0,12' } else { '0,0,10,0' })
+    $el = New-Object Windows.Shapes.Ellipse; $el.Fill = $win.Resources['AccGrad']; [void]$ic.Children.Add($el)
+    $it = New-Icon $icon $(if ($tall) { 22 } else { 16 }) '#FFFFFF'; $it.HorizontalAlignment = 'Center'; [void]$ic.Children.Add($it)
+    [void]$top.Children.Add($ic)
+    $tn = New-Text $name $(if ($tall) { 19 } else { 14 }) '#FFFFFF' 'SemiBold'; $tn.FontFamily = $win.Resources['Disp']; $tn.VerticalAlignment = 'Center'
+    [void]$top.Children.Add($tn)
+    [void]$gr.Children.Add($top)
+    $ds = New-Text $desc 12 '#AFA3C7'; $ds.TextWrapping = 'Wrap'; $ds.Margin = '0,8,0,12'
+    [Windows.Controls.Grid]::SetRow($ds, 1); [void]$gr.Children.Add($ds)
+    $b = New-Object Windows.Controls.Button
+    $b.Style = $win.Resources[$(if ($tall) { 'BtnSmallAcc' } else { 'BtnSmall' })]; $b.Content = 'Apri'; $b.HorizontalAlignment = 'Left'; $b.Margin = '0'
+    $b.Tag = @{ U = $url; N = $name; F = $fallback }
+    $b.Add_Click({ param($s, $e) Open-Uri $s.Tag.U $s.Tag.N $s.Tag.F; Write-Event "Aperto: $($s.Tag.N)" 'info' })
+    [Windows.Controls.Grid]::SetRow($b, 2); [void]$gr.Children.Add($b)
+    $bd.Child = $gr
+    if ($tall) { $bd.MinHeight = 210 } else { $bd.MinHeight = 160 }
+    return $bd
+}
+function Build-Cloud {
+    $wpCloud.Children.Clear(); $wpLinks.Children.Clear(); $wpShortcuts.Children.Clear()
+    [void]$wpCloud.Children.Add((New-ServiceCard 0xE753 'GeForce NOW' 'Giochi della tua libreria Steam ed Epic in streaming dai server NVIDIA. C''è un piano gratuito con sessioni limitate e coda.' 'https://play.geforcenow.com' $null $true))
+    [void]$wpCloud.Children.Add((New-ServiceCard 0xE7FC 'Xbox Cloud Gaming' 'Giochi Xbox in streaming dal browser. Serve un abbonamento Game Pass adatto; pochi titoli sono gratuiti.' 'https://www.xbox.com/play' $null $true))
+    [void]$wpCloud.Children.Add((New-ServiceCard 0xE753 'Amazon Luna' 'Servizio di streaming di Amazon. Disponibilità e giochi cambiano da paese a paese: controlla sul sito.' 'https://luna.amazon.com' $null $true))
+    [void]$wpLinks.Children.Add((New-ServiceCard 0xE7FC 'Steam' 'Apri il client Steam.' 'steam://open/main' 'https://store.steampowered.com' $false))
+    [void]$wpLinks.Children.Add((New-ServiceCard 0xE719 'Epic Games' 'Apri Epic Games Launcher.' 'com.epicgames.launcher://' 'https://store.epicgames.com' $false))
+    [void]$wpLinks.Children.Add((New-ServiceCard 0xE8BD 'Discord' 'Chat vocale e server.' 'discord://' 'https://discord.com/app' $false))
+    [void]$wpLinks.Children.Add((New-ServiceCard 0xE714 'Twitch' 'Dirette e streamer.' 'https://www.twitch.tv' $null $false))
+    [void]$wpLinks.Children.Add((New-ServiceCard 0xE7FC 'Xbox' 'Sito Xbox e Game Pass.' 'https://www.xbox.com/it-IT/games' $null $false))
+    foreach ($s in @(@('Negozio Steam', 'steam://store', 'Steam'), @('Amici Steam', 'steam://open/friends', 'Steam'), @('Download Steam', 'steam://open/downloads', 'Steam'), @('Libreria Steam', 'steam://open/games', 'Steam'), @('Negozio Epic', 'com.epicgames.launcher://store', 'Epic Games'), @('Libreria Epic', 'com.epicgames.launcher://library', 'Epic Games'))) {
+        $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources['Chip']; $b.Content = $s[0]; $b.Tag = $s
+        $b.Add_Click({ param($x, $e) Open-Uri $x.Tag[1] $x.Tag[2] })
+        [void]$wpShortcuts.Children.Add($b)
+    }
+    Update-BackupLabels
+}
+
+# ---------------------------------------------------------------- BACKUP DEI DATI DI STELLAR
+function Get-BackupRoot {
+    if ($script:cfg.backupDir) { return [string]$script:cfg.backupDir }
+    return (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'StellarBackup')
+}
+function Get-DataBackups {
+    $root = Get-BackupRoot
+    return @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'settings.json') } | Sort-Object Name -Descending)
+}
+function Update-BackupLabels {
+    $root = Get-BackupRoot
+    $lblBackupDir.Text = $root
+    $b = @(Get-DataBackups)
+    $where = ''
+    if ($env:OneDrive -and $root.StartsWith($env:OneDrive, [StringComparison]::OrdinalIgnoreCase)) { $where = ' La cartella è dentro OneDrive: il backup va anche nel cloud.' }
+    elseif ($root.StartsWith('\\')) { $where = ' La cartella è in rete (NAS).' }
+    $lblBackupCloud.Text = $(if ($b.Count) { 'Ultimo backup ' + (Fmt-Ago $b[0].CreationTime) + ' alle ' + $b[0].CreationTime.ToString('HH:mm') + '.' + $where } else { 'Nessun backup ancora.' + $where })
+}
+function Create-Backup($quiet) {
+    Save-Config; Save-Stats; Save-Sessions; Save-Library
+    $root = Get-BackupRoot
+    $dest = Join-Path $root ('Stellar_' + (Get-Date).ToString('yyyyMMdd_HHmmss'))
+    try {
+        New-Item -ItemType Directory -Force -Path $dest -ErrorAction Stop | Out-Null
+        $n = 0
+        foreach ($f in (Get-ChildItem -LiteralPath $DataDir -File -Filter '*.json' -ErrorAction Stop)) {
+            if ($f.Name -in @('state.json', 'hwinfo.json')) { continue }
+            Copy-Item -LiteralPath $f.FullName (Join-Path $dest $f.Name) -Force -ErrorAction Stop; $n++
+        }
+        Set-Content -LiteralPath (Join-Path $dest 'versione.txt') -Value $AppVersion -Encoding UTF8
+        # controllo che la copia sia leggibile prima di dire che è fatta
+        if (-not (Read-Json (Join-Path $dest 'settings.json'))) { throw 'la copia di settings.json non si legge' }
+        @(Get-DataBackups | Select-Object -Skip 10) | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+        Write-Event "Backup creato in $dest ($n file)" 'ok'
+        if (-not $quiet) { Toast 'Backup creato' $dest 'ok' 'ok' }
+        Update-BackupLabels
+        return $true
+    } catch {
+        Write-Event "Backup non riuscito: $_" 'err'
+        if (-not $quiet) { Toast 'Backup non riuscito' ([string]$_) 'err' 'err' }
+        return $false
+    }
+}
+function Restore-DataBackup($dir) {
+    if ($script:state -ne 'ready') { Toast 'Chiudi prima il gioco' '' 'warn'; return }
+    foreach ($f in (Get-ChildItem -LiteralPath $dir -File -Filter '*.json' -ErrorAction SilentlyContinue)) {
+        if (-not (Read-Json $f.FullName)) { Toast 'Backup danneggiato' "$($f.Name) non si legge: non ripristino niente." 'err' 'err'; return }
+    }
+    # prima salvo lo stato attuale, così si può tornare indietro anche da questo
+    $safe = Join-Path $DataDir ('prima_del_ripristino_' + (Get-Date).ToString('yyyyMMdd_HHmmss'))
+    try {
+        New-Item -ItemType Directory -Force -Path $safe | Out-Null
+        Get-ChildItem -LiteralPath $DataDir -File -Filter '*.json' | ForEach-Object { Copy-Item -LiteralPath $_.FullName (Join-Path $safe $_.Name) -Force }
+        Get-ChildItem -LiteralPath $dir -File -Filter '*.json' | ForEach-Object { Copy-Item -LiteralPath $_.FullName (Join-Path $DataDir $_.Name) -Force -ErrorAction Stop }
+    } catch { Toast 'Ripristino non riuscito' ([string]$_) 'err' 'err'; return }
+    Write-Log "Backup ripristinato da $dir (copia dei dati precedenti in $safe)" 'ok'
+    $script:noSaveOnClose = $true
+    Restart-App
+}
+function Show-RestoreBackup {
+    $list = @(Get-DataBackups | Select-Object -First 8)
+    Show-Dialog 'Ripristina un backup' $(if ($list.Count) { 'Scegli quale backup rimettere. Stellar si riavvia; i dati attuali vengono comunque salvati in una copia.' } else { "Nessun backup in $(Get-BackupRoot). Puoi sceglierne uno da un'altra cartella." }) '-' $null $null 'Chiudi'
+    foreach ($b in $list) {
+        $btn = New-Object Windows.Controls.Button; $btn.Style = $win.Resources['BtnSmall']; $btn.HorizontalAlignment = 'Stretch'; $btn.Margin = '0,0,0,6'
+        $v = ''; $vf = Join-Path $b.FullName 'versione.txt'; if (Test-Path -LiteralPath $vf) { $v = ', versione ' + ([IO.File]::ReadAllText($vf)).Trim() }
+        $btn.Content = $b.CreationTime.ToString('d MMMM yyyy, HH:mm', [Globalization.CultureInfo]::GetCultureInfo('it-IT')) + $v
+        $btn.Tag = $b.FullName
+        $btn.Add_Click({ param($s, $e) $d = $s.Tag; Close-Dialog; Show-Dialog 'Ripristinare questo backup?' 'Libreria, ore, sessioni e impostazioni tornano come in quel momento. Stellar si riavvia.' 'Ripristina' { param($x) Restore-DataBackup $x } $d })
+        [void]$dlgBody.Children.Add($btn)
+    }
+    $other = New-Object Windows.Controls.Button; $other.Style = $win.Resources['BtnLink']; $other.Content = "Scegli un'altra cartella..."; $other.HorizontalAlignment = 'Left'
+    $other.Add_Click({
+        $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+        $fb.Description = 'Cartella del backup (contiene settings.json)'
+        if ($fb.ShowDialog() -eq 'OK') {
+            if (Test-Path -LiteralPath (Join-Path $fb.SelectedPath 'settings.json')) { $d = $fb.SelectedPath; Close-Dialog; Show-Dialog 'Ripristinare questo backup?' $d 'Ripristina' { param($x) Restore-DataBackup $x } $d }
+            else { Toast 'Non è un backup di Stellar' 'Nella cartella manca settings.json.' 'warn' }
+        }
+    })
+    [void]$dlgBody.Children.Add($other)
+}
+function Pick-BackupDir {
+    $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+    $fb.Description = 'Dove salvare i backup di Stellar (anche OneDrive o una cartella del NAS)'
+    $fb.SelectedPath = Get-BackupRoot
+    if ($fb.ShowDialog() -eq 'OK') {
+        $script:cfg.backupDir = $fb.SelectedPath; Save-Config
+        Update-BackupLabels
+        Write-Event "Cartella dei backup: $($fb.SelectedPath)" 'info'
+    }
+}
+
+# ---------------------------------------------------------------- AGGIORNAMENTI
+function Get-UpdateBase {
+    $u = ([string]$script:cfg.updateUrl).Trim()
+    if (-not $u -or $u -notmatch '^https://') { $u = $DefaultUpdateUrl }
+    if (-not $u.EndsWith('/')) { $u += '/' }
+    return $u
 }
 function Check-Update($silent) {
-    $base = $txtUpdateUrl.Text.Trim()
-    if (-not $base) { if (-not $silent) { Log "Inserisci prima l'indirizzo degli aggiornamenti." }; return }
-    if ($base -notmatch '^https://') { if (-not $silent) { Log "L'indirizzo deve iniziare con https://" }; return }
-    if (-not $base.EndsWith('/')) { $base += '/' }
-    $m = Get-RemoteManifest $base
-    if (-not $m -or -not $m.version) { if (-not $silent) { Log "Impossibile controllare gli aggiornamenti." }; return }
-    if (-not (Test-NewerVersion $m.version $AppVersion)) { if (-not $silent) { Log "Sei già all'ultima versione ($AppVersion)." }; return }
-    $notes = ''
-    if ($m.notes) { $notes = "`r`n`r`n" + [string]$m.notes }
-    $msg = "Nuova versione disponibile: {0} (tu hai la {1}).{2}`r`n`r`nLa installo e riavvio Stellar? Tengo una copia di sicurezza (.bak)." -f $m.version, $AppVersion, $notes
-    $r = [Windows.MessageBox]::Show($msg, "Aggiornamento", [Windows.MessageBoxButton]::YesNo, [Windows.MessageBoxImage]::Question)
-    if ($r -eq 'Yes') { Save-Settings; Apply-Update $base $m }
-}
-
-# ---------- Timer ----------
-$statTimer = New-Object Windows.Threading.DispatcherTimer
-$statTimer.Interval = [TimeSpan]::FromSeconds(3)
-$statTimer.Add_Tick({ Update-Stats })
-
-$ledTimer = New-Object Windows.Threading.DispatcherTimer
-$ledTimer.Interval = [TimeSpan]::FromMilliseconds(70)
-$ledTimer.Add_Tick({ $script:ledAngle = ($script:ledAngle + 4) % 360; $script:ledRot.Angle = $script:ledAngle })
-
-$timer = New-Object Windows.Threading.DispatcherTimer
-$timer.Interval = [TimeSpan]::FromSeconds(3)
-$timer.Add_Tick({
-    $g = $script:cur
-    switch ($script:state) {
-        'waiting' {
-            $p = Find-GameProcess $g
-            if ($p) {
-                $script:curPid = $p.Id; $script:t0 = Get-Date; $script:sessionStart = Get-Date
-                Set-State 'loading'
-                $lblStatus.Text = "Gioco in caricamento..."; Log "Gioco rilevato."
-            }
-            elseif (((Get-Date) - $script:t0).TotalMinutes -gt 5) { Finish-Game "Gioco non rilevato dopo 5 minuti." }
-        }
-        'loading' {
-            $p = Get-Process -Id $script:curPid -ErrorAction SilentlyContinue
-            if (-not $p) { Finish-Game "Pronto." }
-            elseif (((Get-Date) - $script:t0).TotalSeconds -gt 20) {
-                if ($script:optimized) {
-                    try { $p.PriorityClass = "High"; Log "Priorità CPU del gioco: ALTA" }
-                    catch { Log "Priorità non modificabile (anti-cheat). Nessun danno." }
-                }
-                Set-State 'running'; $lblStatus.Text = "In gioco. Buon divertimento!"
+    if (Test-Job 'upd') { return }
+    $lblVerAvail.Text = 'controllo...'
+    Start-Bg 'upd' { param($u) Get-RemoteManifest $u } @(Get-UpdateBase) {
+        param($r)
+        $script:updChecked = $true
+        $script:remote = $r
+        if (-not $r) {
+            $lblVerAvail.Text = 'non raggiungibile'
+            $lblUpdInfo.Text = 'GitHub non risponde: controlla la connessione o l''indirizzo degli aggiornamenti.'
+            if (-not $silent) { Toast 'Controllo aggiornamenti non riuscito' 'GitHub non risponde.' 'warn' 'err' }
+        } else {
+            $lblVerAvail.Text = [string]$r.version
+            if (Test-NewerVersion $r.version $AppVersion) {
+                $lblUpdInfo.Text = "C'è la versione $($r.version)." + $(if ($r.notes) { ' Novità: ' + [string]$r.notes } else { '' })
+                Write-Event "Disponibile Stellar $($r.version)" 'act'
+                if ($script:state -eq 'ready') { Ask-Update } else { Toast "Stellar $($r.version) disponibile" 'Te lo chiedo a fine partita.' 'info' 'update' }
+            } else {
+                $lblUpdInfo.Text = 'Hai già la versione più recente.'
+                if (-not $silent) { Toast 'Nessun aggiornamento' "La $AppVersion è la più recente." 'ok' 'update' }
             }
         }
-        'running' {
-            if (-not (Get-Process -Id $script:curPid -ErrorAction SilentlyContinue)) { Finish-Game "Gioco chiuso. Pronto." }
-        }
+        Update-UpdateCard
     }
-})
-
-# ---------- Pulsanti ----------
-$btnStart.Add_Click({ Start-Game $script:selected $true })
-$btnPlain.Add_Click({ Start-Game $script:selected $false })
-
-$btnProfMax.Add_Click({
-    $chkClose.IsChecked = $true; $chkLower.IsChecked = $true; $chkRam.IsChecked = $true
-    $chkGameMode.IsChecked = $true; $chkDvr.IsChecked = $true; $chkPower.IsChecked = $true
-    Update-Score; Save-Settings
-    Log "Profilo massime prestazioni applicato"
-})
-$btnProfBal.Add_Click({
-    $chkClose.IsChecked = $false; $chkLower.IsChecked = $true; $chkRam.IsChecked = $false
-    $chkGameMode.IsChecked = $true; $chkDvr.IsChecked = $false; $chkPower.IsChecked = $true
-    Update-Score; Save-Settings
-    Log "Profilo equilibrato applicato"
-})
-$btnSave.Add_Click({ Save-Settings; Log "Impostazioni salvate" })
-$chkLed.Add_Click({ Update-Led; Save-Settings })
-
-# Libreria
-$btnScan.Add_Click({ Scan-Library })
-$btnSteamLink.Add_Click({ Connect-Steam })
-$txtSearch.Add_TextChanged({ Render-Library })
-foreach ($fb in @($fAll, $fFav, $fInst, $fSteam, $fEpic, $fXbox, $fGog, $fManual)) {
-    $fb.Add_Click({ param($s, $e) $script:filter = $s.Tag; Render-Library })
 }
-$btnAddGame.Add_Click({
-    $dlg = New-Object Microsoft.Win32.OpenFileDialog
-    $dlg.Filter = "Programmi (*.exe)|*.exe"
-    $dlg.Title = "Scegli l'eseguibile del gioco"
-    if ($dlg.ShowDialog()) {
-        $name = [IO.Path]::GetFileNameWithoutExtension($dlg.FileName)
-        $g = [pscustomobject]@{ Id = 'manual:' + $dlg.FileName.ToLower(); Name = $name; Source = 'Manuale'
-                                Launch = $dlg.FileName; Process = $name; Dir = (Split-Path $dlg.FileName) }
-        $script:manual = @(@($script:manual) | Where-Object { $_ -and $_.Id -ne $g.Id }) + @($g)
-        Save-Library; Rebuild-Library; Render-Library
-        Select-Game $g
-        Log "Gioco aggiunto: $name"
+function Ask-Update {
+    $r = $script:remote
+    if (-not $r -or -not (Test-NewerVersion $r.version $AppVersion)) { return }
+    $txt = "È disponibile la versione $($r.version) (hai la $AppVersion)."
+    if ($r.notes) { $txt += "`r`n`r`n" + [string]$r.notes }
+    $txt += "`r`n`r`nPrima di installare salvo una copia della versione attuale: se qualcosa va storto si torna indietro con un clic."
+    Show-Dialog 'Aggiornare Stellar?' $txt 'Aggiorna' { Do-Update } $null 'Più tardi'
+}
+function Do-Update {
+    if ($script:state -ne 'ready') { Toast 'Aggiornamento rimandato' 'Si fa a gioco chiuso.' 'info'; return }
+    $r = $script:remote
+    if (-not $r) { Check-Update $false; return }
+    $lblUpdInfo.Text = "Scarico la versione $($r.version)..."
+    Toast 'Aggiornamento in corso' 'Scarico e controllo i file.' 'info' 'update'
+    Write-Event "Scarico Stellar $($r.version)" 'act'
+    Start-Bg 'upd-dl' {
+        param($base, $m, $from)
+        $d = Invoke-DownloadUpdate $base $m
+        if (-not $d.Ok) { return $d }
+        $i = Install-UpdateFiles $d.Dir $d.Files $from
+        Remove-Item -LiteralPath $d.Dir -Recurse -Force -ErrorAction SilentlyContinue
+        $i.Version = $d.Version
+        return $i
+    } @((Get-UpdateBase), $r, $AppVersion) {
+        param($x) Finish-Update $x
     }
+}
+function Finish-Update($x) {
+    if ($x -and $x.Ok) {
+        Write-Event "Installata la versione $($x.Version). Copia della precedente: $($x.Backup)" 'ok'
+        $lblUpdInfo.Text = "Versione $($x.Version) installata. Riavvio necessario."
+        Show-Dialog 'Aggiornamento completato' "Stellar $($x.Version) è installato. Lo riavvio adesso?" 'Riavvia' { Restart-App } $null 'Dopo'
+    } else {
+        $err = $(if ($x) { [string]$x.Error } else { 'errore sconosciuto' })
+        Write-Event "Aggiornamento non riuscito: $err. Il programma non è stato cambiato." 'err'
+        $lblUpdInfo.Text = "Aggiornamento non riuscito: $err"
+        Toast 'Aggiornamento non riuscito' 'Il programma è rimasto com''era.' 'err' 'err'
+    }
+}
+function Update-FromDownload {
+    if ($script:state -ne 'ready') { Toast 'Chiudi prima il gioco' '' 'warn'; return }
+    $lblUpdInfo.Text = 'Cerco nella cartella Download...'
+    Start-Bg 'upd-file' {
+        $f = Find-DownloadUpdate
+        if (-not $f) { return @{ Ok = $false; Error = 'none' } }
+        $x = Expand-DownloadUpdate $f
+        $x.File = $f.Name; $x.When = $f.LastWriteTime
+        return $x
+    } @() {
+        param($x)
+        if (-not $x -or -not $x.Ok) {
+            if ($x -and $x.Error -eq 'none') { $lblUpdInfo.Text = ''; Show-Dialog 'Nessun file trovato' "Nella cartella Download non c'è uno ZIP di Stellar (scaricato da GitHub con Code, Download ZIP) né un file Stellar_Launcher.ps1." '-' $null $null 'Chiudi' }
+            else { $lblUpdInfo.Text = 'File non valido: ' + $(if ($x) { $x.Error } else { '' }); Toast 'File non valido' $(if ($x) { [string]$x.Error } else { '' }) 'err' 'err' }
+            return
+        }
+        $script:dlUpd = $x
+        $note = $(if ($x.Version -ne '?' -and -not (Test-NewerVersion $x.Version $AppVersion)) { "`r`n`r`nAttenzione: non è più nuova di quella che hai ($AppVersion)." } else { '' })
+        Show-Dialog 'Aggiornare da Download?' ("Trovato {0} del {1}, versione {2}. File controllati: {3}.{4}`r`n`r`nPrima salvo una copia della versione attuale." -f $x.File, $x.When.ToString('d/M/yyyy HH:mm'), $x.Version, (@($x.Files) -join ', '), $note) 'Installa' {
+            $x = $script:dlUpd
+            Start-Bg 'upd-inst' { param($d, $f, $from, $tmp) $i = Install-UpdateFiles $d $f $from; Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue; $i } @($x.Dir, @($x.Files), $AppVersion, $x.Tmp) {
+                param($i) if ($i) { $i.Version = $script:dlUpd.Version }; Finish-Update $i
+            }
+        } $null
+    }
+}
+function Show-Rollback {
+    if ($script:state -ne 'ready') { Toast 'Chiudi prima il gioco' '' 'warn'; return }
+    $list = @(Get-UpdateBackups | Select-Object -First 3)
+    $old = Join-Path $AppDir 'Stellar_Launcher.ps1.bak'
+    if ($list.Count -eq 0 -and -not (Test-Path -LiteralPath $old)) { Show-Dialog 'Nessuna versione precedente' 'Le copie si creano a ogni aggiornamento: per ora non ce ne sono.' '-' $null $null 'Chiudi'; return }
+    Show-Dialog 'Tornare a una versione precedente?' 'Scegli la versione. I tuoi dati non cambiano; Stellar si riavvia.' '-' $null $null 'Annulla'
+    foreach ($b in $list) {
+        $btn = New-Object Windows.Controls.Button; $btn.Style = $win.Resources['BtnSmall']; $btn.HorizontalAlignment = 'Stretch'; $btn.Margin = '0,0,0,6'
+        $btn.Content = ("Versione {0}, copia del {1}" -f $(if ($b.Version) { $b.Version } else { '?' }), $b.Date.ToString('d/M/yyyy HH:mm'))
+        $btn.Tag = $b.Dir
+        $btn.Add_Click({ param($s, $e)
+            Close-Dialog
+            if (Restore-UpdateBackup $s.Tag) { Write-Log "Rollback da $($s.Tag)" 'ok'; Restart-App } else { Toast 'Ripristino non riuscito' 'Alcuni file non si possono sovrascrivere.' 'err' 'err' }
+        })
+        [void]$dlgBody.Children.Add($btn)
+    }
+    if ($list.Count -eq 0) {
+        $btn = New-Object Windows.Controls.Button; $btn.Style = $win.Resources['BtnSmall']; $btn.HorizontalAlignment = 'Stretch'
+        $btn.Content = 'Versione 2.x salvata dal vecchio aggiornamento'
+        $btn.Add_Click({
+            Close-Dialog
+            try { Copy-Item -LiteralPath (Join-Path $AppDir 'Stellar_Launcher.ps1.bak') (Join-Path $AppDir 'Stellar_Launcher.ps1') -Force -ErrorAction Stop; Restart-App }
+            catch { Toast 'Ripristino non riuscito' ([string]$_) 'err' 'err' }
+        })
+        [void]$dlgBody.Children.Add($btn)
+    }
+}
+function Restart-App {
+    try {
+        $args2 = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Restart' -f (Join-Path $AppDir 'Stellar_Launcher.ps1')
+        Start-Process powershell.exe -ArgumentList $args2 -WindowStyle Hidden
+    } catch { Toast 'Riavvio non riuscito' 'Chiudi e riapri Stellar a mano.' 'err'; return }
+    $script:skipCloseAsk = $true
+    $win.Close()
+}
+
+# ---------------------------------------------------------------- IMPOSTAZIONI
+function Add-SetRow($panel, $title, $desc, $checked, [scriptblock]$onClick, $last) {
+    $r = New-SwitchRow $title $desc $checked $null $onClick $last
+    [void]$panel.Children.Add($r.Row)
+    return $r.Switch
+}
+function New-ChipRow($panel, $items, $current, [scriptblock]$onClick) {
+    $panel.Children.Clear()
+    foreach ($it in $items) {
+        $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources['Chip']; $b.Content = $it[1]; $b.Tag = $it[0]
+        Set-Chip $b ($it[0] -eq $current)
+        $b.Add_Click($onClick)
+        [void]$panel.Children.Add($b)
+    }
+}
+function Refresh-SettingsPage {
+    # Generale
+    $spSetGeneral.Children.Clear()
+    [void](Add-SetRow $spSetGeneral 'Avvia con Windows' 'Stellar si apre da solo quando accendi il PC.' (Get-Autostart) {
+        param($s, $e)
+        $on = [bool]$s.IsChecked
+        if (Set-Autostart $on $script:cfg.startMin) { $script:cfg.autostart = $on; Save-Config; Write-Event $(if ($on) { 'Avvio con Windows attivato' } else { 'Avvio con Windows disattivato' }) 'ok' }
+        else { $s.IsChecked = -not $on; Toast 'Impostazione non salvata' 'Windows non ha permesso la modifica.' 'err' 'err' }
+    })
+    [void](Add-SetRow $spSetGeneral 'Apri ridotto a icona' 'Quando parte con Windows resta nella barra delle applicazioni.' $script:cfg.startMin {
+        param($s, $e) $script:cfg.startMin = [bool]$s.IsChecked; Save-Config
+        if (Get-Autostart) { [void](Set-Autostart $true $script:cfg.startMin) }
+    })
+    [void](Add-SetRow $spSetGeneral 'Riduci a icona quando parte il gioco' 'Stellar si fa piccolo e usa meno risorse mentre giochi.' $script:cfg.minimizeOnGame { param($s, $e) $script:cfg.minimizeOnGame = [bool]$s.IsChecked; Save-Config })
+    foreach ($n in @(@('ok', 'Notifiche di operazioni riuscite', 'Pulizie, backup, profili applicati.'), @('game', 'Notifiche di gioco', 'Inizio e fine sessione, ore giocate.'), @('update', 'Notifiche aggiornamenti', 'Nuove versioni di Stellar.'), @('err', 'Notifiche di errori', 'Quando qualcosa non riesce. Consigliato acceso.'))) {
+        $sw = Add-SetRow $spSetGeneral $n[1] $n[2] $script:cfg.notify[$n[0]] { param($s, $e) $script:cfg.notify[$s.Tag] = [bool]$s.IsChecked; Save-Config }
+        $sw.Tag = $n[0]
+    }
+    $lang = New-Object Windows.Controls.StackPanel; $lang.Margin = '12,12,12,12'
+    [void]$lang.Children.Add((New-Text 'Lingua' 14 '#FFFFFF' 'SemiBold'))
+    $lt = New-Text 'Italiano. Altre lingue non sono ancora tradotte.' 12 '#AFA3C7'; $lt.Margin = '0,3,0,0'; [void]$lang.Children.Add($lt)
+    [void]$spSetGeneral.Children.Add($lang)
+
+    # Aspetto
+    $wpThemes.Children.Clear()
+    foreach ($k in @('viola', 'blu', 'rosso', 'verde')) {
+        $t = $Themes[$k]
+        $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources['Tile']; $b.Width = 120; $b.Height = 74; $b.Margin = '0,0,10,0'; $b.Tag = $k
+        $sp = New-Object Windows.Controls.StackPanel; $sp.HorizontalAlignment = 'Center'; $sp.VerticalAlignment = 'Center'
+        $el = New-Object Windows.Shapes.Ellipse; $el.Width = 26; $el.Height = 26; $el.Fill = New-Grad $t.Acc $t.Acl; $el.Margin = '0,0,0,6'
+        if ($k -eq $script:cfg.theme) { $el.Stroke = Brush '#FFFFFF'; $el.StrokeThickness = 2 }
+        [void]$sp.Children.Add($el)
+        $tx = New-Text ((Get-Culture).TextInfo.ToTitleCase($k)) 12 $(if ($k -eq $script:cfg.theme) { '#FFFFFF' } else { '#AFA3C7' }); $tx.HorizontalAlignment = 'Center'
+        [void]$sp.Children.Add($tx)
+        $b.Content = $sp
+        $b.Add_Click({ param($s, $e)
+            if ($s.Tag -eq $script:cfg.theme) { return }
+            $script:cfg.theme = $s.Tag; Save-Config; Refresh-SettingsPage
+            Show-Dialog 'Tema cambiato' 'Il nuovo colore si vede dopo il riavvio di Stellar (due secondi).' 'Riavvia ora' { Restart-App } $null 'Dopo'
+        })
+        [void]$wpThemes.Children.Add($b)
+    }
+    New-ChipRow $wpGlow @(@('spenta', 'Spento'), @('bassa', 'Basso'), @('media', 'Medio'), @('alta', 'Alto')) ([string]$script:cfg.glow) {
+        param($s, $e)
+        $script:cfg.glow = $s.Tag; Save-Config
+        $g = switch ($s.Tag) { 'spenta' { @(0, 0) } 'bassa' { @(0.3, 12) } 'alta' { @(0.85, 30) } default { @(0.55, 22) } }
+        try { $glow.Effect.Opacity = $g[0]; $glow.Effect.BlurRadius = $g[1] } catch {}
+        Refresh-SettingsPage
+    }
+    $spSetLook.Children.Clear()
+    [void](Add-SetRow $spSetLook 'Animazioni' 'Transizioni, effetti al passaggio del mouse e onde al clic. Spente, Stellar è più leggero sui PC lenti.' $script:cfg.anim {
+        param($s, $e) $script:cfg.anim = [bool]$s.IsChecked; Save-Config; Update-Led
+        Toast 'Animazioni' 'Alcuni effetti cambiano del tutto al prossimo riavvio.' 'info'
+    })
+    [void](Add-SetRow $spSetLook 'Bordo luminoso' 'Una luce che gira lungo il bordo della finestra in 7 secondi. Si ferma da sola durante il gioco e quando Stellar non è in primo piano.' $script:cfg.led {
+        param($s, $e) $script:cfg.led = [bool]$s.IsChecked; Save-Config; Update-Led
+    } $true)
+
+    # Finestra
+    New-ChipRow $wpWinMode @(@('normal', 'Normale'), @('max', 'Ingrandita'), @('compact', 'Compatta')) ([string]$script:cfg.windowMode) {
+        param($s, $e) $script:cfg.windowMode = $s.Tag; Save-Config; Apply-WindowMode $s.Tag; Refresh-SettingsPage
+    }
+
+    # Giochi
+    $n = @($script:Library).Count
+    $when = Parse-Date $script:lib.scannedAt
+    $lblScanInfo.Text = ("{0} giochi in libreria{1}." -f $n, $(if ($when) { ', ultima ricerca ' + (Fmt-Ago $when) + $(if ($script:lib.scanMs) { " ({0:N1} s)" -f ($script:lib.scanMs / 1000) } else { '' }) } else { '' }))
+    $spPaths.Children.Clear()
+    $auto = @()
+    $sr = Get-SteamRoot; if ($sr) { foreach ($d in @(Get-SteamLibDirs $sr)) { $auto += @(, @('Steam', $d)) } }
+    foreach ($p in $auto) { [void]$spPaths.Children.Add((New-PathRow $p[0] $p[1] $false)) }
+    [void]$spPaths.Children.Add((New-PathRow 'Epic, GOG, Xbox' 'letti dai rispettivi programmi' $false))
+    foreach ($d in @($script:cfg.extraDirs)) { if ($d) { [void]$spPaths.Children.Add((New-PathRow 'Tua cartella' $d $true)) } }
+    $spSetGames.Children.Clear()
+    [void]$spSetGames.Children.Add((New-Text 'Ottimizzazioni predefinite all''avvio' 14 '#FFFFFF' 'SemiBold'))
+    $pd = New-Text 'Il pulsante Avvia ottimizzato usa questo profilo, salvo i giochi a cui ne hai dato uno diverso.' 12 '#AFA3C7'; $pd.TextWrapping = 'Wrap'; $pd.Margin = '0,3,0,8'
+    [void]$spSetGames.Children.Add($pd)
+    $wp = New-Object Windows.Controls.WrapPanel; $wp.Margin = '0,0,0,8'
+    New-ChipRow $wp @(@('max', 'Massime prestazioni'), @('bal', 'Equilibrato'), @('custom', 'Come la pagina Ottimizzazioni')) ([string]$script:cfg.profile) {
+        param($s, $e) if ($s.Tag -eq 'custom') { $script:cfg.profile = 'custom'; Save-Config; Update-ProfileCards; Update-Hero; Refresh-SettingsPage } else { Apply-Profile $s.Tag; Refresh-SettingsPage }
+    }
+    [void]$spSetGames.Children.Add($wp)
+    $g2 = New-Object Windows.Controls.StackPanel; $g2.Margin = '-12,0,-12,0'
+    [void](Add-SetRow $g2 'Riapri i programmi chiusi a fine partita' 'Quelli che Stellar ha chiuso per il gioco tornano aperti quando esci.' $script:cfg.opt.reopen { param($s, $e) $script:cfg.opt.reopen = [bool]$s.IsChecked; Save-Config })
+    [void](Add-SetRow $g2 'Misura gli FPS da sola' 'Se PresentMon è presente, la misura parte con il gioco (Windows chiede il permesso ogni volta).' $script:cfg.fpsAuto { param($s, $e) $script:cfg.fpsAuto = [bool]$s.IsChecked; Save-Config } $true)
+    [void]$spSetGames.Children.Add($g2)
+
+    # Aggiornamenti
+    $lblVerInst.Text = $AppVersion
+    if ($script:remote) { $lblVerAvail.Text = [string]$script:remote.version }
+    $chkAutoUpdate.IsChecked = [bool]$script:cfg.autoUpdate
+    $txtUpdateUrl.Text = Get-UpdateBase
+    $nb = @(Get-UpdateBackups).Count
+    $btnRollback.IsEnabled = ($nb -gt 0 -or (Test-Path -LiteralPath (Join-Path $AppDir 'Stellar_Launcher.ps1.bak')))
+
+    # Backup e informazioni
+    Update-BackupLabels
+    $u = $script:cfg.usage
+    $lblUsage.Text = ("Aperto {0} volte, {1} giochi avviati da Stellar. Ultima apertura in {2:N1} secondi (media {3:N1}). Dati in {4}." -f $u.opens, $u.launches, ($u.lastOpenMs / 1000), ($u.avgOpenMs / 1000), $DataDir)
+}
+function New-PathRow($kind, $path, $removable) {
+    $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,0,0,6'
+    Add-Cols $gr @('110', '*', 'Auto')
+    [void]$gr.Children.Add((New-Text $kind 12 '#AFA3C7'))
+    $t = New-Text $path 12 '#FFFFFF'; $t.TextTrimming = 'CharacterEllipsis'; $t.ToolTip = $path
+    [void]$gr.Children.Add((Set-Col $t 1))
+    if ($removable) {
+        $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources['BtnLink']; $b.Content = 'Rimuovi'; $b.Tag = $path
+        $b.Add_Click({ param($s, $e)
+            $script:cfg.extraDirs = @(@($script:cfg.extraDirs) | Where-Object { $_ -and $_ -ne $s.Tag }); Save-Config
+            Refresh-SettingsPage; Start-Scan $true
+        })
+        [void]$gr.Children.Add((Set-Col $b 2))
+    }
+    return $gr
+}
+function Add-ScanDir {
+    $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+    $fb.Description = 'Cartella che contiene giochi (una sottocartella per gioco)'
+    if ($fb.ShowDialog() -ne 'OK') { return }
+    $d = $fb.SelectedPath
+    if (@($script:cfg.extraDirs) -contains $d) { return }
+    if ($d.Length -le 3) { Toast 'Cartella troppo grande' 'Scegli la cartella dei giochi, non un disco intero.' 'warn'; return }
+    $script:cfg.extraDirs = @(@($script:cfg.extraDirs) | Where-Object { $_ }) + @($d); Save-Config
+    Refresh-SettingsPage
+    Start-Scan $true
+}
+
+# ---------------------------------------------------------------- FINESTRA: ingrandita, normale, compatta
+$script:compact = $false
+function Set-Compact($on) {
+    $script:compact = [bool]$on
+    $colSide.Width = New-Object Windows.GridLength $(if ($on) { 78 } else { 232 })
+    $vis = $(if ($on) { 'Collapsed' } else { 'Visible' })
+    $logoText.Visibility = $vis; $profileText.Visibility = $vis
+    foreach ($k in $PageKeys) { try { $sp = $Navs[$k].Content; if ($sp.Children.Count -gt 1) { $sp.Children[1].Visibility = $vis } } catch {} }
+    $homeRight.Width = New-Object Windows.GridLength $(if ($on) { 0 } else { 300 })
+    $homeGap.Width = New-Object Windows.GridLength $(if ($on) { 0 } else { 18 })
+    $homeRightCol.Visibility = $vis
+    $win.MinWidth = $(if ($on) { 860 } else { 1080 })
+}
+function Apply-WindowMode($m) {
+    switch ($m) {
+        'compact' { if ($win.WindowState -eq 'Maximized') { $win.WindowState = 'Normal' }; Set-Compact $true; $win.Width = 940; $win.Height = 720 }
+        'max'     { Set-Compact $false; Set-Max $true }
+        default   { Set-Compact $false; if ($win.WindowState -eq 'Maximized') { $win.WindowState = 'Normal' }; if ($win.Width -lt 1080) { $win.Width = 1320; $win.Height = 840 } }
+    }
+}
+# Ingrandita senza coprire la barra delle applicazioni, sullo schermo dove si trova la finestra
+function Set-Max($on) {
+    if ($on) {
+        try {
+            $h = (New-Object Windows.Interop.WindowInteropHelper $win).Handle
+            $wa = [System.Windows.Forms.Screen]::FromHandle($h).WorkingArea
+            $src = [Windows.PresentationSource]::FromVisual($win)
+            $sx = 1.0; $sy = 1.0
+            if ($src) { $sx = $src.CompositionTarget.TransformToDevice.M11; $sy = $src.CompositionTarget.TransformToDevice.M22 }
+            $win.MaxWidth = $wa.Width / $sx + 2; $win.MaxHeight = $wa.Height / $sy + 2
+        } catch {}
+        $win.WindowState = 'Maximized'
+    } else { $win.WindowState = 'Normal' }
+}
+function Toggle-Max { Set-Max ($win.WindowState -ne 'Maximized') }
+$win.Add_StateChanged({
+    $max = ($win.WindowState -eq 'Maximized')
+    $rootGrid.Margin = $(if ($max) { '0' } else { '12' })
+    $r = $(if ($max) { 0 } else { 22 })
+    $frame.CornerRadius = $r; $glow.CornerRadius = $r; $ledBorder.CornerRadius = $r
+    $sidebar.CornerRadius = New-Object Windows.CornerRadius $r, 0, 0, $r
+    $btnMax.Content = $(if ($max) { Ico 0xE923 } else { Ico 0xE922 })
+    $btnMax.ToolTip = $(if ($max) { 'Ripristina' } else { 'Ingrandisci' })
+    if (-not $max) { $win.MaxWidth = [double]::PositiveInfinity; $win.MaxHeight = [double]::PositiveInfinity }
+    Update-Timers
 })
-$btnRemoveGame.Add_Click({ Remove-Manual $script:selected })
-$btnOwned.Add_Click({ Get-SteamOwned })
-foreach ($sb in @($sName, $sRecent, $sHours)) { $sb.Add_Click({ param($s, $e) $script:sort = $s.Tag; Save-Settings; Render-Library }) }
-foreach ($vb in @($vGrid, $vList)) { $vb.Add_Click({ param($s, $e) $script:view = $s.Tag; Save-Settings; Render-Library }) }
-$btnGoOpt.Add_Click({ Show-Panel 'Opt' })
-$btnOptAll.Add_Click({ Show-Panel 'Opt' })
-$btnStatLib.Add_Click({ Show-Panel 'Lib' })
-$btnStatHours.Add_Click({ $script:sort = 'Ore'; Save-Settings; Show-Panel 'Lib' })
-$heroStars.Add_SizeChanged({ Draw-Stars })
+function Start-Drag($e) {
+    if ($e.ChangedButton -ne 'Left') { return }
+    if ($e.ClickCount -eq 2) { Toggle-Max; return }
+    if ($win.WindowState -eq 'Maximized') {
+        # trascinando una finestra ingrandita torna normale sotto il mouse
+        $pt = $e.GetPosition($win); $ratio = $pt.X / [math]::Max(1, $win.ActualWidth)
+        $scr = $win.PointToScreen($pt)
+        $src = [Windows.PresentationSource]::FromVisual($win); $sx = 1.0; $sy = 1.0
+        if ($src) { $sx = $src.CompositionTarget.TransformToDevice.M11; $sy = $src.CompositionTarget.TransformToDevice.M22 }
+        $win.WindowState = 'Normal'
+        $win.Left = $scr.X / $sx - $win.Width * $ratio; $win.Top = $scr.Y / $sy - 20
+    }
+    try { $win.DragMove() } catch {}
+}
+$topBar.Add_MouseLeftButtonDown({ param($s, $e) if ($e.OriginalSource -is [Windows.Controls.Grid] -or $e.OriginalSource -is [Windows.Controls.TextBlock] -or $e.OriginalSource -is [Windows.Controls.StackPanel]) { Start-Drag $e } })
+$logoArea.Add_MouseLeftButtonDown({ param($s, $e) Start-Drag $e })
+
+# ---------------------------------------------------------------- CRONOLOGIA E STATISTICHE AVANZATE
+function Show-History {
+    Show-Dialog 'Cronologia di gioco' '' '-' $null $null 'Chiudi' $true
+    $all = @($script:sessions)
+    $tot = [double]$script:stats.total
+    $avg = $(if ($all.Count) { ($all | ForEach-Object { [double]$_.sec } | Measure-Object -Average).Average } else { 0 })
+    $longest = $(if ($all.Count) { ($all | ForEach-Object { [double]$_.sec } | Measure-Object -Maximum).Maximum } else { 0 })
+    $opt = @($all | Where-Object { $_.opt }).Count
+    $strip = New-Object Windows.Controls.Grid; $strip.Margin = '0,0,0,18'
+    Add-Cols $strip @('*', '*', '*', '*')
+    $i = 0
+    foreach ($kv in @(@('ore totali', (Fmt-Hours $tot)), @('sessioni', [string]$all.Count), @('durata media', (Fmt-Dur $avg)), @('la più lunga', (Fmt-Dur $longest)))) {
+        $sp = New-Object Windows.Controls.StackPanel
+        $b = New-Text $kv[1] 24 '#FFFFFF' 'SemiBold'; $b.FontFamily = $win.Resources['Disp']
+        [void]$sp.Children.Add($b); [void]$sp.Children.Add((New-Text $kv[0] 11 '#AFA3C7'))
+        [void]$strip.Children.Add((Set-Col $sp $i)); $i++
+    }
+    [void]$dlgBody.Children.Add($strip)
+    # ultimi 7 giorni
+    [void]$dlgBody.Children.Add((New-Text 'ultimi 7 giorni' 12 '#AFA3C7'))
+    $days = @{}
+    foreach ($s in $all) { $d = Parse-Date $s.start; if ($d) { $k = $d.Date.ToString('yyyyMMdd'); $days[$k] = [double]$days[$k] + [double]$s.sec } }
+    $chart = New-Object Windows.Controls.Grid; $chart.Height = 120; $chart.Margin = '0,8,0,18'
+    Add-Cols $chart @('*', '*', '*', '*', '*', '*', '*')
+    $vals = @(); for ($j = 6; $j -ge 0; $j--) { $vals += [double]$days[(Get-Date).Date.AddDays(-$j).ToString('yyyyMMdd')] }
+    $mx = [math]::Max(3600.0, ($vals | Measure-Object -Maximum).Maximum)
+    $it = [Globalization.CultureInfo]::GetCultureInfo('it-IT')
+    for ($j = 0; $j -lt 7; $j++) {
+        $col = New-Object Windows.Controls.Grid; $col.Margin = '6,0'
+        $rd1 = New-Object Windows.Controls.RowDefinition; $rd1.Height = New-Object Windows.GridLength 1, 'Star'; [void]$col.RowDefinitions.Add($rd1)
+        $rd2 = New-Object Windows.Controls.RowDefinition; $rd2.Height = [Windows.GridLength]::Auto; [void]$col.RowDefinitions.Add($rd2)
+        $bar = New-Object Windows.Controls.Border; $bar.CornerRadius = '6,6,2,2'; $bar.VerticalAlignment = 'Bottom'
+        $bar.Height = [math]::Max(3, 90 * $vals[$j] / $mx); $bar.Background = $(if ($vals[$j] -gt 0) { $win.Resources['AccGrad'] } else { Brush '#1D1828' })
+        $bar.ToolTip = $(if ($vals[$j] -gt 0) { Fmt-Dur $vals[$j] } else { 'nessuna sessione' })
+        [void]$col.Children.Add($bar)
+        $lb = New-Text ((Get-Date).Date.AddDays($j - 6).ToString('ddd', $it)) 11 '#7F739A'; $lb.HorizontalAlignment = 'Center'; $lb.Margin = '0,6,0,0'
+        [Windows.Controls.Grid]::SetRow($lb, 1); [void]$col.Children.Add($lb)
+        [void]$chart.Children.Add((Set-Col $col $j))
+    }
+    [void]$dlgBody.Children.Add($chart)
+    # per gioco
+    $two = New-Object Windows.Controls.Grid; Add-Cols $two @('*', '24', '*')
+    $left = New-Object Windows.Controls.StackPanel
+    [void]$left.Children.Add((New-Text 'giochi più giocati' 12 '#AFA3C7'))
+    $top = @($script:stats.games.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 6)
+    foreach ($kv in $top) {
+        $g = Find-Game $kv.Key
+        $nm = $(if ($g) { $g.Name } else { $s2 = @($all | Where-Object { $_.id -eq $kv.Key } | Select-Object -Last 1); if ($s2.Count) { $s2[0].name } else { $kv.Key } })
+        $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,8,0,0'; Add-Cols $gr @('*', 'Auto')
+        $t = New-Text $nm 13 '#FFFFFF'; $t.TextTrimming = 'CharacterEllipsis'; [void]$gr.Children.Add($t)
+        [void]$gr.Children.Add((Set-Col (New-Text (Fmt-Hours $kv.Value) 13 $script:T.Acl) 1))
+        [void]$left.Children.Add($gr)
+    }
+    if ($top.Count -eq 0) { [void]$left.Children.Add((New-Text 'Ancora niente.' 12 '#7F739A')) }
+    [void]$two.Children.Add($left)
+    $right = New-Object Windows.Controls.StackPanel
+    [void]$right.Children.Add((New-Text 'ultime sessioni' 12 '#AFA3C7'))
+    $last = @($all | Select-Object -Last 8); [array]::Reverse($last)
+    foreach ($s in $last) {
+        $d = Parse-Date $s.start
+        $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,8,0,0'; Add-Cols $gr @('*', 'Auto')
+        $sp = New-Object Windows.Controls.StackPanel
+        $t = New-Text $s.name 13 '#FFFFFF'; $t.TextTrimming = 'CharacterEllipsis'; [void]$sp.Children.Add($t)
+        $sub = $(if ($d) { $d.ToString('ddd d MMM, HH:mm', $it) } else { '' }) + $(if ($s.opt) { ', ottimizzato' } else { ', senza ottimizzazioni' }) + $(if ($s.fps) { (", {0:N0} FPS" -f $s.fps) } else { '' })
+        [void]$sp.Children.Add((New-Text $sub 11 '#7F739A'))
+        [void]$gr.Children.Add($sp)
+        [void]$gr.Children.Add((Set-Col (New-Text (Fmt-Dur $s.sec) 13 '#AFA3C7') 1))
+        [void]$right.Children.Add($gr)
+    }
+    if ($last.Count -eq 0) { [void]$right.Children.Add((New-Text 'Nessuna sessione registrata.' 12 '#7F739A')) }
+    [void]$two.Children.Add((Set-Col $right 2))
+    [void]$dlgBody.Children.Add($two)
+    $u = $script:cfg.usage
+    $foot = New-Text ("{0} sessioni su {1} avviate con le ottimizzazioni. Stellar aperto {2} volte, apertura media in {3:N1} secondi." -f $opt, $all.Count, $u.opens, ($u.avgOpenMs / 1000)) 11 '#7F739A'
+    $foot.Margin = '0,18,0,0'; $foot.TextWrapping = 'Wrap'
+    [void]$dlgBody.Children.Add($foot)
+}
+
+# ---------------------------------------------------------------- PANNELLI A COMPARSA: notifiche e impostazioni rapide
+function Close-Popups { $pnlNotif.Visibility = 'Collapsed'; $pnlQuick.Visibility = 'Collapsed'; $popScrim.Visibility = 'Collapsed' }
+function Open-Popup($p) {
+    $other = $(if ($p -eq $pnlNotif) { $pnlQuick } else { $pnlNotif })
+    $other.Visibility = 'Collapsed'
+    if ($p.Visibility -eq 'Visible') { Close-Popups; return }
+    $popScrim.Visibility = 'Visible'; $p.Visibility = 'Visible'
+    Anim $p $OpacityDP 1 150 0
+}
+function Build-Quick {
+    $spQuick.Children.Clear()
+    $items = @(
+        @('led', 'Bordo luminoso', { param($s, $e) $script:cfg.led = [bool]$s.IsChecked; Save-Config; Update-Led }),
+        @('anim', 'Animazioni', { param($s, $e) $script:cfg.anim = [bool]$s.IsChecked; Save-Config; Update-Led }),
+        @('minimizeOnGame', 'Riduci a icona in gioco', { param($s, $e) $script:cfg.minimizeOnGame = [bool]$s.IsChecked; Save-Config })
+    )
+    foreach ($it in $items) {
+        $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,0,0,10'; Add-Cols $gr @('*', 'Auto')
+        $t = New-Text $it[1] 13 '#FFFFFF'; $t.VerticalAlignment = 'Center'; [void]$gr.Children.Add($t)
+        $sw = New-Object Windows.Controls.CheckBox; $sw.Style = $win.Resources['Switch']; $sw.IsChecked = [bool]$script:cfg[$it[0]]
+        $sw.Add_Click($it[2])
+        [void]$gr.Children.Add((Set-Col $sw 1))
+        [void]$spQuick.Children.Add($gr)
+    }
+    $ok = $true; foreach ($v in $script:cfg.notify.Values) { if (-not $v) { $ok = $false } }
+    $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,0,0,12'; Add-Cols $gr @('*', 'Auto')
+    $t = New-Text 'Tutte le notifiche' 13 '#FFFFFF'; $t.VerticalAlignment = 'Center'; [void]$gr.Children.Add($t)
+    $sw = New-Object Windows.Controls.CheckBox; $sw.Style = $win.Resources['Switch']; $sw.IsChecked = $ok
+    $sw.Add_Click({ param($s, $e) foreach ($k in @($script:cfg.notify.Keys)) { $script:cfg.notify[$k] = [bool]$s.IsChecked }; Save-Config })
+    [void]$gr.Children.Add((Set-Col $sw 1))
+    [void]$spQuick.Children.Add($gr)
+    [void]$spQuick.Children.Add((New-Text 'profilo per Avvia ottimizzato' 11 '#AFA3C7'))
+    $wp = New-Object Windows.Controls.WrapPanel; $wp.Margin = '0,6,0,0'
+    New-ChipRow $wp @(@('max', 'Massime'), @('bal', 'Equilibrato')) ([string]$script:cfg.profile) { param($s, $e) Apply-Profile $s.Tag; Build-Quick }
+    [void]$spQuick.Children.Add($wp)
+}
+function Show-Profile {
+    Show-Dialog $(if ($script:cfg.steamName) { $script:cfg.steamName } else { 'Il tuo profilo' }) '' '-' $null $null 'Chiudi'
+    $u = $script:cfg.usage
+    $lines = @(
+        $(if ($script:cfg.steamLinked) { "Steam collegato: $($script:cfg.steamName)." } else { 'Steam non collegato: collegalo dalla Libreria per vedere copertine, ore e giochi del tuo account.' }),
+        ("Ore di gioco totali registrate da Stellar: {0}." -f (Fmt-Hours ([double]$script:stats.total))),
+        ("Sessioni: {0}. Giochi in libreria: {1}." -f @($script:sessions).Count, @($script:Library).Count),
+        ("Stellar aperto {0} volte, {1} giochi avviati." -f $u.opens, $u.launches)
+    )
+    foreach ($l in $lines) { $t = New-Text $l 13 '#FFFFFF'; $t.TextWrapping = 'Wrap'; $t.Margin = '0,0,0,8'; [void]$dlgBody.Children.Add($t) }
+    $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources['BtnSmallAcc']; $b.HorizontalAlignment = 'Left'
+    $b.Content = $(if ($script:cfg.steamLinked) { 'Aggiorna dati Steam' } else { 'Collega Steam' })
+    $b.Add_Click({ Close-Dialog; Connect-Steam })
+    [void]$dlgBody.Children.Add($b)
+}
+function Update-Online {
+    $on = $false; try { $on = [Net.NetworkInformation.NetworkInterface]::GetIsNetworkAvailable() } catch {}
+    $lblOnline.Text = $(if ($on) { 'Online' } else { 'Offline' })
+    $lblOnline.Foreground = Brush $(if ($on) { '#00D26A' } else { '#FF4D4D' })
+    $dotOnline.Fill = Brush $(if ($on) { '#00D26A' } else { '#FF4D4D' })
+    $lblUser.Text = $(if ($script:cfg.steamName) { $script:cfg.steamName } else { $env:USERNAME })
+    $lblAvatar.Text = ([string]$lblUser.Text).Substring(0, 1).ToUpper()
+}
+[Net.NetworkInformation.NetworkChange]::add_NetworkAvailabilityChanged({ try { $win.Dispatcher.BeginInvoke([Action]{ Update-Online }) | Out-Null } catch {} })
+
+# ---------------------------------------------------------------- COLLEGAMENTO DEI PULSANTI
+# Barra in alto
+$btnMin.Add_Click({ $win.WindowState = 'Minimized' })
+$btnMax.Add_Click({ Toggle-Max })
+$btnClose.Add_Click({ $win.Close() })
+$btnBell.Add_Click({ Render-NotifPanel; $script:unseen = 0; $bellBadge.Visibility = 'Collapsed'; Open-Popup $pnlNotif })
+$btnNotifClear.Add_Click({ $script:notifs.Clear(); Render-NotifPanel })
+$btnQuick.Add_Click({ Build-Quick; Open-Popup $pnlQuick })
+$btnQuickAll.Add_Click({ Close-Popups; Show-Page 'Set' })
+$popScrim.Add_MouseLeftButtonDown({ Close-Popups })
+$btnUpdIcon.Add_Click({ if ($script:remote -and (Test-NewerVersion $script:remote.version $AppVersion)) { Ask-Update } else { Show-Page 'Set'; Check-Update $false } })
+$profileBox.Add_MouseLeftButtonUp({ Show-Profile })
+# Home
+$btnChange.Add_Click({ Show-GamePicker })
 $heroPrev.Add_Click({ Move-Hero -1 })
 $heroNext.Add_Click({ Move-Hero 1 })
-$qsRam.Add_Click({ Click-Btn $btnRam })
-$qsTemp.Add_Click({ Click-Btn $btnTemp })
-$qsShader.Add_Click({ Click-Btn $btnShader })
-$qsPing.Add_Click({ Click-Btn $btnPing })
-$qsDns.Add_Click({ Click-Btn $btnDns })
-$qsTask.Add_Click({ Click-Btn $btnTask })
-$qsSteam.Add_Click({ Click-Btn $btnOpenSteam })
-$qsEpic.Add_Click({ Click-Btn $btnOpenEpic })
-$qsDiscord.Add_Click({ Click-Btn $btnOpenDiscord })
-$btnAccFriends.Add_Click({ Open-Uri 'steam://open/friends' 'Steam' })
-$btnAccChat.Add_Click({ Click-Btn $btnOpenDiscord })
-$barAdd.Add_Click({ Click-Btn $btnAddGame })
-$barDl.Add_Click({ Open-Uri 'steam://open/downloads' 'Steam' })
-$barFriends.Add_Click({ Open-Uri 'steam://open/friends' 'Steam' })
-foreach ($c in @($chkPower, $chkClose, $chkLower, $chkRam, $chkGameMode, $chkDvr)) { $c.Add_Click({ Update-Score; Save-Settings }) }
-$chkMouse.Add_Click({ Set-MouseAccel ([bool]$chkMouse.IsChecked); Update-Score })
-$chkTransp.Add_Click({ Set-Transp ([bool]$chkTransp.IsChecked); Update-Score })
-$chkAnim.Add_Click({ Set-Anim ([bool]$chkAnim.IsChecked); Update-Score })
+$btnStart.Add_Click({ Start-Game $script:selected $true })
+$btnPlain.Add_Click({ Start-Game $script:selected $false })
+$btnFav.Add_Click({ Toggle-Fav $script:selected; Update-Hero })
+$btnProfileHome.Add_Click({ Show-Page 'Lib'; Open-Detail $script:selected })
+$btnSeeAll.Add_Click({ Show-Page 'Lib' })
+$btnUpdHome.Add_Click({ Ask-Update })
+$btnHistory.Add_Click({ Show-History })
+$btnLogAll.Add_Click({ Render-NotifPanel; $script:unseen = 0; $bellBadge.Visibility = 'Collapsed'; Open-Popup $pnlNotif })
+$btnLaunchHide.Add_Click({ Hide-LaunchOverlay })
+# Libreria
+$txtSearch.Add_TextChanged({ $lblSearchHint.Visibility = $(if ($txtSearch.Text) { 'Collapsed' } else { 'Visible' }); $script:searchDue = Get-Date; After 220 { if (((Get-Date) - $script:searchDue).TotalMilliseconds -ge 200) { Render-Library } } })
+foreach ($b in @($sName, $sHours, $sRecent)) { $b.Add_Click({ param($s, $e) $script:cfg.sort = $s.Tag; Save-Soon; Render-Library }) }
+foreach ($b in @($vGrid, $vList)) { $b.Add_Click({ param($s, $e) $script:cfg.view = $s.Tag; Save-Soon; Render-Library }) }
+foreach ($b in @($fAll, $fFav, $fInst, $fSteam, $fEpic, $fGog, $fXbox, $fManual)) { $b.Add_Click({ param($s, $e) $script:cfg.filter = $s.Tag; Save-Soon; Render-Library }) }
+$btnScan.Add_Click({ Start-Scan $true })
+$btnAddGame.Add_Click({ Add-ManualGame })
+$btnOwned.Add_Click({ Get-SteamOwned })
+$btnSteamLink.Add_Click({ Connect-Steam })
+$btnDetailClose.Add_Click({ Close-Detail })
+$detailScrim.Add_MouseLeftButtonDown({ Close-Detail })
+$btnDStart.Add_Click({ $g = $script:libSel; Close-Detail; Start-Game $g $true })
+$btnDPlain.Add_Click({ $g = $script:libSel; Close-Detail; Start-Game $g $false })
+$btnDSelect.Add_Click({ Select-Game $script:libSel; Close-Detail; Show-Page 'Home' })
+$btnDFav.Add_Click({ Toggle-Fav $script:libSel; Fill-Detail $script:libSel })
+$btnDFolder.Add_Click({ Open-GameFolder $script:libSel })
+$btnDVerify.Add_Click({ $id = Get-SteamAppId $script:libSel; if ($id) { Open-Uri "steam://validate/$id" 'Steam' } elseif ($script:libSel.Source -eq 'Epic') { Open-Uri 'com.epicgames.launcher://library' 'Epic Games' } })
+$btnDStore.Add_Click({ $id = Get-SteamAppId $script:libSel; if ($id) { Open-Uri "steam://store/$id" 'Steam' "https://store.steampowered.com/app/$id" } elseif ($script:libSel.Source -eq 'Epic') { Open-Uri 'com.epicgames.launcher://store' 'Epic Games' 'https://store.epicgames.com' } })
+$btnDUninstall.Add_Click({ $g = $script:libSel; if ($g.Source -eq 'Manuale') { Close-Detail; Remove-Manual $g } else { Uninstall-Game $g } })
+# Ottimizzazioni
+$btnProfMax.Add_Click({ Apply-Profile 'max' })
+$btnProfBal.Add_Click({ Apply-Profile 'bal' })
+$btnProgPick.Add_Click({ Show-ProcPicker })
+$btnProgSave.Add_Click({ Save-ProgForm })
+$btnProgCancel.Add_Click({ $script:progEdit = -1; $txtProgName.Text = ''; $lblProgMsg.Text = ''; Render-ProgForm })
 $btnRestorePt.Add_Click({
-    $cmd = "Enable-ComputerRestore -Drive '$env:SystemDrive\'; Checkpoint-Computer -Description 'Stellar Launcher' -RestorePointType MODIFY_SETTINGS"
-    try {
-        Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$cmd`""
-        Log "Creo il punto di ripristino (ci vuole qualche minuto; Windows ne fa al massimo uno al giorno)."
-    } catch { Log "Punto di ripristino annullato." }
+    Show-Dialog 'Creare un punto di ripristino?' 'Windows chiede il permesso di amministratore. Ci vuole qualche minuto e Windows ne crea al massimo uno ogni 24 ore: se ne esiste già uno recente non ne fa un altro.' 'Crea' {
+        $cmd = "Enable-ComputerRestore -Drive '$env:SystemDrive\'; Checkpoint-Computer -Description 'Stellar Launcher' -RestorePointType MODIFY_SETTINGS"
+        try {
+            Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$cmd`""
+            Write-Event 'Richiesta di punto di ripristino inviata a Windows (controlla in Protezione sistema)' 'info'
+        } catch { Write-Event 'Punto di ripristino annullato' 'warn' }
+    } $null
 })
-$btnAllGames.Add_Click({ Show-Panel 'Lib' })
-$btnFav.Add_Click({ Toggle-Fav $script:selected })
-$btnGFolder.Add_Click({ Open-GameFolder $script:selected })
-$btnGVerify.Add_Click({ $id = Get-SteamAppId $script:selected; if ($id) { Open-Uri "steam://validate/$id" 'Steam' } })
-$btnGStore.Add_Click({ $id = Get-SteamAppId $script:selected; if ($id) { Open-Uri "steam://store/$id" 'Steam' } })
-$btnGUninstall.Add_Click({ Uninstall-Game $script:selected })
-foreach ($b in @($scSteamStore, $scSteamStore2))     { $b.Add_Click({ Open-Uri 'steam://store' 'Steam' }) }
-foreach ($b in @($scSteamFriends, $scSteamFriends2)) { $b.Add_Click({ Open-Uri 'steam://open/friends' 'Steam' }) }
-foreach ($b in @($scSteamDl, $scSteamDl2))           { $b.Add_Click({ Open-Uri 'steam://open/downloads' 'Steam' }) }
-$scSteamLib.Add_Click({ Open-Uri 'steam://open/games' 'Steam' })
-foreach ($b in @($scEpicStore, $scEpicStore2))       { $b.Add_Click({ Open-Uri 'com.epicgames.launcher://store' 'Epic Games' }) }
-foreach ($b in @($scEpicLib, $scEpicLib2))           { $b.Add_Click({ Open-Uri 'com.epicgames.launcher://library' 'Epic Games' }) }
-
-# Strumenti
-$btnRam.Add_Click({ $c = Trim-Ram; Log "RAM alleggerita su $c programmi"; Update-Stats; Refresh-Top })
-$btnTemp.Add_Click({
-    $r = [Windows.MessageBox]::Show("Elimino i file temporanei che non sono in uso?", "Pulizia", [Windows.MessageBoxButton]::YesNo, [Windows.MessageBoxImage]::Question)
-    if ($r -eq 'Yes') {
-        $n = 0
-        foreach ($f in (Get-ChildItem $env:TEMP -Force -ErrorAction SilentlyContinue)) {
-            try { Remove-Item $f.FullName -Recurse -Force -ErrorAction Stop; $n++ } catch {}
-        }
-        Log "File temporanei eliminati: $n elementi"
+$btnRestoreNow.Add_Click({
+    if ($script:state -ne 'ready') { return }
+    $o = Read-Json $StateFile
+    $st = $(if ($o) { ConvertTo-Hash $o } else { $null })
+    if (-not $st -or -not $st.restore) { Clear-RestoreState; Toast 'Niente da ripristinare' 'Le impostazioni sono già quelle di prima.' 'ok'; Update-ProfileCards; return }
+    Start-Bg 'restore' { param($r) Invoke-Restore $r $false; Clear-RestoreState; $true } @(, $st.restore) {
+        param($x) Update-ProfileCards; Toast 'Impostazioni ripristinate' 'Controlla il registro per i dettagli.' 'ok' 'ok'
     }
 })
-$btnShader.Add_Click({
-    $r = [Windows.MessageBox]::Show("Elimino la cache degli shader (DirectX e NVIDIA)? Il primo avvio dei giochi può essere un po' più lento, poi si ricrea da sola.", "Cache shader", [Windows.MessageBoxButton]::YesNo, [Windows.MessageBoxImage]::Question)
-    if ($r -eq 'Yes') {
-        $n = 0
-        foreach ($d in @("$env:LOCALAPPDATA\D3DSCache", "$env:LOCALAPPDATA\NVIDIA\DXCache", "$env:LOCALAPPDATA\NVIDIA\GLCache")) {
-            if (Test-Path $d) {
-                foreach ($f in (Get-ChildItem $d -Force -ErrorAction SilentlyContinue)) {
-                    try { Remove-Item $f.FullName -Recurse -Force -ErrorAction Stop; $n++ } catch {}
-                }
-            }
-        }
-        Log "Cache shader eliminata: $n elementi"
-    }
+# Strumenti, PC, FPS
+$btnTopRefresh.Add_Click({ Refresh-Top })
+$btnPcRefresh.Add_Click({ Load-PcInfo $true })
+$btnServices.Add_Click({ Start-Process 'services.msc' })
+$btnFpsStart.Add_Click({ Start-Fps })
+$btnFpsStop.Add_Click({ Stop-Fps $false })
+$btnFpsPick.Add_Click({
+    $dlg = New-Object Microsoft.Win32.OpenFileDialog
+    $dlg.Filter = 'PresentMon (PresentMon*.exe)|PresentMon*.exe|Programmi (*.exe)|*.exe'
+    $dlg.Title = 'Scegli PresentMon'
+    if ($dlg.ShowDialog()) { $script:cfg.presentMon = $dlg.FileName; Save-Config; Update-FpsPage; Write-Event "PresentMon impostato: $($dlg.FileName)" 'ok' }
 })
-$btnDns.Add_Click({ try { ipconfig /flushdns | Out-Null; Log "Cache DNS svuotata" } catch { Log "Impossibile svuotare la cache DNS" } })
-$btnPing.Add_Click({
-    Log "Test connessione in corso..."; Flush-UI
-    $a = Test-PingHost "1.1.1.1"; $b = Test-PingHost "8.8.8.8"
-    [void][Windows.MessageBox]::Show("$a`r`n$b`r`n`r`nSotto i 50 ms va bene per giocare online. Con valori alti o risposte mancanti prova il cavo di rete.", "Test connessione")
-    Log "Ping: $a"
-})
-$btnTask.Add_Click({ Start-Process taskmgr })
-$btnGfx.Add_Click({ try { Start-Process "ms-settings:display-advancedgraphics" } catch { Log "Impossibile aprire le impostazioni grafiche." } })
-$btnPlan.Add_Click({ try { Start-Process "control.exe" "powercfg.cpl" } catch {} })
-$btnDriver.Add_Click({ Start-Process "https://www.nvidia.com/Download/index.aspx" })
-$btnBfDir.Add_Click({
-    $d = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "Battlefield 6"
-    if (Test-Path $d) { Start-Process explorer.exe $d } else { Log "Cartella di Battlefield 6 non trovata (si crea al primo avvio)." }
-})
-$btnUpdate.Add_Click({
-    $dl  = Join-Path $env:USERPROFILE 'Downloads'
-    $cur = Join-Path $AppDir 'Stellar_Launcher.ps1'
-    $f = Get-ChildItem $dl -Filter 'Stellar_Launcher*.ps1' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if (-not $f) { Log "Nessun file Stellar_Launcher*.ps1 trovato nella cartella Download."; return }
-    if ((Get-FileHash $f.FullName).Hash -eq (Get-FileHash $cur).Hash) { Log "Sei già aggiornato: il file in Download è uguale a quello in uso."; return }
-    $errs = $null; $tok = $null
-    [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tok, [ref]$errs)
-    if ($errs.Count -gt 0 -or -not ((Get-Content $f.FullName -Raw -Encoding UTF8) -match 'Stellar Launcher')) {
-        Log "Il file in Download non sembra valido. Aggiornamento annullato."; return
-    }
-    $r = [Windows.MessageBox]::Show(("Trovato: {0}`r`nDel: {1}`r`n`r`nLo installo e riavvio Stellar? Tengo una copia di sicurezza del file attuale (.bak)." -f $f.Name, $f.LastWriteTime), "Aggiornamento", [Windows.MessageBoxButton]::YesNo, [Windows.MessageBoxImage]::Question)
-    if ($r -ne 'Yes') { return }
-    try {
-        Copy-Item $cur ($cur + '.bak') -Force
-        Copy-Item $f.FullName $cur -Force
-        Log "Aggiornato. Riavvio..."
-        $win.Close()
-        Start-Process wscript.exe ('"' + (Join-Path $AppDir 'Avvia_Stellar.vbs') + '"')
-    } catch { Log "Aggiornamento non riuscito: $_" }
-})
-$btnTop.Add_Click({ Refresh-Top })
-$btnSys.Add_Click({ Refresh-Sys })
-
-# Cloud e collegamenti
-$btnGfn.Add_Click({ Start-Process "https://play.geforcenow.com" })
-$btnXcloud.Add_Click({ Start-Process "https://www.xbox.com/play" })
-$btnLuna.Add_Click({ Start-Process "https://luna.amazon.com" })
-$btnCheckUpdate.Add_Click({ Check-Update $false })
-$btnOpenSteam.Add_Click({ try { Start-Process "steam://open/main" } catch { Log "Steam non trovato." } })
-$btnOpenEpic.Add_Click({ try { Start-Process "com.epicgames.launcher://" } catch { Log "Epic Games non trovato." } })
-$btnOpenXbox.Add_Click({ Start-Process "https://www.xbox.com/games" })
-$btnOpenDiscord.Add_Click({ try { Start-Process "discord://" } catch { Log "Discord non trovato." } })
-$btnOpenTwitch.Add_Click({ Start-Process "https://www.twitch.tv" })
+$btnFpsGet.Add_Click({ Start-Process 'https://github.com/GameTechDev/PresentMon/releases' })
+$btnAltGameBar.Add_Click({ Open-Uri 'ms-gamebar:' 'Xbox Game Bar' })
+$btnAltSteam.Add_Click({ Open-Uri 'steam://settings/ingame' 'Steam' })
+# Cloud e backup
+foreach ($b in @($btnBackup, $btnBackup2)) { $b.Add_Click({ [void](Create-Backup $false) }) }
+foreach ($b in @($btnRestore, $btnRestore2)) { $b.Add_Click({ Show-RestoreBackup }) }
+$btnBackupDir.Add_Click({ Pick-BackupDir })
 $btnOneDrive.Add_Click({
-    if ($env:OneDrive -and (Test-Path $env:OneDrive)) { Start-Process explorer.exe $env:OneDrive } else { Log "Cartella OneDrive non trovata." }
+    if ($env:OneDrive -and (Test-Path -LiteralPath $env:OneDrive)) {
+        Show-Dialog 'Backup su OneDrive' "Uso la cartella $env:OneDrive\StellarBackup per i backup? Così vanno anche nel cloud." 'Usa OneDrive' {
+            $script:cfg.backupDir = Join-Path $env:OneDrive 'StellarBackup'; Save-Config; Update-BackupLabels; Refresh-SettingsPage
+        } $null
+    } else { Start-Process 'https://onedrive.live.com' }
 })
-$btnBackup.Add_Click({
-    $fb = New-Object System.Windows.Forms.FolderBrowserDialog
-    $fb.Description = "Scegli dove salvare il backup (ad esempio una cartella di OneDrive)"
-    if ($fb.ShowDialog() -eq 'OK') {
-        Save-Settings; Save-Library; Save-Stats
-        $dest = Join-Path $fb.SelectedPath 'StellarBackup'
-        try {
-            New-Item -ItemType Directory -Force -Path $dest | Out-Null
-            foreach ($f in @($SettingsFile, $StatsFile, $LibFile)) { if (Test-Path $f) { Copy-Item $f $dest -Force } }
-            Log "Backup salvato in: $dest"
-        } catch { Log "Backup non riuscito." }
-    }
+# Impostazioni
+$btnSetScan.Add_Click({ Start-Scan $true })
+$btnAddDir.Add_Click({ Add-ScanDir })
+$chkAutoUpdate.Add_Click({ $script:cfg.autoUpdate = [bool]$chkAutoUpdate.IsChecked; Save-Config })
+$txtUpdateUrl.Add_LostFocus({
+    $u = $txtUpdateUrl.Text.Trim()
+    if ($u -and $u -notmatch '^https://') { Toast 'Indirizzo non valido' 'Deve iniziare con https://' 'warn'; $txtUpdateUrl.Text = Get-UpdateBase; return }
+    if ($u -ne [string]$script:cfg.updateUrl) { $script:cfg.updateUrl = $u; Save-Config }
 })
-$btnRestore.Add_Click({
-    $fb = New-Object System.Windows.Forms.FolderBrowserDialog
-    $fb.Description = "Scegli la cartella che contiene StellarBackup"
-    if ($fb.ShowDialog() -eq 'OK') {
-        $src = Join-Path $fb.SelectedPath 'StellarBackup'
-        if (-not (Test-Path $src)) { $src = $fb.SelectedPath }
-        $any = $false
-        try {
-            foreach ($n in 'settings.json', 'stats.json', 'library.json') {
-                $f = Join-Path $src $n
-                if (Test-Path $f) { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null; Copy-Item $f $DataDir -Force; $any = $true }
-            }
-        } catch {}
-        if ($any) {
-            $script:gameSec = @{}; $script:totalSec = 0.0
-            Load-Stats; Load-Library; Load-Settings
-            Select-Game $script:selected
-            Log "Backup importato"
-        } else { Log "Nessun backup trovato in quella cartella." }
-    }
-})
+$btnCheckUpdate.Add_Click({ Check-Update $false })
+$btnUpdDownload.Add_Click({ Update-FromDownload })
+$btnRollback.Add_Click({ Show-Rollback })
+$btnOpenLog.Add_Click({ if (Test-Path -LiteralPath $LogFile) { Start-Process notepad.exe ('"' + $LogFile + '"') } })
+$btnOpenData.Add_Click({ Start-Process explorer.exe ('"' + $DataDir + '"') })
 
-# Barra e navigazione
-$navHome.Add_Click({ Show-Panel 'Home' })
-$navLib.Add_Click({ Show-Panel 'Lib' })
-$navOpt.Add_Click({ Show-Panel 'Opt' })
-$navTools.Add_Click({ Show-Panel 'Tools' })
-$navCloud.Add_Click({ Show-Panel 'Cloud' })
-$navSys.Add_Click({ Show-Panel 'Sys' })
-$btnClose.Add_Click({ $win.Close() })
-$btnMin.Add_Click({ $win.WindowState = 'Minimized' })
-function Toggle-Max { if ($win.WindowState -eq 'Maximized') { $win.WindowState = 'Normal' } else { $win.WindowState = 'Maximized' } }
-$btnMax.Add_Click({ Toggle-Max })
-# Ingrandita: non copre la barra delle applicazioni e toglie gli angoli arrotondati
-$win.MaxHeight = [System.Windows.SystemParameters]::WorkArea.Height + 14
-$win.Add_StateChanged({
-    if ($win.WindowState -eq 'Maximized') { $rootGrid.Margin = '7'; $ledBorder.CornerRadius = 0; $glow.Visibility = 'Collapsed'; $btnMax.Content = [string][char]0x2750; $btnMax.ToolTip = 'Rimpicciolisci' }
-    else { $rootGrid.Margin = '12'; $ledBorder.CornerRadius = 20; $glow.Visibility = 'Visible'; $btnMax.Content = [string][char]0x2610; $btnMax.ToolTip = 'Ingrandisci' }
-    if ($script:view -eq 'list' -and $pnlLib.Visibility -eq 'Visible') { Render-Library }
-    Update-Led
+# Tastiera: Esc chiude ciò che è aperto, Ctrl+F cerca in libreria
+$win.Add_PreviewKeyDown({
+    param($s, $e)
+    if ($e.Key -eq 'Escape') {
+        if ($dlgLayer.Visibility -eq 'Visible') { Close-Dialog; $e.Handled = $true }
+        elseif ($pnlNotif.Visibility -eq 'Visible' -or $pnlQuick.Visibility -eq 'Visible') { Close-Popups; $e.Handled = $true }
+        elseif ($detailLayer.Visibility -eq 'Visible') { Close-Detail; $e.Handled = $true }
+        elseif ($launchOv.Visibility -eq 'Visible') { Hide-LaunchOverlay; $e.Handled = $true }
+    } elseif ($e.Key -eq 'F' -and ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Control)) {
+        Show-Page 'Lib'; [void]$txtSearch.Focus(); $e.Handled = $true
+    } elseif ($e.Key -eq 'F11') { Toggle-Max; $e.Handled = $true }
 })
-$win.Add_MouseLeftButtonDown({ param($s, $e)
-    if ($e.ClickCount -eq 2) { Toggle-Max; return }
-    if ($win.WindowState -ne 'Maximized') { try { $win.DragMove() } catch {} }
-})
-$win.Add_Closing({ Save-Settings; Save-Stats; $timer.Stop(); $statTimer.Stop(); $ledTimer.Stop(); End-Session; Restore-Power })
+$win.Add_Activated({ Update-Timers })
+$win.Add_Deactivated({ Update-Timers })
 
-# ---------- Avvio ----------
-if (Test-Path $LogoFile) {
-    try {
-        $bi = New-Object Windows.Media.Imaging.BitmapImage
-        $bi.BeginInit(); $bi.UriSource = New-Object Uri $LogoFile; $bi.CacheOption = 'OnLoad'; $bi.EndInit()
-        $imgLogo.Source = $bi
-        $win.Icon = $bi
-    } catch {}
+# ---------------------------------------------------------------- APERTURA E CHIUSURA
+$win.Add_ContentRendered({
+    if ($script:opened) { return }
+    $script:opened = $true
+    Anim $win $OpacityDP 1 350 0
+    Anim $rootShift $TyDP 0 350 14
+    Anim $sideShift $TxDP 0 350 -26
+    if ($script:cfg.anim) {
+        $a = New-Object Windows.Media.Animation.DoubleAnimation
+        $a.From = 0; $a.To = 0.9; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(700)); $a.AutoReverse = $true; $a.BeginTime = [TimeSpan]::FromMilliseconds(250)
+        $logoGlow.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::OpacityProperty, $a)
+    }
+    $ms = [int]$script:swStart.ElapsedMilliseconds
+    $u = $script:cfg.usage
+    $u.opens = [int]$u.opens + 1
+    $u.lastOpenMs = $ms
+    $u.avgOpenMs = $(if ([double]$u.avgOpenMs -gt 0) { [math]::Round(([double]$u.avgOpenMs * 4 + $ms) / 5) } else { $ms })
+    Write-Log ("Interfaccia pronta in {0} ms" -f $ms) 'info'
+    After 400 { Start-Deferred }
+})
+# Lavori che partono dopo che la finestra è già visibile, così l'apertura resta veloce
+function Start-Deferred {
+    Init-Counters
+    Start-GpuLoop
+    Load-SteamData
+    After 1200 { Start-Scan $false }
+    After 1500 { Load-PcInfo $false }
+    if ($script:cfg.autoUpdate) { After 3000 { Check-Update $true } }
+    Save-Soon
 }
-Init-Led
-$script:steamRoot = Get-SteamRoot
-Load-Library
-Load-Settings
-Load-Stats
-Load-SteamLocal
-$script:details = Load-Names
-try { $chkMouse.IsChecked = Get-MouseAccelOff; $chkTransp.IsChecked = Get-TranspOff; $chkAnim.IsChecked = Get-AnimOff } catch {}
-Update-Score
-Build-QuickOpt
-Select-Game $script:selected
-Update-SteamButton
-Update-Badge
-Update-Stats
-Update-Led
-$lblVersion.Text = "Aggiornamenti online (versione installata: $AppVersion)"
-$lblVerSide.Text = "Stellar $AppVersion"
-$startTimer = New-Object Windows.Threading.DispatcherTimer
-$startTimer.Interval = [TimeSpan]::FromSeconds(3)
-$startTimer.Add_Tick({
-    $startTimer.Stop()
-    # Steam collegato: ricarico i giochi installati a ogni avvio, cosi' i nuovi compaiono da soli
-    if ($script:steamLinked) { try { Scan-Library } catch {} }
-    try { Ensure-SteamArt 25 } catch {}
-    if ($chkAutoUpdate.IsChecked -and $txtUpdateUrl.Text.Trim()) { Check-Update $true }
+$win.Add_Closing({
+    param($s, $e)
+    if ($script:reallyClose) { return }
+    $e.Cancel = $true
+    if ($script:state -in @('game', 'wait') -and -not $script:skipCloseAsk) {
+        Show-Dialog 'Il gioco è ancora aperto' 'Se chiudi Stellar adesso le ore smettono di contare e le impostazioni del PC tornano subito come prima. Il gioco resta aperto.' 'Chiudi Stellar' {
+            Finish-Game 'Stellar chiuso durante la partita.'
+            $script:skipCloseAsk = $true; $win.Close()
+        } $null 'Resta'
+        return
+    }
+    Close-Popups
+    if ($script:cfg.anim) {
+        $a = New-Object Windows.Media.Animation.DoubleAnimation
+        $a.To = 0; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(200))
+        $a.Add_Completed({ $script:reallyClose = $true; $win.Close() })
+        $win.BeginAnimation($OpacityDP, $a)
+    } else { $script:reallyClose = $true; $win.Close() }
 })
-$statTimer.Start()
-$startTimer.Start()
+$win.Add_Closed({
+    try {
+        $script:HW.Run = $false
+        foreach ($t in @($statTimer, $sessionTimer, $gameTimer, $fpsTimer, $artTimer, $script:pump)) { try { $t.Stop() } catch {} }
+        if ($script:fps) { Stop-Fps $false }
+        if ($script:state -in @('game', 'wait')) { Finish-Game 'Stellar chiuso.' }
+        if (-not $script:noSaveOnClose) { Save-Config; Save-Stats }
+        foreach ($j in @($script:jobs)) { try { $j.PS.Stop(); $j.PS.Dispose() } catch {} }
+        try { $script:pool.Close() } catch {}
+        Write-Log ("Stellar chiuso. Errori nella sessione: {0}" -f $Error.Count) 'info'
+        foreach ($er in @($Error | Select-Object -First 15)) { Write-Log ("  " + [string]$er) 'warn' }
+    } catch {}
+})
+# Un errore imprevisto nell'interfaccia non deve chiudere Stellar: lo registro e lo mostro
+$win.Dispatcher.Add_UnhandledException({
+    param($s, $e)
+    $e.Handled = $true
+    Write-Log ("Errore non gestito: {0}`r`n{1}" -f $e.Exception.Message, $e.Exception.StackTrace) 'err'
+    try { Toast 'Si è verificato un errore' 'Stellar continua a funzionare. Dettagli nel registro.' 'err' 'err' } catch {}
+})
+
+# ---------------------------------------------------------------- AVVIO
+try {
+    if (-not $script:cfg.ContainsKey('fpsAuto')) { $script:cfg.fpsAuto = $false }
+    $script:stats = Load-Stats
+    $script:sessions = Load-Sessions
+    $script:details = Load-Names
+    $script:lib = Load-LibraryFile
+    foreach ($f in @($script:cfg.favs)) { if ($f) { [void]$script:favs.Add([string]$f) } }
+    Update-SessionIndex
+    Rebuild-Library
+    $sel = $null
+    if ($script:cfg.selectedId) { $sel = Find-Game $script:cfg.selectedId }
+    if (-not $sel) { $sel = $BuiltIn }
+    $logo = Join-Path $AppDir 'Stellar_Logo.png'
+    if (Test-Path -LiteralPath $logo) { $bmpLogo = Get-Bitmap $logo 96; if ($bmpLogo) { $imgLogo.Source = $bmpLogo } }
+    $ico = Join-Path $AppDir 'Stellar.ico'
+    if (Test-Path -LiteralPath $ico) { try { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create((New-Object Uri $ico)) } catch {} }
+    Init-Led
+    Build-OptRows
+    Render-ProgForm
+    Render-Programs
+    Update-ProfileCards
+    Select-Game $sel $true
+    Set-State 'ready'
+    Update-Online
+    Show-Page 'Home'
+    Resume-OrRecover
+    if ($script:cfg.windowMode -eq 'compact') { Set-Compact $true; $win.Width = 940; $win.Height = 720 }
+    if ($Minimized) { $win.WindowState = 'Minimized'; $win.Opacity = 1; After 1500 { if (-not $script:opened) { $script:opened = $true; $script:cfg.usage.opens = [int]$script:cfg.usage.opens + 1; Start-Deferred } } }
+    elseif ($script:cfg.windowMode -eq 'max') { $win.Add_SourceInitialized({ Set-Max $true }) }
+    Write-Log ("Stellar {0} avviato (PowerShell {1}, preparazione in {2} ms)" -f $AppVersion, $PSVersionTable.PSVersion, $script:swStart.ElapsedMilliseconds) 'info'
+    Write-Event "Stellar $AppVersion pronto" 'ok'
+} catch {
+    Write-Log ("Errore durante la preparazione: {0}`r`n{1}" -f $_, $_.ScriptStackTrace) 'err'
+    Show-Fatal $_
+    try { $script:mutex.ReleaseMutex() } catch {}
+    [Environment]::Exit(1)
+}
+
 [void]$win.ShowDialog()
+try { $script:mutex.ReleaseMutex() } catch {}
+[Environment]::Exit(0)

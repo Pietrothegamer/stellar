@@ -1,5 +1,20 @@
 {
-  "version": "2.5.9",
-  "notes": "Nuova grafica ispirata a Hone, Steam ed Epic: Home a cruscotto con schede, ottimizzazioni rapide, prestazioni e scorciatoie; immagine del gioco a carosello; libreria a copertine grandi con schede e pannello account e attività; barra in basso; ottimizzazioni a interruttori; copertine Steam sistemate.",
-  "files": ["Stellar_Launcher.ps1", "Stellar_Logo.png", "Stellar.ico", "Avvia_Stellar.vbs"]
+  "version": "3.0",
+  "notes": "Stellar 3.0: nuova finestra e barra laterale, Home con grafici reali, libreria con filtri e profilo per gioco, ottimizzazioni reversibili con ripristino anche dopo uno spegnimento improvviso, strumenti, pagina Il tuo PC, FPS con PresentMon, cloud, temi, modalità compatta, backup, aggiornamenti verificati con ritorno alla versione precedente. Più veloce all'apertura.",
+  "files": [
+    "Stellar_Launcher.ps1",
+    "Stellar_Core.ps1",
+    "Stellar_UI.ps1",
+    "Stellar_Logo.png",
+    "Stellar.ico",
+    "Avvia_Stellar.vbs"
+  ],
+  "sha256": {
+    "Stellar_Launcher.ps1": "f96a501f849bc6d81decc843b4a4c9ccc7176ecbec2186082ae739cfd6805d1f",
+    "Stellar_Core.ps1": "d834b1bca1e2d8f5f850239c75a6f22b938f76065f965febd47f5ec7a301654f",
+    "Stellar_UI.ps1": "3ec5ca65d1a1677f3918fff18e7d97c76c2c41fd06c6a5bc0e70196286ba17c2",
+    "Stellar_Logo.png": "5400917cfbd6df71630d07b8a23d8a88f3c2f6829e1abeb890ed324227a18159",
+    "Stellar.ico": "2d5d8843a858faed9b1725ab0a14bda75664c89b53f29c02554d31420e452798",
+    "Avvia_Stellar.vbs": "7baca9a4be951c8bb28ce301133412a3f2be49622e213dc419ecb69042e9f001"
+  }
 }

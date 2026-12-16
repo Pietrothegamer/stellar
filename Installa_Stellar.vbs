@@ -9,7 +9,7 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 src  = fso.GetParentFolderName(WScript.ScriptFullName)
 dest = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\Programs\StellarLauncher"
 
-files = Array("Stellar_Launcher.ps1", "Avvia_Stellar.vbs", "Stellar_Logo.png", "Stellar.ico", "update.json")
+files = Array("Stellar_Launcher.ps1", "Stellar_Core.ps1", "Stellar_UI.ps1", "Avvia_Stellar.vbs", "Stellar_Logo.png", "Stellar.ico", "update.json")
 For Each f In files
   If Not fso.FileExists(src & "\" & f) Then
     MsgBox "Manca il file " & f & " nella cartella:" & vbCrLf & src & vbCrLf & vbCrLf & _
@@ -44,6 +44,7 @@ Next
 
 If MsgBox("Stellar Launcher installato!" & vbCrLf & vbCrLf & _
           "Trovi l'icona sul desktop e nel menu Start." & vbCrLf & _
+          "I tuoi giochi, le ore e le impostazioni restano quelli di prima." & vbCrLf & _
           "Da ora si aggiorna da solo quando lo apri." & vbCrLf & vbCrLf & _
           "Lo apro adesso?", vbYesNo + vbInformation, "Stellar Launcher") = vbYes Then
   sh.Run """" & sh.ExpandEnvironmentStrings("%WINDIR%") & "\System32\wscript.exe"" """ & dest & "\Avvia_Stellar.vbs""", 1, False
