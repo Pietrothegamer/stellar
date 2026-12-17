@@ -472,7 +472,7 @@ function Build-Library($scanned, $manual, $owned) {
         if (-not $dup) { $ids[$g.Id] = $true; $list.Add($g) }
     }
     foreach ($g in @($owned)) { if ($g -and $g.Id -and -not $ids.ContainsKey($g.Id)) { $ids[$g.Id] = $true; $list.Add($g) } }
-    return , $list
+    return , $list.ToArray()
 }
 
 # ---------------------------------------------------------------- Dati di Steam sul PC

@@ -762,16 +762,21 @@ function Render-Recent {
     $lblNoRecent.Visibility = $(if ($items.Count -gt 0) { 'Collapsed' } else { 'Visible' })
     $wpRecent.Visibility = $(if ($items.Count -gt 0) { 'Visible' } else { 'Collapsed' })
     # carosello: gioco scelto, preferiti e recenti
-    $list = New-Object System.Collections.Generic.List[object]
+    $heroNew = New-Object System.Collections.ArrayList
     $ids = @{}
-    foreach ($g in @($script:selected) + @($script:Library | Where-Object { $script:favs.Contains($_.Id) }) + @($items | ForEach-Object { $_.G })) {
-        if ($g -and -not $ids.ContainsKey($g.Id) -and $list.Count -lt 6) { $ids[$g.Id] = $true; $list.Add($g) }
+    $cands = New-Object System.Collections.ArrayList
+    [void]$cands.Add($script:selected)
+    foreach ($g in @($script:Library)) { if ($g -and $script:favs.Contains([string]$g.Id)) { [void]$cands.Add($g) } }
+    foreach ($it in @($items)) { if ($it) { [void]$cands.Add($it.G) } }
+    foreach ($g in $cands) {
+        if ($g -and -not $ids.ContainsKey([string]$g.Id) -and $heroNew.Count -lt 6) { $ids[[string]$g.Id] = $true; [void]$heroNew.Add($g) }
     }
-    if ($script:heroList) {
-        $old = @($script:heroList | Where-Object { $_ -and $ids.ContainsKey($_.Id) })
-        if ($old.Count -eq $list.Count) { $list = New-Object System.Collections.Generic.List[object]; foreach ($o in $old) { $list.Add($o) } }
+    $keep = $false
+    if (@($script:heroList).Count -gt 0) {
+        $old = @(@($script:heroList) | Where-Object { $_ -and $ids.ContainsKey([string]$_.Id) })
+        if ($old.Count -eq $heroNew.Count) { $keep = $true }
     }
-    $script:heroList = @($list)
+    if ($keep) { $script:heroList = $old } else { $script:heroList = $heroNew.ToArray() }
     $heroDots.Children.Clear()
     foreach ($g in $script:heroList) {
         $d = New-Object Windows.Controls.Border
@@ -1378,7 +1383,7 @@ function Get-SteamOwned {
             if (-not $nm -or $nm.type -ne 'game' -or -not $nm.name) { continue }
             $list.Add([pscustomobject]@{ Id = "steam:$id"; Name = $nm.name; Source = 'Steam'; Launch = "steam://rungameid/$id"; Process = ''; Dir = ''; Installed = $false })
         }
-        $script:lib.owned = @($list)
+        $script:lib.owned = $list.ToArray()
         Save-Library; Rebuild-Library; Render-Library
         $left = @($script:steamApps.Keys | Where-Object { -not $installed.ContainsKey("steam:$_") -and -not $script:details.ContainsKey($_) }).Count
         $msg = "Giochi Steam non installati: {0}" -f $list.Count
@@ -3050,16 +3055,24 @@ try {
     if (Test-Path -LiteralPath $logo) { $bmpLogo = Get-Bitmap $logo 96; if ($bmpLogo) { $imgLogo.Source = $bmpLogo } }
     $ico = Join-Path $AppDir 'Stellar.ico'
     if (Test-Path -LiteralPath $ico) { try { $win.Icon = [Windows.Media.Imaging.BitmapFrame]::Create((New-Object Uri $ico)) } catch {} }
-    Init-Led
-    Build-OptRows
-    Render-ProgForm
-    Render-Programs
-    Update-ProfileCards
-    Select-Game $sel $true
-    Set-State 'ready'
-    Update-Online
-    Show-Page 'Home'
-    Resume-OrRecover
+    # Ogni parte si prepara da sola: se una fallisce lo scrivo nel registro e la finestra si apre lo stesso
+    $steps = @(
+        @('bordo luminoso', { Init-Led }),
+        @('ottimizzazioni', { Build-OptRows; Render-ProgForm; Render-Programs; Update-ProfileCards }),
+        @('gioco in evidenza', { Select-Game $sel $true }),
+        @('stato', { Set-State 'ready' }),
+        @('profilo', { Update-Online }),
+        @('Home', { Show-Page 'Home' }),
+        @('ripristino sessione', { Resume-OrRecover })
+    )
+    $script:startErrors = 0
+    foreach ($st in $steps) {
+        try { & $st[1] } catch {
+            $script:startErrors++
+            Write-Log ("Avvio, parte '{0}' non riuscita: {1}`r`n{2}" -f $st[0], $_, $_.ScriptStackTrace) 'err'
+        }
+    }
+    if ($script:startErrors -gt 0) { After 1500 { Toast 'Alcune parti non si sono caricate' 'Stellar funziona, ma qualcosa può mancare. Dettagli nel registro (Impostazioni).' 'warn' } }
     if ($script:cfg.windowMode -eq 'compact') { Set-Compact $true; $win.Width = 940; $win.Height = 720 }
     if ($Minimized) { $win.WindowState = 'Minimized'; $win.Opacity = 1; After 1500 { if (-not $script:opened) { $script:opened = $true; $script:cfg.usage.opens = [int]$script:cfg.usage.opens + 1; Start-Deferred } } }
     elseif ($script:cfg.windowMode -eq 'max') { $win.Add_SourceInitialized({ Set-Max $true }) }
