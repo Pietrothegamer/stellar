@@ -11,6 +11,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 # Errore grave all'avvio: lo spiego e propongo di tornare alla versione precedente
 function Show-Fatal($err) {
     $msg = [string]$err
+    try { if ($err.InvocationInfo -and $err.InvocationInfo.ScriptLineNumber) { $msg += " (riga $($err.InvocationInfo.ScriptLineNumber) di $([IO.Path]::GetFileName($err.InvocationInfo.ScriptName)))" } } catch {}
     try {
         $dd = Join-Path $env:APPDATA 'StellarLauncher'
         if (-not (Test-Path $dd)) { New-Item -ItemType Directory -Force -Path $dd | Out-Null }
@@ -216,7 +217,7 @@ function Anim($target, $dp, $to, $ms, $from, $delay) {
     $a.To = [double]$to
     if ($null -ne $from) { $a.From = [double]$from }
     $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))
-    if ($delay) { $a.BeginTime = [TimeSpan]::FromMilliseconds($delay) }
+    if ($delay) { $a.BeginTime = [Nullable[TimeSpan]]([TimeSpan]::FromMilliseconds($delay)) }
     $ease = New-Object Windows.Media.Animation.CubicEase; $ease.EasingMode = 'EaseOut'
     $a.EasingFunction = $ease
     $target.BeginAnimation($dp, $a)
@@ -230,13 +231,13 @@ function Loop-Anim($target, $dp, $from, $to, $ms, $reverse, $fpsCap) {
     $a.AutoReverse = [bool]$reverse
     $a.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
     if ($reverse) { $e = New-Object Windows.Media.Animation.SineEase; $e.EasingMode = 'EaseInOut'; $a.EasingFunction = $e }
-    [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($a, $fpsCap)
+    if ($fpsCap) { $a.SetValue([Windows.Media.Animation.Timeline]::DesiredFrameRateProperty, [object][int]$fpsCap) }
     $target.BeginAnimation($dp, $a)
 }
 function Anim-Color($brush, $hex, $ms) {
     if (-not $script:cfg.anim) { $brush.BeginAnimation([Windows.Media.SolidColorBrush]::ColorProperty, $null); $brush.Color = (ColorOf $hex); return }
     $a = New-Object Windows.Media.Animation.ColorAnimation
-    $a.To = (ColorOf $hex)
+    $a.To = [Nullable[Windows.Media.Color]](ColorOf $hex)
     $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))
     $brush.BeginAnimation([Windows.Media.SolidColorBrush]::ColorProperty, $a)
 }
@@ -513,10 +514,10 @@ function Init-Led {
     $br.RelativeTransform = $script:ledRot
     $script:ledBrush = $br
     $script:ledAnim = New-Object Windows.Media.Animation.DoubleAnimation
-    $script:ledAnim.From = 0; $script:ledAnim.To = 360
+    $script:ledAnim.From = [Nullable[double]]0.0; $script:ledAnim.To = [Nullable[double]]360.0
     $script:ledAnim.Duration = New-Object Windows.Duration ([TimeSpan]::FromSeconds(7))
     $script:ledAnim.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
-    [Windows.Media.Animation.Timeline]::SetDesiredFrameRate($script:ledAnim, 30)
+    $script:ledAnim.SetValue([Windows.Media.Animation.Timeline]::DesiredFrameRateProperty, [object][int]30)
 }
 # Il LED gira solo se acceso, con le animazioni attive, finestra visibile e in primo piano, e mai durante il gioco
 function Update-Led {
@@ -2971,7 +2972,7 @@ $win.Add_ContentRendered({
     Anim $sideShift $TxDP 0 350 -26
     if ($script:cfg.anim) {
         $a = New-Object Windows.Media.Animation.DoubleAnimation
-        $a.From = 0; $a.To = 0.9; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(700)); $a.AutoReverse = $true; $a.BeginTime = [TimeSpan]::FromMilliseconds(250)
+        $a.From = [Nullable[double]]0.0; $a.To = [Nullable[double]]0.9; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(700)); $a.AutoReverse = $true; $a.BeginTime = [Nullable[TimeSpan]]([TimeSpan]::FromMilliseconds(250))
         $logoGlow.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::OpacityProperty, $a)
     }
     $ms = [int]$script:swStart.ElapsedMilliseconds
@@ -3006,7 +3007,7 @@ $win.Add_Closing({
     Close-Popups
     if ($script:cfg.anim) {
         $a = New-Object Windows.Media.Animation.DoubleAnimation
-        $a.To = 0; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(200))
+        $a.To = [Nullable[double]]0.0; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(200))
         $a.Add_Completed({ $script:reallyClose = $true; $win.Close() })
         $win.BeginAnimation($OpacityDP, $a)
     } else { $script:reallyClose = $true; $win.Close() }
