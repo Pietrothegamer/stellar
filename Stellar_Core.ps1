@@ -1,0 +1,1131 @@
+﻿# Stellar Launcher 3.0 - motore
+# Dati (impostazioni, ore, libreria, sessioni), scansione dei giochi, ottimizzazioni reversibili,
+# lettura dell'hardware, strumenti, aggiornamenti e misura FPS.
+# Qui non c'e' interfaccia: gli eventi passano da Write-Event, che li mette in coda per la finestra.
+
+# ---------------------------------------------------------------- Codice nativo (compilato una volta, poi riusato)
+$NativeSrc = @'
+using System; using System.Collections.Generic; using System.Text; using System.Runtime.InteropServices;
+namespace Stellar {
+  // Lettore dei file .vdf di Steam (testo con "chiave" "valore" e blocchi { })
+  public static class Vdf {
+    public static Dictionary<string, object> Parse(string s) { int i = 0; return Obj(s, ref i); }
+    static Dictionary<string, object> Obj(string s, ref int i) {
+      var d = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+      string key = null;
+      while (i < s.Length) {
+        char c = s[i];
+        if (c == '"') { string t = Str(s, ref i); if (key == null) key = t; else { d[key] = t; key = null; } }
+        else if (c == '{') { i++; var o = Obj(s, ref i); if (key != null) { d[key] = o; key = null; } }
+        else if (c == '}') { i++; return d; }
+        else if (c == '/' && i + 1 < s.Length && s[i + 1] == '/') { while (i < s.Length && s[i] != '\n') i++; }
+        else i++;
+      }
+      return d;
+    }
+    static string Str(string s, ref int i) {
+      i++; var sb = new StringBuilder();
+      while (i < s.Length && s[i] != '"') { if (s[i] == '\\' && i + 1 < s.Length) i++; sb.Append(s[i]); i++; }
+      i++; return sb.ToString();
+    }
+  }
+  public static class Native {
+    [DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool SpiArr(uint a, uint u, int[] p, uint f);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool SpiPtr(uint a, uint u, IntPtr p, uint f);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool SpiBool(uint a, uint u, ref bool p, uint f);
+  }
+}
+'@
+
+# ---------------------------------------------------------------- Percorsi e costanti
+$DataDir      = Join-Path $env:APPDATA 'StellarLauncher'
+$CacheDir     = Join-Path $DataDir 'cache'
+$ImgCacheDir  = Join-Path $CacheDir 'img'
+$StatsFile    = Join-Path $DataDir 'stats.json'
+$SettingsFile = Join-Path $DataDir 'settings.json'
+$LibFile      = Join-Path $DataDir 'library.json'
+$SessionsFile = Join-Path $DataDir 'sessions.json'
+$NamesFile    = Join-Path $DataDir 'steam_names.json'
+$StateFile    = Join-Path $DataDir 'state.json'
+$HwCacheFile  = Join-Path $CacheDir 'hwinfo.json'
+$LogFile      = Join-Path $DataDir 'stellar.log'
+$DefaultUpdateUrl = 'https://raw.githubusercontent.com/Pietrothegamer/stellar/main/'
+$PlanHigh     = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'   # Prestazioni elevate
+$PlanUltimate = 'e9a42b02-d5df-448d-aa00-03f14749eb61'   # Prestazioni ottimali
+
+# Processi che Stellar non chiude, non rallenta e non tocca mai
+$Protected = @('explorer', 'dwm', 'csrss', 'winlogon', 'wininit', 'lsass', 'services', 'smss', 'svchost', 'system', 'idle',
+               'registry', 'fontdrvhost', 'sihost', 'ctfmon', 'taskhostw', 'audiodg', 'searchhost', 'startmenuexperiencehost',
+               'shellexperiencehost', 'runtimebroker', 'securityhealthservice', 'msmpeng', 'nissrv', 'spoolsv', 'conhost',
+               'powershell', 'pwsh', 'wscript', 'steam', 'steamwebhelper', 'steamservice', 'eadesktop', 'eabackgroundservice',
+               'epicgameslauncher', 'epicwebhelper', 'galaxyclient', 'xboxpcapp', 'gamingservices', 'gamingservicesnet',
+               'easyanticheat', 'easyanticheat_eos', 'beservice', 'vgc', 'vgtray', 'javelin', 'nvcontainer', 'nvdisplay.container',
+               'amdrsserv', 'radeonsoftware')
+$AntiCheat = @('easyanticheat', 'easyanticheat_eos', 'beservice', 'bedaisy', 'vgc', 'vgtray', 'javelin', 'faceit', 'eac_launcher')
+
+$BuiltIn = [pscustomobject]@{ Id = 'steam:2807960'; Name = 'Battlefield 6'; Source = 'Steam'
+                              Launch = 'steam://rungameid/2807960'; Process = 'bf6'; Dir = '' }
+$BuiltInDesc = 'Sparatutto militare su larga scala: fanteria, mezzi e distruzione dello scenario.'
+
+$Themes = @{
+    viola = @{ Acc = '#7A00FF'; Acl = '#B66AFF'; Acd = '#2A173F'; Name = 'Viola' }
+    blu   = @{ Acc = '#0A6CFF'; Acl = '#6AB0FF'; Acd = '#152A45'; Name = 'Blu' }
+    rosso = @{ Acc = '#E0002B'; Acl = '#FF6A86'; Acd = '#3F1720'; Name = 'Rosso' }
+    verde = @{ Acc = '#00B85C'; Acl = '#5CF0A0'; Acd = '#143A28'; Name = 'Verde' }
+}
+
+$script:EvQ = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
+
+# ---------------------------------------------------------------- Registro (file stellar.log + coda per la finestra)
+function Write-Log($msg, $level) {
+    if (-not $level) { $level = 'info' }
+    try {
+        if (-not (Test-Path -LiteralPath $DataDir)) { New-Item -ItemType Directory -Force -Path $DataDir | Out-Null }
+        $fi = New-Object IO.FileInfo $LogFile
+        if ($fi.Exists -and $fi.Length -gt 1MB) { Move-Item -LiteralPath $LogFile ($LogFile + '.old') -Force }
+        [IO.File]::AppendAllText($LogFile, ("{0:yyyy-MM-dd HH:mm:ss} [{1}] {2}`r`n" -f (Get-Date), $level.ToUpper(), $msg), [Text.Encoding]::UTF8)
+    } catch {}
+}
+# level: ok (verde), info (azzurro), act (viola), warn, err (rosso)
+function Write-Event($msg, $level) {
+    if (-not $level) { $level = 'info' }
+    Write-Log $msg $level
+    try { $script:EvQ.Enqueue(@{ Msg = [string]$msg; Level = $level; Time = (Get-Date) }) } catch {}
+}
+
+function Import-Native {
+    if ('Stellar.Native' -as [type]) { return }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($NativeSrc))).Replace('-', '').Substring(0, 12)
+    $dll = Join-Path $CacheDir ("StellarNative_$hash.dll")
+    if (Test-Path -LiteralPath $dll) {
+        try { Add-Type -Path $dll -ErrorAction Stop; if ('Stellar.Native' -as [type]) { return } } catch { Write-Log "Libreria nativa in cache non valida, la ricreo" 'warn' }
+    }
+    try {
+        New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
+        Add-Type -TypeDefinition $NativeSrc -OutputAssembly $dll -OutputType Library -ErrorAction Stop
+        if (-not ('Stellar.Native' -as [type])) { Add-Type -Path $dll -ErrorAction Stop }
+    } catch {
+        if (-not ('Stellar.Native' -as [type])) { Add-Type -TypeDefinition $NativeSrc }
+    }
+}
+
+# ---------------------------------------------------------------- JSON sicuro (file temporaneo + copia .bak)
+function ConvertTo-Hash($o) {
+    if ($null -eq $o) { return $null }
+    if ($o -is [System.Management.Automation.PSCustomObject]) {
+        $h = @{}
+        foreach ($p in $o.PSObject.Properties) { $h[$p.Name] = ConvertTo-Hash $p.Value }
+        return $h
+    }
+    if ($o -is [System.Collections.IDictionary]) { $h = @{}; foreach ($k in @($o.Keys)) { $h[[string]$k] = ConvertTo-Hash $o[$k] }; return $h }
+    if (($o -is [System.Collections.IEnumerable]) -and ($o -isnot [string])) {
+        $a = New-Object System.Collections.ArrayList
+        foreach ($i in $o) { [void]$a.Add((ConvertTo-Hash $i)) }
+        return , $a.ToArray()
+    }
+    return $o
+}
+function Read-Json($path) {
+    foreach ($p in @($path, ($path + '.bak'))) {
+        if (Test-Path -LiteralPath $p) {
+            try {
+                $t = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)
+                if ($t.Trim()) {
+                    $o = ConvertFrom-Json -InputObject $t -ErrorAction Stop
+                    if ($p -ne $path) { Write-Event ("File danneggiato, recuperato dalla copia: " + (Split-Path $path -Leaf)) 'warn' }
+                    return $o
+                }
+            } catch { Write-Log "File non leggibile: $p ($_)" 'warn' }
+        }
+    }
+    return $null
+}
+function Write-Json($path, $obj, $depth) {
+    if (-not $depth) { $depth = 6 }
+    try {
+        $dir = Split-Path $path
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+        $json = ConvertTo-Json -InputObject $obj -Depth $depth
+        $tmp = $path + '.tmp'
+        [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding $false))
+        # controllo che il file scritto si rilegga
+        $null = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($tmp, [Text.Encoding]::UTF8)) -ErrorAction Stop
+        if (Test-Path -LiteralPath $path) { Copy-Item -LiteralPath $path ($path + '.bak') -Force }
+        Move-Item -LiteralPath $tmp $path -Force
+        return $true
+    } catch { Write-Log "Salvataggio non riuscito: $path ($_)" 'err'; return $false }
+}
+
+# ---------------------------------------------------------------- Impostazioni
+function New-DefaultConfig {
+    return @{
+        opt          = @{ power = $true; close = $true; lower = $true; ram = $true; gamemode = $true; dvr = $true; gameprio = $true; reopen = $false }
+        profile      = 'max'
+        programs     = @(
+            @{ name = 'Spotify';  cat = 'Musica';  action = 'close' },
+            @{ name = 'OneDrive'; cat = 'Cloud';   action = 'close' },
+            @{ name = 'msedge';   cat = 'Browser'; action = 'close' },
+            @{ name = 'Discord';  cat = 'Chat';    action = 'lower' }
+        )
+        gameProfiles = @{}
+        selectedId   = $BuiltIn.Id
+        sort = 'name'; view = 'grid'; filter = 'all'
+        favs         = @()
+        updateUrl    = $DefaultUpdateUrl; autoUpdate = $true
+        perfPlan     = ''
+        steamLinked  = $false; steamName = ''
+        theme = 'viola'; glow = 'media'; anim = $true; led = $true
+        windowMode   = 'normal'
+        autostart    = $false; startMin = $false; lang = 'it'
+        notify       = @{ ok = $true; err = $true; update = $true; game = $true }
+        minimizeOnGame = $true
+        extraDirs    = @()
+        backupDir    = ''
+        presentMon   = ''
+        usage        = @{ opens = 0; launches = 0; lastOpenMs = 0; avgOpenMs = 0 }
+        firstVersion = ''
+    }
+}
+function Merge-Config($def, $src) {
+    foreach ($k in @($src.Keys)) {
+        if ($def.ContainsKey($k) -and ($def[$k] -is [hashtable]) -and ($src[$k] -is [hashtable]) -and $k -ne 'gameProfiles') { Merge-Config $def[$k] $src[$k] }
+        else { $def[$k] = $src[$k] }
+    }
+}
+# Converte le impostazioni della 2.4 / 2.5.x nel formato nuovo
+function Convert-OldConfig($s) {
+    $n = @{}
+    $n.opt = @{}
+    foreach ($pair in @(@('chkPower', 'power'), @('chkClose', 'close'), @('chkLower', 'lower'), @('chkRam', 'ram'), @('chkGameMode', 'gamemode'), @('chkDvr', 'dvr'))) {
+        if ($s.ContainsKey($pair[0])) { $n.opt[$pair[1]] = [bool]$s[$pair[0]] }
+    }
+    $progs = New-Object System.Collections.ArrayList
+    $seen = @{}
+    foreach ($pair in @(@('closeApps', 'close'), @('lowerApps', 'lower'))) {
+        if ($s.ContainsKey($pair[0]) -and $s[$pair[0]]) {
+            foreach ($x in ([string]$s[$pair[0]] -split '[,;]')) {
+                $nm = ($x.Trim()) -replace '\.exe$', ''
+                if ($nm -and -not $seen.ContainsKey($nm.ToLower())) { $seen[$nm.ToLower()] = $true; [void]$progs.Add(@{ name = $nm; cat = (Get-ProgramCategory $nm); action = $pair[1] }) }
+            }
+        }
+    }
+    if ($progs.Count -gt 0) { $n.programs = $progs.ToArray() }
+    if ($s.ContainsKey('sort')) { $n.sort = switch ([string]$s.sort) { 'Recenti' { 'recent' } 'Ore' { 'hours' } default { 'name' } } }
+    foreach ($k in @('view', 'selectedId', 'updateUrl', 'autoUpdate', 'perfPlan', 'steamLinked', 'steamName', 'favs')) { if ($s.ContainsKey($k)) { $n[$k] = $s[$k] } }
+    if ($s.ContainsKey('chkLed')) { $n.led = [bool]$s.chkLed }
+    return $n
+}
+function Load-Config {
+    $cfg = New-DefaultConfig
+    $o = Read-Json $SettingsFile
+    if ($o) {
+        $s = ConvertTo-Hash $o
+        if (-not $s.ContainsKey('opt')) { $s = Convert-OldConfig $s; Write-Log 'Impostazioni della versione precedente convertite' 'info' }
+        Merge-Config $cfg $s
+    }
+    if (-not ([string]$cfg.updateUrl).Trim()) { $cfg.updateUrl = $DefaultUpdateUrl }
+    if (-not $Themes.ContainsKey([string]$cfg.theme)) { $cfg.theme = 'viola' }
+    $cfg.favs = @(@($cfg.favs) | Where-Object { $_ })
+    $cfg.programs = @(@($cfg.programs) | Where-Object { $_ -and $_.name })
+    $cfg.extraDirs = @(@($cfg.extraDirs) | Where-Object { $_ })
+    if (-not ($cfg.gameProfiles -is [hashtable])) { $cfg.gameProfiles = @{} }
+    return $cfg
+}
+function Save-Config { [void](Write-Json $SettingsFile $script:cfg 6) }
+
+function Get-ProgramCategory($name) {
+    switch -Regex (([string]$name).ToLower()) {
+        '^(spotify|itunes|vlc|musicbee|deezer|applemusic)'           { return 'Musica' }
+        '^(onedrive|dropbox|googledrivefs|icloud)'                    { return 'Cloud' }
+        '^(msedge|chrome|firefox|opera|brave|vivaldi)'               { return 'Browser' }
+        '^(discord|teams|ms-teams|slack|telegram|whatsapp|skype|zoom)' { return 'Chat' }
+        '^(obs|obs64|streamlabs|shadowplay|nvidia share)'            { return 'Registrazione' }
+        '^(adobe|creative cloud|ccxprocess)'                         { return 'Grafica' }
+        default { return 'Altro' }
+    }
+}
+
+# ---------------------------------------------------------------- Ore di gioco e sessioni
+function Load-Stats {
+    $st = @{ total = 0.0; games = @{}; last = @{} }
+    $o = Read-Json $StatsFile
+    if ($o) {
+        if ($null -ne $o.total) { $st.total = [double]$o.total }
+        if ($o.games) { foreach ($p in $o.games.PSObject.Properties) { $st.games[$p.Name] = [double]$p.Value } }
+        if ($o.last)  { foreach ($p in $o.last.PSObject.Properties)  { $st.last[$p.Name]  = [string]$p.Value } }
+    }
+    return $st
+}
+function Save-Stats { [void](Write-Json $StatsFile $script:stats 4) }
+function Load-Sessions {
+    $o = Read-Json $SessionsFile
+    $l = New-Object System.Collections.ArrayList
+    if ($o) { foreach ($x in @($o)) { if ($x) { [void]$l.Add((ConvertTo-Hash $x)) } } }
+    return , $l
+}
+function Save-Sessions {
+    while ($script:sessions.Count -gt 500) { $script:sessions.RemoveAt(0) }
+    [void](Write-Json $SessionsFile $script:sessions.ToArray() 4)
+}
+function Add-Session($g, $start, $sec, $optimized, $profile, $fps) {
+    $e = @{ id = $g.Id; name = $g.Name; start = $start.ToUniversalTime().ToString('o'); sec = [math]::Round($sec)
+            opt = [bool]$optimized; profile = [string]$profile; fps = $null; low = $null }
+    if ($fps -and $fps.Avg) { $e.fps = [math]::Round($fps.Avg, 1); $e.low = [math]::Round($fps.Low, 1) }
+    [void]$script:sessions.Add($e)
+    Save-Sessions
+}
+function Parse-Date($s) {
+    if (-not $s) { return $null }
+    try { return [datetime]::Parse([string]$s, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime() } catch { return $null }
+}
+
+# ---------------------------------------------------------------- Libreria: scansione
+function Get-SteamRoot {
+    $root = $null
+    try { $root = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath } catch {}
+    if (-not $root) {
+        foreach ($c in @("${env:ProgramFiles(x86)}\Steam", "$env:ProgramFiles\Steam")) { if ($c -and (Test-Path $c)) { $root = $c; break } }
+    }
+    if (-not $root) { return $null }
+    return ($root -replace '/', '\')
+}
+# Account con cui Steam e' aperto su questo PC (letto da loginusers.vdf: nessuna password)
+function Get-SteamUser {
+    $root = Get-SteamRoot
+    if (-not $root) { return $null }
+    $f = Join-Path $root 'config\loginusers.vdf'
+    if (-not (Test-Path $f)) { return $null }
+    $txt = [IO.File]::ReadAllText($f)
+    $best = $null
+    foreach ($m in [regex]::Matches([string]$txt, '"(\d{17})"\s*\{([^}]*)\}')) {
+        $body = $m.Groups[2].Value
+        $u = [pscustomobject]@{
+            Id     = $m.Groups[1].Value
+            Name   = [regex]::Match($body, '"PersonaName"\s*"([^"]*)"').Groups[1].Value
+            Recent = ($body -match '"(?i:MostRecent)"\s*"1"')
+        }
+        if (-not $best -or $u.Recent) { $best = $u }
+    }
+    return $best
+}
+function Get-SteamLibDirs {
+    $libs = New-Object System.Collections.Generic.List[string]
+    $root = Get-SteamRoot
+    if (-not $root) { return @() }
+    $libs.Add($root)
+    $vdf = Join-Path $root 'steamapps\libraryfolders.vdf'
+    if (Test-Path $vdf) {
+        $txt = [IO.File]::ReadAllText($vdf)
+        foreach ($m in [regex]::Matches($txt, '"path"\s+"([^"]+)"')) { $libs.Add(($m.Groups[1].Value -replace '\\\\', '\')) }
+    }
+    return @($libs | Select-Object -Unique)
+}
+function Get-SteamGames {
+    $res = New-Object System.Collections.Generic.List[object]
+    foreach ($lib in (Get-SteamLibDirs)) {
+        $sa = Join-Path $lib 'steamapps'
+        if (-not (Test-Path $sa)) { continue }
+        foreach ($f in (Get-ChildItem $sa -Filter 'appmanifest_*.acf' -ErrorAction SilentlyContinue)) {
+            try { $t = [IO.File]::ReadAllText($f.FullName) } catch { continue }
+            $id  = [regex]::Match($t, '"appid"\s+"(\d+)"').Groups[1].Value
+            $nm  = [regex]::Match($t, '"name"\s+"([^"]+)"').Groups[1].Value
+            $dir = [regex]::Match($t, '"installdir"\s+"([^"]+)"').Groups[1].Value
+            if (-not $id -or -not $nm) { continue }
+            if ($nm -match 'Steamworks|Proton|Steam Linux Runtime|Redistributable|Steam Controller|SteamVR') { continue }
+            $proc = ''
+            if ($id -eq '2807960') { $proc = 'bf6' }
+            $res.Add([pscustomobject]@{ Id = "steam:$id"; Name = $nm; Source = 'Steam'; Launch = "steam://rungameid/$id"
+                                        Process = $proc; Dir = (Join-Path (Join-Path $sa 'common') $dir) })
+        }
+    }
+    return $res
+}
+function Get-EpicGames {
+    $res = New-Object System.Collections.Generic.List[object]
+    $dir = Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'
+    if (-not (Test-Path $dir)) { return $res }
+    foreach ($f in (Get-ChildItem $dir -Filter '*.item' -ErrorAction SilentlyContinue)) {
+        try { $j = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($f.FullName)) } catch { continue }
+        if (-not $j.DisplayName -or -not $j.AppName) { continue }
+        if ($j.MainGameAppName -and $j.MainGameAppName -ne $j.AppName) { continue }
+        $proc = ''
+        if ($j.LaunchExecutable) { $proc = [IO.Path]::GetFileNameWithoutExtension([string]$j.LaunchExecutable) }
+        $res.Add([pscustomobject]@{ Id = "epic:$($j.AppName)"; Name = [string]$j.DisplayName; Source = 'Epic'
+                                    Launch = "com.epicgames.launcher://apps/$($j.AppName)?action=launch&silent=true"
+                                    Process = $proc; Dir = [string]$j.InstallLocation })
+    }
+    return $res
+}
+function Get-GogGames {
+    $res = New-Object System.Collections.Generic.List[object]
+    foreach ($base in @('HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games', 'HKLM:\SOFTWARE\GOG.com\Games')) {
+        foreach ($k in (Get-ChildItem $base -ErrorAction SilentlyContinue)) {
+            try {
+                $p = Get-ItemProperty $k.PSPath
+                if ($p.gameName -and $p.exe -and (Test-Path $p.exe)) {
+                    $res.Add([pscustomobject]@{ Id = "gog:$($k.PSChildName)"; Name = [string]$p.gameName; Source = 'GOG'; Launch = [string]$p.exe
+                                                Process = [IO.Path]::GetFileNameWithoutExtension([string]$p.exe); Dir = [string]$p.path })
+                }
+            } catch {}
+        }
+    }
+    return $res
+}
+function Get-XboxGames {
+    $res = New-Object System.Collections.Generic.List[object]
+    try {
+        $pkgs = @(Get-AppxPackage -ErrorAction Stop | Where-Object { $_.InstallLocation -like '*\XboxGames\*' -and -not $_.IsFramework })
+        if ($pkgs.Count -eq 0) { return $res }
+        $start = @(Get-StartApps)
+        foreach ($pkg in $pkgs) {
+            $pfn = $pkg.PackageFamilyName
+            $app = $start | Where-Object { $_.AppID -like "$pfn!*" } | Select-Object -First 1
+            if ($app) {
+                $res.Add([pscustomobject]@{ Id = "xbox:$pfn"; Name = [string]$app.Name; Source = 'Xbox'
+                                            Launch = "shell:AppsFolder\$($app.AppID)"; Process = ''; Dir = [string]$pkg.InstallLocation })
+            }
+        }
+    } catch {}
+    return $res
+}
+# Cartelle extra scelte nelle impostazioni: ogni sottocartella con un .exe diventa un gioco
+function Get-ExtraDirGames($dirs) {
+    $res = New-Object System.Collections.Generic.List[object]
+    foreach ($d in @($dirs)) {
+        if (-not $d -or -not (Test-Path -LiteralPath $d)) { continue }
+        foreach ($sub in (Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue)) {
+            $exes = @(Get-ChildItem -LiteralPath $sub.FullName -Filter '*.exe' -File -ErrorAction SilentlyContinue |
+                      Where-Object { $_.Name -notmatch '(?i)unins|setup|crash|redist|vc_|dxsetup|launcherhelper|report' })
+            if ($exes.Count -eq 0) { continue }
+            $exe = $exes | Where-Object { $_.BaseName -like ($sub.Name + '*') } | Select-Object -First 1
+            if (-not $exe) { $exe = $exes | Sort-Object Length -Descending | Select-Object -First 1 }
+            $res.Add([pscustomobject]@{ Id = 'dir:' + $exe.FullName.ToLower(); Name = $sub.Name; Source = 'Manuale'
+                                        Launch = $exe.FullName; Process = $exe.BaseName; Dir = $sub.FullName; Extra = $true })
+        }
+    }
+    return $res
+}
+# Impronta veloce delle cartelle dei negozi: se non cambia, la scansione completa non serve
+function Get-LibrarySignature($extraDirs) {
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($lib in (Get-SteamLibDirs)) {
+        $sa = Join-Path $lib 'steamapps'
+        $fs = @(Get-ChildItem $sa -Filter 'appmanifest_*.acf' -ErrorAction SilentlyContinue)
+        $parts.Add(("s{0}:{1}" -f $fs.Count, (($fs | ForEach-Object { $_.Name }) -join ',').GetHashCode()))
+    }
+    $ed = Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'
+    $fs = @(Get-ChildItem $ed -Filter '*.item' -ErrorAction SilentlyContinue)
+    $parts.Add(("e{0}:{1}" -f $fs.Count, (($fs | ForEach-Object { $_.Name }) -join ',').GetHashCode()))
+    $parts.Add(("g{0}" -f @(Get-ChildItem 'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games' -ErrorAction SilentlyContinue).Count))
+    foreach ($dr in [IO.DriveInfo]::GetDrives()) {
+        try {
+            if ($dr.DriveType -eq 'Fixed' -and $dr.IsReady) {
+                $xg = Join-Path $dr.RootDirectory.FullName 'XboxGames'
+                if (Test-Path $xg) { $parts.Add(("x{0}{1}" -f $dr.Name, @(Get-ChildItem $xg -Directory -ErrorAction SilentlyContinue).Count)) }
+            }
+        } catch {}
+    }
+    foreach ($d in @($extraDirs)) { if ($d -and (Test-Path -LiteralPath $d)) { $parts.Add(("d{0}" -f @(Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue).Count)) } }
+    return ($parts -join '|')
+}
+# Scansione completa (gira in background): ogni negozio separato, un errore non blocca gli altri
+function Invoke-LibraryScan($extraDirs) {
+    $res = New-Object System.Collections.Generic.List[object]
+    $errors = New-Object System.Collections.Generic.List[string]
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    foreach ($fn in 'Get-SteamGames', 'Get-EpicGames', 'Get-GogGames', 'Get-XboxGames') {
+        try { foreach ($g in @(& $fn)) { if ($g) { $res.Add($g) } } } catch { $errors.Add(($fn -replace '^Get-|Games$', '')) }
+    }
+    try { foreach ($g in @(Get-ExtraDirGames $extraDirs)) { if ($g) { $res.Add($g) } } } catch { $errors.Add('Cartelle extra') }
+    return @{ Games = $res.ToArray(); Errors = $errors.ToArray(); Ms = $sw.ElapsedMilliseconds; Sig = (Get-LibrarySignature $extraDirs) }
+}
+
+function Load-LibraryFile {
+    $r = @{ scanned = @(); manual = @(); owned = @(); sig = ''; scannedAt = '' }
+    $j = Read-Json $LibFile
+    if ($j) {
+        $r.scanned = @(@($j.scanned) | Where-Object { $_ -and $_.Id })
+        $r.manual  = @(@($j.manual)  | Where-Object { $_ -and $_.Id })
+        $r.owned   = @(@($j.owned)   | Where-Object { $_ -and $_.Id })
+        if ($j.sig) { $r.sig = [string]$j.sig }
+        if ($j.scannedAt) { $r.scannedAt = [string]$j.scannedAt }
+    }
+    return $r
+}
+function Save-Library {
+    [void](Write-Json $LibFile @{ scanned = @($script:lib.scanned); manual = @($script:lib.manual); owned = @($script:lib.owned)
+                                  sig = $script:lib.sig; scannedAt = $script:lib.scannedAt } 5)
+}
+# Unisce le fonti senza doppioni (stesso Id, oppure un gioco manuale dentro la cartella di un gioco trovato)
+function Build-Library($scanned, $manual, $owned) {
+    $list = New-Object System.Collections.Generic.List[object]
+    $ids = @{}
+    $dirs = @($scanned | Where-Object { $_ -and $_.Dir } | ForEach-Object { ([string]$_.Dir).TrimEnd('\').ToLower() + '\' })
+    foreach ($g in @($BuiltIn) + @($scanned)) { if ($g -and $g.Id -and -not $ids.ContainsKey($g.Id)) { $ids[$g.Id] = $true; $list.Add($g) } }
+    foreach ($g in @($manual)) {
+        if (-not $g -or -not $g.Id -or $ids.ContainsKey($g.Id)) { continue }
+        $lp = ([string]$g.Launch).ToLower()
+        $dup = $false
+        foreach ($d in $dirs) { if ($lp.StartsWith($d)) { $dup = $true; break } }
+        if (-not $dup) { $ids[$g.Id] = $true; $list.Add($g) }
+    }
+    foreach ($g in @($owned)) { if ($g -and $g.Id -and -not $ids.ContainsKey($g.Id)) { $ids[$g.Id] = $true; $list.Add($g) } }
+    return , $list.ToArray()
+}
+
+# ---------------------------------------------------------------- Dati di Steam sul PC
+function Read-SteamLocal {
+    $out = @{}
+    $root = Get-SteamRoot
+    if (-not $root) { return $out }
+    $u = Get-SteamUser
+    if (-not $u) { return $out }
+    try {
+        $acc = [string](([uint64]$u.Id) - [uint64]76561197960265728)
+        $f = Join-Path $root "userdata\$acc\config\localconfig.vdf"
+        if (-not (Test-Path $f)) { return $out }
+        $d = [Stellar.Vdf]::Parse([IO.File]::ReadAllText($f))
+        $apps = $d['UserLocalConfigStore']['Software']['Valve']['Steam']['apps']
+        if (-not $apps) { return $out }
+        foreach ($k in @($apps.Keys)) {
+            $a = $apps[$k]
+            if ($a -isnot [System.Collections.IDictionary]) { continue }
+            $pt = 0; $lp = [long]0
+            if ($a.ContainsKey('Playtime'))   { [void][int]::TryParse([string]$a['Playtime'], [ref]$pt) }
+            if ($a.ContainsKey('LastPlayed')) { [void][long]::TryParse([string]$a['LastPlayed'], [ref]$lp) }
+            $out[[string]$k] = @{ Playtime = $pt; LastPlayed = $lp }
+        }
+    } catch {}
+    return $out
+}
+# Indice delle immagini nella cache di Steam (una sola lettura del disco invece di una per gioco)
+function Get-SteamArtIndex {
+    $idx = @{}
+    $root = Get-SteamRoot
+    if (-not $root) { return $idx }
+    $lc = Join-Path $root 'appcache\librarycache'
+    if (-not (Test-Path $lc)) { return $idx }
+    foreach ($f in (Get-ChildItem $lc -Recurse -File -Include '*.jpg', '*.png' -ErrorAction SilentlyContinue)) {
+        $n = $f.Name.ToLower()
+        $id = $null; $file = $null
+        if ($n -match '^(\d+)_(.+)$') { $id = $Matches[1]; $file = $Matches[2] }
+        else {
+            $rel = $f.FullName.Substring($lc.Length).TrimStart('\')
+            if ($rel -match '^(\d+)\\') { $id = $Matches[1]; $file = $n }
+        }
+        if ($id -and $file) { $key = "$id|$file"; if (-not $idx.ContainsKey($key)) { $idx[$key] = $f.FullName } }
+    }
+    return $idx
+}
+function Load-Names {
+    $h = @{}
+    $j = Read-Json $NamesFile
+    if ($j) {
+        foreach ($p in $j.PSObject.Properties) {
+            $e = @{}
+            foreach ($q in $p.Value.PSObject.Properties) { $e[$q.Name] = [string]$q.Value }
+            $h[$p.Name] = $e
+        }
+    }
+    return $h
+}
+# Dati di un gioco dal negozio Steam (nome, tipo, descrizione, immagini) + immagini salvate in cache
+function Get-SteamStoreDetails($id, $imgDir) {
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $r = Invoke-RestMethod -Uri "https://store.steampowered.com/api/appdetails?appids=$id&l=italian" -TimeoutSec 8 -ErrorAction Stop
+        $e = $r."$id"
+        if ($e -and $e.success -and $e.data) {
+            $desc = ([string]$e.data.short_description) -replace '<[^>]+>', '' -replace '&quot;', '"' -replace '&amp;', '&' -replace '&#39;', "'"
+            $d = @{ name = [string]$e.data.name; type = [string]$e.data.type; header = [string]$e.data.header_image
+                    bg = [string]$e.data.background_raw; desc = $desc.Trim() }
+            if ($imgDir) {
+                if (-not (Test-Path $imgDir)) { New-Item -ItemType Directory -Force -Path $imgDir | Out-Null }
+                foreach ($pair in @(@('header', "${id}_header.jpg"), @('bg', "${id}_bg.jpg"))) {
+                    $u = $d[$pair[0]]
+                    if ($u) {
+                        $dest = Join-Path $imgDir $pair[1]
+                        try { Invoke-WebRequest -Uri $u -OutFile $dest -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop; if ((Get-Item $dest).Length -lt 1024) { Remove-Item $dest -Force } } catch {}
+                    }
+                }
+            }
+            return $d
+        }
+        return @{ name = ''; type = 'none'; header = ''; bg = ''; desc = '' }
+    } catch { return $null }
+}
+function Get-SteamDetailsBatch($ids, $imgDir, $max) {
+    $out = @{}; $n = 0; $offline = $false
+    foreach ($id in @($ids)) {
+        if ($n -ge $max) { break }
+        $d = Get-SteamStoreDetails $id $imgDir
+        if ($null -eq $d) { $offline = $true; break }
+        $out[[string]$id] = $d; $n++
+    }
+    return @{ Details = $out; Offline = $offline }
+}
+
+# ---------------------------------------------------------------- Piano energetico
+function Get-ActivePlan {
+    [regex]::Match((powercfg /getactivescheme | Out-String), '[a-fA-F0-9]{8}-[a-fA-F0-9\-]{27}').Value.ToLower()
+}
+function Get-PlanList {
+    @([regex]::Matches((powercfg /list | Out-String), '[a-fA-F0-9]{8}-[a-fA-F0-9\-]{27}') | ForEach-Object { $_.Value.ToLower() })
+}
+# Trova un piano "prestazioni" che esiste davvero (molti portatili hanno solo "Bilanciato"); se manca lo crea una volta
+function Find-PerfPlan($pref) {
+    $list = Get-PlanList
+    foreach ($g in @($pref, $PlanUltimate, $PlanHigh)) { if ($g -and ($list -contains $g)) { return $g } }
+    foreach ($tpl in @($PlanHigh, $PlanUltimate)) {
+        $out = powercfg /duplicatescheme $tpl 2>$null | Out-String
+        $g = [regex]::Match($out, '[a-fA-F0-9]{8}-[a-fA-F0-9\-]{27}').Value.ToLower()
+        if ($g -and ((Get-PlanList) -contains $g)) { return $g }
+    }
+    return $null
+}
+
+# ---------------------------------------------------------------- Profili di ottimizzazione
+function Get-ProfileOptions($name, $custom) {
+    switch ($name) {
+        'max'  { return @{ power = $true; close = $true;  lower = $true; ram = $true;  gamemode = $true;  dvr = $true;  gameprio = $true } }
+        'bal'  { return @{ power = $true; close = $false; lower = $true; ram = $false; gamemode = $true;  dvr = $false; gameprio = $false } }
+        'none' { return @{ power = $false; close = $false; lower = $false; ram = $false; gamemode = $false; dvr = $false; gameprio = $false } }
+        default {
+            $h = @{}
+            foreach ($k in @('power', 'close', 'lower', 'ram', 'gamemode', 'dvr', 'gameprio')) { $h[$k] = [bool]$custom[$k] }
+            return $h
+        }
+    }
+}
+function Get-ProfileLabel($name) {
+    switch ($name) { 'max' { 'Massime prestazioni' } 'bal' { 'Equilibrato' } 'none' { 'Nessuna ottimizzazione' } 'custom' { 'Personalizzato' } default { 'Come la pagina Ottimizzazioni' } }
+}
+
+function Get-RegValue($key, $name) {
+    try { $v = (Get-ItemProperty -LiteralPath $key -Name $name -ErrorAction Stop).$name; return $v } catch { return $null }
+}
+function Set-RegDword($key, $name, $value) {
+    if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force | Out-Null }
+    Set-ItemProperty -LiteralPath $key -Name $name -Value $value -Type DWord
+    return ((Get-RegValue $key $name) -eq $value)
+}
+
+# Esegue le ottimizzazioni scelte (gira in background). Restituisce cosa ripristinare a fine partita.
+# Ogni passo viene verificato: nel registro compare solo quello che e' davvero successo.
+function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected) {
+    $r = @{ plan = $null; perfPlan = $null; gamemode = 'skip'; dvr = $null; lowered = @(); closed = @(); done = 0; failed = 0 }
+    $prot = @($protected | ForEach-Object { ([string]$_).ToLower() })
+    if ($gameProc) { $prot += ([string]$gameProc).ToLower() }
+
+    if ($opts.power) {
+        Write-Event 'Piano energetico: cerco Prestazioni elevate' 'act'
+        $before = Get-ActivePlan
+        $target = Find-PerfPlan $perfPref
+        if (-not $target) { Write-Event 'Piano energetico: questo PC non ha un piano Prestazioni elevate, resta quello attuale' 'warn'; $r.failed++ }
+        else {
+            $r.perfPlan = $target
+            if ($before -eq $target) { Write-Event 'Piano energetico: già su Prestazioni elevate' 'ok'; $r.done++ }
+            else {
+                powercfg /setactive $target 2>$null
+                if ((Get-ActivePlan) -eq $target) { $r.plan = $before; Write-Event 'Piano energetico: Prestazioni elevate attivo' 'ok'; $r.done++ }
+                else { Write-Event 'Piano energetico: Windows non ha permesso il cambio' 'err'; $r.failed++ }
+            }
+        }
+    }
+    if ($opts.gamemode) {
+        $k = 'HKCU:\Software\Microsoft\GameBar'
+        $old = Get-RegValue $k 'AutoGameModeEnabled'
+        try {
+            if (Set-RegDword $k 'AutoGameModeEnabled' 1) {
+                $r.gamemode = $(if ($null -eq $old) { 'absent' } else { [string][int]$old })
+                Write-Event 'Modalità Gioco di Windows attivata' 'ok'; $r.done++
+            } else { throw 'verifica' }
+        } catch { Write-Event 'Modalità Gioco: impostazione non modificabile' 'err'; $r.failed++ }
+    }
+    if ($opts.dvr) {
+        $k1 = 'HKCU:\System\GameConfigStore'; $k2 = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR'
+        $o1 = Get-RegValue $k1 'GameDVR_Enabled'; $o2 = Get-RegValue $k2 'AppCaptureEnabled'
+        try {
+            $a = Set-RegDword $k1 'GameDVR_Enabled' 0
+            $b = Set-RegDword $k2 'AppCaptureEnabled' 0
+            if ($a -and $b) {
+                $r.dvr = @{ g = $(if ($null -eq $o1) { 'absent' } else { [string][int]$o1 }); a = $(if ($null -eq $o2) { 'absent' } else { [string][int]$o2 }) }
+                Write-Event 'Registrazione Game Bar sospesa durante il gioco' 'ok'; $r.done++
+            } else { throw 'verifica' }
+        } catch { Write-Event 'Game Bar: impostazione non modificabile' 'err'; $r.failed++ }
+    }
+    $closed = New-Object System.Collections.ArrayList
+    $lowered = New-Object System.Collections.ArrayList
+    foreach ($p in @($programs)) {
+        $name = ([string]$p.name) -replace '\.exe$', ''
+        if (-not $name) { continue }
+        if ($prot -contains $name.ToLower()) { Write-Event "$name è protetto: non lo tocco" 'warn'; continue }
+        $procs = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
+        if ($procs.Count -eq 0) { continue }
+        if ($p.action -eq 'close' -and $opts.close) {
+            $path = $null; try { $path = $procs[0].Path } catch {}
+            if ($name -ieq 'OneDrive' -and $path) {
+                try { Start-Process -FilePath $path -ArgumentList '/shutdown' -WindowStyle Hidden; Start-Sleep -Milliseconds 1500 } catch {}
+            } else {
+                foreach ($pr in $procs) { try { [void]$pr.CloseMainWindow() } catch {} }
+                foreach ($pr in $procs) { try { [void]$pr.WaitForExit(2500) } catch {} }
+            }
+            $left = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
+            if ($left.Count -eq 0) { Write-Event "$name chiuso" 'ok'; [void]$closed.Add(@{ name = $name; path = $path }); $r.done++ }
+            else { Write-Event "$name non si è chiuso da solo: lasciato aperto (nessun dato perso)" 'warn'; $r.failed++ }
+        }
+        elseif ($p.action -eq 'kill' -and $opts.close) {
+            $path = $null; try { $path = $procs[0].Path } catch {}
+            try { $procs | Stop-Process -Force -ErrorAction Stop; Start-Sleep -Milliseconds 400 } catch {}
+            if (@(Get-Process -Name $name -ErrorAction SilentlyContinue).Count -eq 0) { Write-Event "$name chiuso (forzato)" 'ok'; [void]$closed.Add(@{ name = $name; path = $path }); $r.done++ }
+            else { Write-Event "${name}: chiusura non permessa" 'err'; $r.failed++ }
+        }
+        elseif ($p.action -eq 'lower' -and $opts.lower) {
+            $ok = 0
+            foreach ($pr in $procs) {
+                try { $pr.PriorityClass = 'BelowNormal'; $pr.Refresh(); if ($pr.PriorityClass -eq 'BelowNormal') { $ok++; [void]$lowered.Add($pr.Id) } } catch {}
+            }
+            if ($ok -gt 0) { Write-Event "$name rallentato (priorità bassa)" 'ok'; $r.done++ } else { Write-Event "${name}: priorità non modificabile" 'warn'; $r.failed++ }
+        }
+    }
+    $r.closed = $closed.ToArray(); $r.lowered = $lowered.ToArray()
+    if ($opts.ram) {
+        Start-Sleep -Milliseconds 800
+        $t = Invoke-TrimRam $prot
+        Write-Event ("RAM alleggerita su {0} programmi" -f $t.Count) 'ok'; $r.done++
+    }
+    return $r
+}
+# Rimette tutto come prima (fine partita, chiusura di Stellar o recupero dopo un arresto improvviso)
+function Invoke-Restore($r, $reopen) {
+    if (-not $r) { return }
+    if ($r.plan) {
+        powercfg /setactive $r.plan 2>$null
+        if ((Get-ActivePlan) -eq $r.plan) { Write-Event 'Piano energetico ripristinato' 'ok' } else { Write-Event 'Piano energetico: ripristino non riuscito, controlla in Opzioni risparmio energia' 'err' }
+    }
+    if ($r.gamemode -and ([string]$r.gamemode) -ne 'skip') {
+        $k = 'HKCU:\Software\Microsoft\GameBar'
+        try {
+            if (([string]$r.gamemode) -eq 'absent') { Remove-ItemProperty -LiteralPath $k -Name 'AutoGameModeEnabled' -ErrorAction SilentlyContinue }
+            else { [void](Set-RegDword $k 'AutoGameModeEnabled' ([int]$r.gamemode)) }
+        } catch {}
+    }
+    if ($r.dvr) {
+        try {
+            foreach ($pair in @(@('HKCU:\System\GameConfigStore', 'GameDVR_Enabled', $r.dvr.g), @('HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR', 'AppCaptureEnabled', $r.dvr.a))) {
+                if (([string]$pair[2]) -eq 'absent') { Remove-ItemProperty -LiteralPath $pair[0] -Name $pair[1] -ErrorAction SilentlyContinue }
+                else { [void](Set-RegDword $pair[0] $pair[1] ([int]$pair[2])) }
+            }
+            Write-Event 'Registrazione Game Bar ripristinata' 'ok'
+        } catch {}
+    }
+    foreach ($procId in @($r.lowered)) {
+        try { $pr = Get-Process -Id $procId -ErrorAction Stop; $pr.PriorityClass = 'Normal' } catch {}
+    }
+    if (@($r.lowered).Count -gt 0) { Write-Event 'Priorità dei programmi rallentati ripristinata' 'ok' }
+    if ($reopen) {
+        foreach ($c in @($r.closed)) {
+            if ($c.path -and (Test-Path -LiteralPath $c.path) -and -not (Get-Process -Name $c.name -ErrorAction SilentlyContinue)) {
+                try { Start-Process -FilePath $c.path -WindowStyle Minimized; Write-Event "$($c.name) riaperto" 'ok' } catch {}
+            }
+        }
+    }
+}
+function Save-RestoreState($r) { [void](Write-Json $StateFile $r 5) }
+function Clear-RestoreState { Remove-Item -LiteralPath $StateFile -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath ($StateFile + '.bak') -Force -ErrorAction SilentlyContinue }
+
+function Invoke-TrimRam($skipNames) {
+    $skip = @($Protected) + @($AntiCheat) + @($skipNames) | ForEach-Object { ([string]$_).ToLower() }
+    $count = 0
+    foreach ($p in (Get-Process)) {
+        try {
+            if ($p.WorkingSet64 -lt 50MB) { continue }
+            if ($skip -contains $p.ProcessName.ToLower()) { continue }
+            if ([Stellar.Native]::EmptyWorkingSet($p.Handle)) { $count++ }
+        } catch {}
+    }
+    return @{ Count = $count }
+}
+
+# ---------------------------------------------------------------- Regolazioni di Windows (si tolgono spegnendo l'interruttore)
+$TranspKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+function Get-MouseAccelOff { $m = New-Object int[] 3; [void][Stellar.Native]::SpiArr(3, 0, $m, 0); return ($m[2] -eq 0) }
+function Set-MouseAccel($off) {
+    $m = $(if ($off) { [int[]](0, 0, 0) } else { [int[]](6, 10, 1) })
+    [void][Stellar.Native]::SpiArr(4, 0, $m, 3)
+    $ok = ((Get-MouseAccelOff) -eq [bool]$off)
+    if ($ok) { Write-Event $(if ($off) { 'Accelerazione del mouse disattivata' } else { 'Accelerazione del mouse ripristinata' }) 'ok' }
+    else { Write-Event 'Accelerazione del mouse: modifica non riuscita' 'err' }
+    return $ok
+}
+function Get-AnimOff { $b = $true; [void][Stellar.Native]::SpiBool(0x1042, 0, [ref]$b, 0); return (-not $b) }
+function Set-Anim($off) {
+    [void][Stellar.Native]::SpiPtr(0x1043, 0, [IntPtr][int](-not $off), 3)
+    $ok = ((Get-AnimOff) -eq [bool]$off)
+    if ($ok) { Write-Event $(if ($off) { 'Animazioni di Windows ridotte' } else { 'Animazioni di Windows ripristinate' }) 'ok' } else { Write-Event 'Animazioni di Windows: modifica non riuscita' 'err' }
+    return $ok
+}
+function Get-TranspOff { return ((Get-RegValue $TranspKey 'EnableTransparency') -eq 0) }
+function Set-Transp($off) {
+    try { $ok = Set-RegDword $TranspKey 'EnableTransparency' $(if ($off) { 0 } else { 1 }) } catch { $ok = $false }
+    if ($ok) { Write-Event $(if ($off) { 'Trasparenze di Windows disattivate' } else { 'Trasparenze di Windows ripristinate' }) 'ok' } else { Write-Event 'Trasparenze non modificabili' 'err' }
+    return $ok
+}
+
+# ---------------------------------------------------------------- Hardware
+function Get-NvidiaSmi {
+    $exe = $null
+    try { $exe = (Get-Command nvidia-smi -ErrorAction SilentlyContinue).Source } catch {}
+    if (-not $exe) {
+        foreach ($c in @((Join-Path $env:ProgramFiles 'NVIDIA Corporation\NVSMI\nvidia-smi.exe'), (Join-Path $env:WINDIR 'System32\nvidia-smi.exe'))) { if (Test-Path $c) { $exe = $c; break } }
+    }
+    return $exe
+}
+function Read-NvidiaGpu($exe) {
+    try {
+        $o = & $exe --query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total,clocks.gr,name,driver_version --format=csv,noheader,nounits 2>$null
+        $v = ((@($o) | Select-Object -First 1) -split ',\s*')
+        if ($v.Count -lt 5) { return $null }
+        $num = { param($x) $d = 0.0; if ([double]::TryParse(([string]$x).Trim(), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { $d } else { $null } }
+        return @{ Util = (& $num $v[0]); Temp = (& $num $v[1]); Used = (& $num $v[2]); Total = (& $num $v[3]); Clock = (& $num $v[4])
+                  Name = [string]$v[5]; Driver = [string]$v[6]; Src = 'nvidia-smi' }
+    } catch { return $null }
+}
+# Informazioni che non cambiano (lette in background, salvate in cache)
+function Get-StaticHwInfo {
+    $h = @{ when = (Get-Date).ToUniversalTime().ToString('o') }
+    try {
+        $c = Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1
+        $h.cpu = @{ name = ([string]$c.Name).Trim(); cores = [int]$c.NumberOfCores; threads = [int]$c.NumberOfLogicalProcessors; maxMhz = [int]$c.MaxClockSpeed
+                    maker = [string]$c.Manufacturer; l3 = [int]$c.L3CacheSize }
+    } catch { $h.cpu = $null }
+    $gpus = New-Object System.Collections.ArrayList
+    try {
+        $vram = @{}
+        $cls = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+        foreach ($k in (Get-ChildItem $cls -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\d{4}$' })) {
+            try {
+                $p = Get-ItemProperty $k.PSPath -ErrorAction Stop
+                $q = $p.'HardwareInformation.qwMemorySize'
+                if ($p.DriverDesc -and $q) { $vram[[string]$p.DriverDesc] = [double]$q }
+            } catch {}
+        }
+        foreach ($v in (Get-CimInstance Win32_VideoController -ErrorAction Stop)) {
+            $mem = $null
+            if ($vram.ContainsKey([string]$v.Name)) { $mem = $vram[[string]$v.Name] } elseif ($v.AdapterRAM -gt 0) { $mem = [double]$v.AdapterRAM }
+            $dd = $null; try { if ($v.DriverDate) { $dd = ([datetime]$v.DriverDate).ToString('yyyy-MM-dd') } } catch {}
+            [void]$gpus.Add(@{ name = [string]$v.Name; driver = [string]$v.DriverVersion; driverDate = $dd; vram = $mem
+                               res = $(if ($v.CurrentHorizontalResolution) { "{0} x {1}" -f $v.CurrentHorizontalResolution, $v.CurrentVerticalResolution } else { $null })
+                               hz = $(if ($v.CurrentRefreshRate) { [int]$v.CurrentRefreshRate } else { $null }) })
+        }
+    } catch {}
+    $h.gpus = $gpus.ToArray()
+    try {
+        $mods = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop)
+        $slots = $null; try { $slots = [int](@(Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop) | Measure-Object -Property MemoryDevices -Sum).Sum } catch {}
+        $ml = New-Object System.Collections.ArrayList
+        foreach ($m in $mods) { [void]$ml.Add(@{ size = [double]$m.Capacity; speed = [int]$m.Speed; conf = [int]$m.ConfiguredClockSpeed; maker = ([string]$m.Manufacturer).Trim(); part = ([string]$m.PartNumber).Trim(); slot = [string]$m.DeviceLocator }) }
+        $h.ram = @{ total = [double](($mods | Measure-Object -Property Capacity -Sum).Sum); modules = $ml.ToArray(); slots = $slots }
+    } catch { $h.ram = $null }
+    $disks = New-Object System.Collections.ArrayList
+    try {
+        $phys = @{}
+        try { foreach ($pd in (Get-PhysicalDisk -ErrorAction Stop)) { $phys[[string]$pd.DeviceId] = @{ type = [string]$pd.MediaType; bus = [string]$pd.BusType; name = [string]$pd.FriendlyName } } } catch {}
+        foreach ($ld in (Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction Stop)) {
+            $t = $null; $bus = $null; $model = $null
+            try {
+                $num = (Get-Partition -DriveLetter ($ld.DeviceID.Substring(0, 1)) -ErrorAction Stop | Select-Object -First 1).DiskNumber
+                if ($phys.ContainsKey([string]$num)) { $t = $phys[[string]$num].type; $bus = $phys[[string]$num].bus; $model = $phys[[string]$num].name }
+            } catch {}
+            [void]$disks.Add(@{ letter = [string]$ld.DeviceID; label = [string]$ld.VolumeName; size = [double]$ld.Size; free = [double]$ld.FreeSpace; type = $t; bus = $bus; model = $model })
+        }
+    } catch {}
+    $h.disks = $disks.ToArray()
+    try {
+        $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+        $cs = $null; try { $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop } catch {}
+        $dv = Get-RegValue 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'DisplayVersion'
+        $ubr = Get-RegValue 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'UBR'
+        $sbKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State'
+        $sb = Get-RegValue $sbKey 'UEFISecureBootEnabled'
+        $h.sys = @{ caption = [string]$os.Caption; build = [string]$os.BuildNumber; ubr = $ubr; display = $dv; arch = [string]$os.OSArchitecture
+                    secureBoot = $(if ($null -eq $sb) { $(if (Test-Path $sbKey) { 'off' } else { 'unknown' }) } elseif ($sb -eq 1) { 'on' } else { 'off' })
+                    uefi = (Test-Path $sbKey); pcName = [string]$env:COMPUTERNAME
+                    maker = $(if ($cs) { ([string]$cs.Manufacturer).Trim() } else { $null }); model = $(if ($cs) { ([string]$cs.Model).Trim() } else { $null })
+                    boot = $(try { ([datetime]$os.LastBootUpTime).ToUniversalTime().ToString('o') } catch { $null }) }
+    } catch { $h.sys = $null }
+    return $h
+}
+# Servizi utili ai giochi: solo lettura, Stellar non li modifica
+$GameServices = @(
+    @{ n = 'GamingServices';         d = 'Gaming Services';          w = 'giochi Xbox e Game Pass' },
+    @{ n = 'XblAuthManager';         d = 'Xbox Live Auth Manager';   w = 'accesso Xbox Live' },
+    @{ n = 'Steam Client Service';   d = 'Steam Client Service';     w = 'installazioni e aggiornamenti Steam' },
+    @{ n = 'EasyAntiCheat_EOS';      d = 'Easy Anti-Cheat (Epic)';   w = 'anti-cheat di molti giochi online' },
+    @{ n = 'EasyAntiCheat';          d = 'Easy Anti-Cheat';          w = 'anti-cheat di molti giochi online' },
+    @{ n = 'BEService';              d = 'BattlEye';                 w = 'anti-cheat' },
+    @{ n = 'EABackgroundService';    d = 'EA Background Service';    w = 'app EA e giochi EA' },
+    @{ n = 'Audiosrv';               d = 'Audio di Windows';         w = 'suono nei giochi' }
+)
+function Get-GameServicesState {
+    $out = New-Object System.Collections.ArrayList
+    foreach ($s in $GameServices) {
+        $st = 'assente'; $start = ''
+        try { $svc = Get-Service -Name $s.n -ErrorAction Stop; $st = [string]$svc.Status; try { $start = [string]$svc.StartType } catch {} } catch {}
+        [void]$out.Add(@{ name = $s.d; what = $s.w; status = $st; start = $start })
+    }
+    return $out.ToArray()
+}
+function Get-TopProcesses($n) {
+    $all = @(Get-Process | Where-Object { $_.ProcessName -ne 'Idle' } | Group-Object ProcessName | ForEach-Object {
+        @{ Name = $_.Name; Mb = [double](($_.Group | Measure-Object WorkingSet64 -Sum).Sum / 1MB); Count = $_.Count }
+    } | Sort-Object { $_.Mb } -Descending | Select-Object -First $n)
+    return $all
+}
+
+# ---------------------------------------------------------------- Strumenti
+function Invoke-CleanFolder($dirs, $olderThanHours) {
+    $n = 0; $bytes = [double]0; $skipped = 0
+    $limit = (Get-Date).AddHours(-$olderThanHours)
+    foreach ($d in @($dirs)) {
+        if (-not $d -or -not (Test-Path -LiteralPath $d)) { continue }
+        foreach ($f in (Get-ChildItem -LiteralPath $d -Force -ErrorAction SilentlyContinue)) {
+            try {
+                if ($f.LastWriteTime -gt $limit) { $skipped++; continue }
+                $size = 0.0
+                if ($f.PSIsContainer) { $size = [double]((Get-ChildItem -LiteralPath $f.FullName -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum) } else { $size = [double]$f.Length }
+                Remove-Item -LiteralPath $f.FullName -Recurse -Force -ErrorAction Stop
+                $n++; $bytes += $size
+            } catch { $skipped++ }
+        }
+    }
+    return @{ Count = $n; Bytes = $bytes; Skipped = $skipped }
+}
+function Test-PingHost($h) {
+    $p = New-Object System.Net.NetworkInformation.Ping
+    $ok = 0; $sum = 0; $max = 0
+    for ($i = 0; $i -lt 4; $i++) {
+        try { $r = $p.Send($h, 900); if ($r.Status -eq 'Success') { $ok++; $sum += $r.RoundtripTime; if ($r.RoundtripTime -gt $max) { $max = $r.RoundtripTime } } } catch {}
+    }
+    if ($ok -eq 0) { return @{ Host = $h; Ok = 0; Avg = $null; Max = $null } }
+    return @{ Host = $h; Ok = $ok; Avg = [math]::Round($sum / $ok); Max = $max }
+}
+function Get-Gateway {
+    try {
+        foreach ($ni in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+            if ($ni.OperationalStatus -ne 'Up') { continue }
+            foreach ($g in $ni.GetIPProperties().GatewayAddresses) { if ($g.Address.AddressFamily -eq 'InterNetwork' -and $g.Address.ToString() -ne '0.0.0.0') { return $g.Address.ToString() } }
+        }
+    } catch {}
+    return $null
+}
+
+# ---------------------------------------------------------------- Avvio con Windows
+$RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+function Set-Autostart($on, $minimized) {
+    try {
+        if ($on) {
+            $vbs = Join-Path $AppDir 'Avvia_Stellar.vbs'
+            $cmd = '"' + (Join-Path $env:WINDIR 'System32\wscript.exe') + '" "' + $vbs + '"'
+            if ($minimized) { $cmd += ' /min' }
+            Set-ItemProperty -LiteralPath $RunKey -Name 'StellarLauncher' -Value $cmd
+            return ((Get-RegValue $RunKey 'StellarLauncher') -eq $cmd)
+        } else {
+            Remove-ItemProperty -LiteralPath $RunKey -Name 'StellarLauncher' -ErrorAction SilentlyContinue
+            return ($null -eq (Get-RegValue $RunKey 'StellarLauncher'))
+        }
+    } catch { return $false }
+}
+function Get-Autostart { return ($null -ne (Get-RegValue $RunKey 'StellarLauncher')) }
+
+# ---------------------------------------------------------------- Aggiornamenti
+# $true solo se la versione online e' PIU' NUOVA di quella installata (mai tornare indietro da soli)
+function Test-NewerVersion($remote, $local) {
+    $r = $null; $l = $null
+    if ([version]::TryParse(([string]$remote).Trim(), [ref]$r) -and [version]::TryParse(([string]$local).Trim(), [ref]$l)) { return ($r -gt $l) }
+    return $false
+}
+function Get-RemoteManifest($base) {
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $u = $base + 'update.json?t=' + [DateTime]::UtcNow.Ticks
+        $r = Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec 8 -ErrorAction Stop
+        return (ConvertFrom-Json -InputObject $r.Content)
+    } catch { return $null }
+}
+function Get-FileSha256($path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $fs = [IO.File]::OpenRead($path)
+    try { return ([BitConverter]::ToString($sha.ComputeHash($fs)).Replace('-', '').ToLower()) } finally { $fs.Dispose() }
+}
+# Controlla un file scaricato: non vuoto, impronta giusta (se update.json la indica), script leggibile, immagini vere
+function Test-UpdateFile($path, $name, $manifest) {
+    if (-not (Test-Path -LiteralPath $path)) { return "manca $name" }
+    $len = (Get-Item -LiteralPath $path).Length
+    if ($len -lt 16) { return "$name è vuoto o incompleto" }
+    if ($manifest -and $manifest.sha256) {
+        $exp = $null; try { $exp = [string]$manifest.sha256.$name } catch {}
+        if ($exp -and ((Get-FileSha256 $path) -ne $exp.ToLower())) { return "$name non corrisponde all'impronta attesa (download incompleto o modificato)" }
+    }
+    if ($name -like '*.ps1') {
+        $errs = $null; $tok = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tok, [ref]$errs)
+        if ($errs.Count -gt 0) { return "$name contiene errori" }
+    }
+    if ($name -like '*.png') { $b = [IO.File]::ReadAllBytes($path); if ($b[0] -ne 0x89 -or $b[1] -ne 0x50) { return "$name non è un'immagine valida" } }
+    if ($name -like '*.ico') { $b = [IO.File]::ReadAllBytes($path); if ($b[0] -ne 0 -or $b[2] -ne 1) { return "$name non è un'icona valida" } }
+    return $null
+}
+# Scarica tutti i file in una cartella temporanea e li verifica (background). Non tocca ancora il programma.
+function Invoke-DownloadUpdate($base, $manifest) {
+    $files = @($manifest.files)
+    if ($files.Count -eq 0) { return @{ Ok = $false; Error = 'aggiornamento senza file' } }
+    $tmp = Join-Path $env:TEMP ('stellar_upd_' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        foreach ($name in $files) {
+            if ($name -notmatch '^[A-Za-z0-9_\-]+\.(ps1|png|ico|vbs)$') { throw "nome file non ammesso: $name" }
+            $dest = Join-Path $tmp $name
+            Invoke-WebRequest -Uri ($base + $name + '?t=' + [DateTime]::UtcNow.Ticks) -OutFile $dest -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+            $e = Test-UpdateFile $dest $name $manifest
+            if ($e) { throw $e }
+        }
+        return @{ Ok = $true; Dir = $tmp; Files = $files; Version = [string]$manifest.version }
+    } catch {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        return @{ Ok = $false; Error = [string]$_ }
+    }
+}
+$UpdBackupRoot = Join-Path $AppDir 'backup'
+# Copia i file verificati nella cartella del programma, dopo aver salvato una copia di quelli attuali.
+# Se una copia fallisce a meta', rimette subito tutti i file di prima.
+function Install-UpdateFiles($srcDir, $files, $fromVersion) {
+    $stamp = (Get-Date).ToString('yyyyMMdd_HHmmss')
+    $bk = Join-Path $UpdBackupRoot ("{0}_{1}" -f $fromVersion, $stamp)
+    try {
+        New-Item -ItemType Directory -Force -Path $bk | Out-Null
+        $mine = @(Get-ChildItem -LiteralPath $AppDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -match '^\.(ps1|png|ico|vbs|json)$' })
+        foreach ($f in $mine) { Copy-Item -LiteralPath $f.FullName (Join-Path $bk $f.Name) -Force -ErrorAction Stop }
+        Set-Content -LiteralPath (Join-Path $bk 'versione.txt') -Value $fromVersion -Encoding UTF8
+    } catch { return @{ Ok = $false; Error = "copia di sicurezza non riuscita: $_" } }
+    try {
+        foreach ($name in $files) { Copy-Item -LiteralPath (Join-Path $srcDir $name) (Join-Path $AppDir $name) -Force -ErrorAction Stop }
+        $um = Join-Path $srcDir 'update.json'
+        if (Test-Path -LiteralPath $um) { Copy-Item -LiteralPath $um (Join-Path $AppDir 'update.json') -Force -ErrorAction SilentlyContinue }
+    } catch {
+        foreach ($f in (Get-ChildItem -LiteralPath $bk -File -ErrorAction SilentlyContinue)) { if ($f.Name -ne 'versione.txt') { Copy-Item -LiteralPath $f.FullName (Join-Path $AppDir $f.Name) -Force -ErrorAction SilentlyContinue } }
+        return @{ Ok = $false; Error = "copia interrotta, ripristinati i file di prima ($_)" }
+    }
+    # tengo solo le ultime 3 copie
+    @(Get-ChildItem -LiteralPath $UpdBackupRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 3) |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    return @{ Ok = $true; Backup = $bk }
+}
+function Get-UpdateBackups {
+    return @(Get-ChildItem -LiteralPath $UpdBackupRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object {
+        $v = $null; $vf = Join-Path $_.FullName 'versione.txt'
+        if (Test-Path -LiteralPath $vf) { $v = ([IO.File]::ReadAllText($vf)).Trim() }
+        @{ Dir = $_.FullName; Version = $v; Date = $_.CreationTime }
+    })
+}
+function Restore-UpdateBackup($dir) {
+    try {
+        foreach ($f in (Get-ChildItem -LiteralPath $dir -File -ErrorAction Stop)) { if ($f.Name -ne 'versione.txt') { Copy-Item -LiteralPath $f.FullName (Join-Path $AppDir $f.Name) -Force -ErrorAction Stop } }
+        return $true
+    } catch { return $false }
+}
+# "Aggiorna da Download": cerca nella cartella Download lo ZIP di GitHub o un file Stellar_Launcher*.ps1
+function Find-DownloadUpdate {
+    $dl = Join-Path $env:USERPROFILE 'Downloads'
+    $c = @(Get-ChildItem -LiteralPath $dl -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(?i)(stellar.*\.zip|Stellar_Launcher.*\.ps1)$' } |
+           Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+    if ($c.Count -eq 0) { return $null }
+    return $c[0]
+}
+function Expand-DownloadUpdate($file) {
+    $tmp = Join-Path $env:TEMP ('stellar_dl_' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    try {
+        if ($file.Extension -ieq '.zip') {
+            Expand-Archive -LiteralPath $file.FullName -DestinationPath $tmp -Force
+            $main = Get-ChildItem -LiteralPath $tmp -Recurse -Filter 'Stellar_Launcher.ps1' -File | Select-Object -First 1
+            if (-not $main) { throw 'nello ZIP non c''è Stellar_Launcher.ps1' }
+            $dir = $main.DirectoryName
+            $m = $null; $uj = Join-Path $dir 'update.json'
+            if (Test-Path -LiteralPath $uj) { $m = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($uj)) }
+            $files = $(if ($m -and $m.files) { @($m.files) } else { @(Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -match '^[A-Za-z0-9_\-]+\.(ps1|png|ico|vbs)$' } | ForEach-Object { $_.Name }) })
+            foreach ($n in $files) { $e = Test-UpdateFile (Join-Path $dir $n) $n $m; if ($e) { throw $e } }
+            return @{ Ok = $true; Dir = $dir; Files = $files; Version = $(if ($m) { [string]$m.version } else { '?' }); Tmp = $tmp }
+        } else {
+            $e = Test-UpdateFile $file.FullName 'Stellar_Launcher.ps1' $null
+            if ($e) { throw $e }
+            if (-not ([IO.File]::ReadAllText($file.FullName) -match 'Stellar Launcher')) { throw 'il file non sembra Stellar Launcher' }
+            Copy-Item -LiteralPath $file.FullName (Join-Path $tmp 'Stellar_Launcher.ps1')
+            $ver = [regex]::Match([IO.File]::ReadAllText($file.FullName), '\$AppVersion\s*=\s*"([^"]+)"').Groups[1].Value
+            return @{ Ok = $true; Dir = $tmp; Files = @('Stellar_Launcher.ps1'); Version = $(if ($ver) { $ver } else { '?' }); Tmp = $tmp }
+        }
+    } catch {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        return @{ Ok = $false; Error = [string]$_ }
+    }
+}
+
+# ---------------------------------------------------------------- FPS (tramite PresentMon, strumento gratuito di Intel)
+function Find-PresentMon($configured) {
+    if ($configured -and (Test-Path -LiteralPath $configured)) { return $configured }
+    $c = @(Get-ChildItem -LiteralPath $AppDir -Filter 'PresentMon*.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($c.Count -gt 0) { return $c[0].FullName }
+    return $null
+}
+# Legge le righe nuove del file CSV di PresentMon e aggiorna le statistiche
+function Read-FpsCsv($st) {
+    if (-not $st -or -not (Test-Path -LiteralPath $st.File)) { return $false }
+    try {
+        $fs = New-Object IO.FileStream($st.File, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try {
+            if ($fs.Length -lt $st.Pos) { $st.Pos = 0 }
+            [void]$fs.Seek($st.Pos, [IO.SeekOrigin]::Begin)
+            $sr = New-Object IO.StreamReader($fs)
+            $txt = $sr.ReadToEnd()
+            $st.Pos = $fs.Position
+        } finally { $fs.Dispose() }
+    } catch { return $false }
+    if (-not $txt) { return $false }
+    $txt = $st.Rest + $txt
+    $lines = $txt -split "`n"
+    $st.Rest = $lines[-1]
+    for ($i = 0; $i -lt $lines.Count - 1; $i++) {
+        $ln = $lines[$i].TrimEnd("`r")
+        if (-not $ln) { continue }
+        $cols = $ln.Split(',')
+        if ($st.Col -lt 0) {
+            for ($c = 0; $c -lt $cols.Count; $c++) { if ($cols[$c] -eq 'MsBetweenPresents' -or $cols[$c] -eq 'FrameTime') { $st.Col = $c; break } }
+            continue
+        }
+        if ($cols.Count -le $st.Col) { continue }
+        $v = 0.0
+        if ([double]::TryParse($cols[$st.Col], [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v) -and $v -gt 0 -and $v -lt 5000) {
+            $st.Frames.Add($v)
+            $st.SumAll += $v; $st.CountAll++
+        }
+    }
+    while ($st.Frames.Count -gt 3000) { $st.Frames.RemoveAt(0) }
+    return $true
+}
+function Get-FpsNow($st) {
+    if (-not $st -or $st.Frames.Count -lt 5) { return $null }
+    $sum = 0.0; $n = 0
+    for ($i = $st.Frames.Count - 1; $i -ge 0; $i--) { $sum += $st.Frames[$i]; $n++; if ($sum -ge 1000) { break } }
+    $fps = 1000.0 * $n / $sum
+    $sorted = @($st.Frames | Sort-Object)
+    $p99 = $sorted[[int][math]::Floor(($sorted.Count - 1) * 0.99)]
+    $avgFt = ($st.Frames | Measure-Object -Average).Average
+    $avgAll = $(if ($st.SumAll -gt 0) { 1000.0 * $st.CountAll / $st.SumAll } else { $null })
+    return @{ Fps = $fps; Low = (1000.0 / $p99); FrameTime = $avgFt; Avg = $avgAll }
+}
+function New-FpsState($file) {
+    return @{ File = $file; Pos = [long]0; Rest = ''; Col = -1; Frames = (New-Object System.Collections.Generic.List[double]); SumAll = 0.0; CountAll = 0 }
+}
