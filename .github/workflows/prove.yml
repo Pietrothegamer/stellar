@@ -39,3 +39,13 @@ jobs:
           path: |
             ${{ runner.temp }}/prova/*.png
             ${{ runner.temp }}/prova/esito.txt
+      - name: Immagini nel registro
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem "$env:RUNNER_TEMP\prova\*.png") {
+            $i = [Drawing.Image]::FromFile($f.FullName); $w = 1000; $h = [int]($i.Height * $w / $i.Width)
+            $b = New-Object Drawing.Bitmap $i, $w, $h; $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
+            "IMG $($f.BaseName) " + [Convert]::ToBase64String($m.ToArray())
+          }
