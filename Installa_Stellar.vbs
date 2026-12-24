@@ -9,7 +9,7 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 src  = fso.GetParentFolderName(WScript.ScriptFullName)
 dest = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\Programs\StellarLauncher"
 
-files = Array("Stellar_Launcher.ps1", "Stellar_Core.ps1", "Stellar_UI.ps1", "Avvia_Stellar.vbs", "Stellar_Logo.png", "Stellar.ico", "update.json")
+files = Array("Stellar_Launcher.ps1", "Stellar_Core.ps1", "Stellar_UI.ps1", "Avvia_Stellar.vbs", "Stellar_Logo.png", "Stellar.ico", "update.json", "stellar_online.json")
 For Each f In files
   If Not fso.FileExists(src & "\" & f) Then
     MsgBox "Manca il file " & f & " nella cartella:" & vbCrLf & src & vbCrLf & vbCrLf & _

@@ -1,0 +1,36 @@
+name: Prove su Windows
+on:
+  push:
+    branches: ['claude/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Motore
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\prova_motore.ps1
+      - name: Finestra
+        shell: cmd
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_finestra.ps1 -Out "%RUNNER_TEMP%\prova"
+        timeout-minutes: 6
+      - name: Esito
+        if: always()
+        shell: powershell
+        run: |
+          $o = Join-Path $env:RUNNER_TEMP 'prova'
+          Get-Content "$o\esito.txt" -Encoding UTF8
+          '--- registro ---'
+          Get-Content "$o\appdata\StellarLauncher\stellar.log" -Encoding UTF8
+          if (-not (Select-String -Path "$o\esito.txt" -Pattern '^SUPERATA' -Quiet)) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: immagini
+          path: |
+            ${{ runner.temp }}/prova/*.png
+            ${{ runner.temp }}/prova/esito.txt

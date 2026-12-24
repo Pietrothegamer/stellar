@@ -1,4 +1,4 @@
-﻿# Stellar Launcher 3.0 - motore
+﻿# Stellar Launcher 3.5 - motore
 # Dati (impostazioni, ore, libreria, sessioni), scansione dei giochi, ottimizzazioni reversibili,
 # lettura dell'hardware, strumenti, aggiornamenti e misura FPS.
 # Qui non c'e' interfaccia: gli eventi passano da Write-Event, che li mette in coda per la finestra.
@@ -50,6 +50,8 @@ $NamesFile    = Join-Path $DataDir 'steam_names.json'
 $StateFile    = Join-Path $DataDir 'state.json'
 $HwCacheFile  = Join-Path $CacheDir 'hwinfo.json'
 $LogFile      = Join-Path $DataDir 'stellar.log'
+$SnapDir      = Join-Path $DataDir 'recupero'
+$OnlineFile   = Join-Path $CacheDir 'online.json'
 $DefaultUpdateUrl = 'https://raw.githubusercontent.com/Pietrothegamer/stellar/main/'
 $PlanHigh     = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'   # Prestazioni elevate
 $PlanUltimate = 'e9a42b02-d5df-448d-aa00-03f14749eb61'   # Prestazioni ottimali
@@ -128,8 +130,10 @@ function ConvertTo-Hash($o) {
     return $o
 }
 function Read-Json($path) {
+    $broken = $false
     foreach ($p in @($path, ($path + '.bak'))) {
         if (Test-Path -LiteralPath $p) {
+            $broken = $true
             try {
                 $t = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)
                 if ($t.Trim()) {
@@ -140,7 +144,43 @@ function Read-Json($path) {
             } catch { Write-Log "File non leggibile: $p ($_)" 'warn' }
         }
     }
+    # ultima possibilità: le copie giornaliere (solo per i file dei dati, e solo se il file c'era ma è rovinato)
+    if ($broken -and $SnapDir -and ((Split-Path $path) -eq $DataDir)) {
+        foreach ($d in @(Get-ChildItem -LiteralPath $SnapDir -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending)) {
+            $f = Join-Path $d.FullName (Split-Path $path -Leaf)
+            if (-not (Test-Path -LiteralPath $f)) { continue }
+            try {
+                $o = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($f, [Text.Encoding]::UTF8)) -ErrorAction Stop
+                if ($null -ne $o) { Write-Event ("File danneggiato, recuperato dalla copia del {0}: {1}" -f $d.Name, (Split-Path $path -Leaf)) 'warn'; return $o }
+            } catch {}
+        }
+    }
     return $null
+}
+# Una copia al giorno dei dati (solo file che si rileggono bene). Restano le ultime 5.
+function New-DataSnapshot {
+    $day = Join-Path $SnapDir ((Get-Date).ToString('yyyy-MM-dd'))
+    if (Test-Path -LiteralPath $day) { return $false }
+    $tmp = $day + '.tmp'
+    try {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $tmp -ErrorAction Stop | Out-Null
+        $n = 0
+        foreach ($f in (Get-ChildItem -LiteralPath $DataDir -File -Filter '*.json' -ErrorAction Stop)) {
+            if ($f.Extension -ne '.json' -or $f.Name -eq 'state.json') { continue }
+            try {
+                $t = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)
+                if (-not $t.Trim()) { continue }
+                $null = ConvertFrom-Json -InputObject $t -ErrorAction Stop
+                Copy-Item -LiteralPath $f.FullName (Join-Path $tmp $f.Name) -Force -ErrorAction Stop; $n++
+            } catch { Write-Log "Copia giornaliera: salto $($f.Name) ($_)" 'warn' }
+        }
+        if ($n -eq 0) { Remove-Item -LiteralPath $tmp -Recurse -Force; return $false }
+        Move-Item -LiteralPath $tmp $day -ErrorAction Stop
+        @(Get-ChildItem -LiteralPath $SnapDir -Directory | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}$' } | Sort-Object Name -Descending | Select-Object -Skip 5) |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+        return $true
+    } catch { Write-Log "Copia giornaliera non riuscita: $_" 'warn'; return $false }
 }
 function Write-Json($path, $obj, $depth) {
     if (-not $depth) { $depth = 6 }
@@ -161,7 +201,7 @@ function Write-Json($path, $obj, $depth) {
 # ---------------------------------------------------------------- Impostazioni
 function New-DefaultConfig {
     return @{
-        opt          = @{ power = $true; close = $true; lower = $true; ram = $true; gamemode = $true; dvr = $true; gameprio = $true; reopen = $false }
+        opt          = @{ power = $true; close = $true; lower = $true; ram = $true; gamemode = $true; dvr = $true; gameprio = $true; smart = $true; reopen = $false }
         profile      = 'max'
         programs     = @(
             @{ name = 'Spotify';  cat = 'Musica';  action = 'close' },
@@ -183,6 +223,9 @@ function New-DefaultConfig {
         minimizeOnGame = $true
         extraDirs    = @()
         backupDir    = ''
+        autoBackup   = @{ on = $false; dir = ''; last = '' }
+        discord      = @{ presence = $false; showGame = $true; id = ''; name = ''; avatar = '' }
+        lastNews     = ''
         presentMon   = ''
         usage        = @{ opens = 0; launches = 0; lastOpenMs = 0; avgOpenMs = 0 }
         firstVersion = ''
@@ -589,12 +632,12 @@ function Find-PerfPlan($pref) {
 # ---------------------------------------------------------------- Profili di ottimizzazione
 function Get-ProfileOptions($name, $custom) {
     switch ($name) {
-        'max'  { return @{ power = $true; close = $true;  lower = $true; ram = $true;  gamemode = $true;  dvr = $true;  gameprio = $true } }
-        'bal'  { return @{ power = $true; close = $false; lower = $true; ram = $false; gamemode = $true;  dvr = $false; gameprio = $false } }
-        'none' { return @{ power = $false; close = $false; lower = $false; ram = $false; gamemode = $false; dvr = $false; gameprio = $false } }
+        'max'  { return @{ power = $true; close = $true;  lower = $true; ram = $true;  gamemode = $true;  dvr = $true;  gameprio = $true;  smart = $true } }
+        'bal'  { return @{ power = $true; close = $false; lower = $true; ram = $false; gamemode = $true;  dvr = $false; gameprio = $false; smart = $true } }
+        'none' { return @{ power = $false; close = $false; lower = $false; ram = $false; gamemode = $false; dvr = $false; gameprio = $false; smart = $false } }
         default {
             $h = @{}
-            foreach ($k in @('power', 'close', 'lower', 'ram', 'gamemode', 'dvr', 'gameprio')) { $h[$k] = [bool]$custom[$k] }
+            foreach ($k in @('power', 'close', 'lower', 'ram', 'gamemode', 'dvr', 'gameprio', 'smart')) { $h[$k] = [bool]$custom[$k] }
             return $h
         }
     }
@@ -725,6 +768,8 @@ function Invoke-Restore($r, $reopen) {
         try { $pr = Get-Process -Id $procId -ErrorAction Stop; $pr.PriorityClass = 'Normal' } catch {}
     }
     if (@($r.lowered).Count -gt 0) { Write-Event 'Priorità dei programmi rallentati ripristinata' 'ok' }
+    $n = Restore-Priorities $r.smart
+    if ($n -gt 0) { Write-Event "Priorità normale di nuovo per $n processi rallentati durante il gioco" 'ok' }
     if ($reopen) {
         foreach ($c in @($r.closed)) {
             if ($c.path -and (Test-Path -LiteralPath $c.path) -and -not (Get-Process -Name $c.name -ErrorAction SilentlyContinue)) {
@@ -961,13 +1006,16 @@ function Get-FileSha256($path) {
     try { return ([BitConverter]::ToString($sha.ComputeHash($fs)).Replace('-', '').ToLower()) } finally { $fs.Dispose() }
 }
 # Controlla un file scaricato: non vuoto, impronta giusta (se update.json la indica), script leggibile, immagini vere
-function Test-UpdateFile($path, $name, $manifest) {
+# Con $strict (scaricamento da Internet) l'impronta deve esserci per forza.
+function Test-UpdateFile($path, $name, $manifest, $strict) {
     if (-not (Test-Path -LiteralPath $path)) { return "manca $name" }
     $len = (Get-Item -LiteralPath $path).Length
     if ($len -lt 16) { return "$name è vuoto o incompleto" }
-    if ($manifest -and $manifest.sha256) {
-        $exp = $null; try { $exp = [string]$manifest.sha256.$name } catch {}
-        if ($exp -and ((Get-FileSha256 $path) -ne $exp.ToLower())) { return "$name non corrisponde all'impronta attesa (download incompleto o modificato)" }
+    $exp = $null
+    if ($manifest -and $manifest.sha256) { try { $exp = [string]$manifest.sha256.$name } catch {} }
+    if ($strict -and -not $exp) { return "manca l'impronta di sicurezza di $name" }
+    if ($exp) {
+        if ((Get-FileSha256 $path) -ne $exp.ToLower()) { return "$name non corrisponde all'impronta attesa (download incompleto o modificato)" }
     }
     if ($name -like '*.ps1') {
         $errs = $null; $tok = $null
@@ -990,14 +1038,36 @@ function Invoke-DownloadUpdate($base, $manifest) {
             if ($name -notmatch '^[A-Za-z0-9_\-]+\.(ps1|png|ico|vbs)$') { throw "nome file non ammesso: $name" }
             $dest = Join-Path $tmp $name
             Invoke-WebRequest -Uri ($base + $name + '?t=' + [DateTime]::UtcNow.Ticks) -OutFile $dest -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
-            $e = Test-UpdateFile $dest $name $manifest
+            $e = Test-UpdateFile $dest $name $manifest $true
             if ($e) { throw $e }
         }
+        # salvo anche l'elenco delle impronte: serve al controllo dei file del programma
+        [IO.File]::WriteAllText((Join-Path $tmp 'update.json'), (ConvertTo-Json -InputObject $manifest -Depth 5), (New-Object Text.UTF8Encoding $false))
         return @{ Ok = $true; Dir = $tmp; Files = $files; Version = [string]$manifest.version }
     } catch {
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
         return @{ Ok = $false; Error = [string]$_ }
     }
+}
+# Confronta i file installati con le impronte di update.json.
+# 'ok' = tutto a posto, 'changed' = file mancanti o diversi, 'unknown' = impronte di un'altra versione
+function Test-Installation($dir, $manifest, $version) {
+    if (-not $manifest -or -not $manifest.sha256 -or ([string]$manifest.version) -ne $version) { return @{ State = 'unknown'; Bad = @() } }
+    $bad = @()
+    foreach ($n in @($manifest.files)) {
+        $f = Join-Path $dir $n
+        $exp = [string]$manifest.sha256.$n
+        if (-not (Test-Path -LiteralPath $f)) { $bad += $n; continue }
+        if ($exp -and (Get-FileSha256 $f) -ne $exp.ToLower()) { $bad += $n }
+    }
+    return @{ State = $(if ($bad.Count) { 'changed' } else { 'ok' }); Bad = $bad }
+}
+function Invoke-IntegrityCheck($dir, $version, $base) {
+    $m = $null
+    try { $m = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $dir 'update.json'), [Text.Encoding]::UTF8)) } catch {}
+    $r = Test-Installation $dir $m $version
+    if ($r.State -eq 'unknown' -and $base) { $r = Test-Installation $dir (Get-RemoteManifest $base) $version }
+    return $r
 }
 $UpdBackupRoot = Join-Path $AppDir 'backup'
 # Copia i file verificati nella cartella del programma, dopo aver salvato una copia di quelli attuali.
@@ -1128,4 +1198,400 @@ function Get-FpsNow($st) {
 }
 function New-FpsState($file) {
     return @{ File = $file; Pos = [long]0; Rest = ''; Col = -1; Frames = (New-Object System.Collections.Generic.List[double]); SumAll = 0.0; CountAll = 0 }
+}
+
+# ---------------------------------------------------------------- MOTORE PRESTAZIONI
+# Misura CPU e RAM di ogni programma. Tutto resta su questo PC: niente viene scritto su disco o inviato.
+function New-LoadState { return @{ T = [long]0; Prev = @{}; Denied = @{}; Round = 0 } }
+function Measure-ProcessLoad($st) {
+    $now = [Diagnostics.Stopwatch]::GetTimestamp()
+    $sec = $(if ($st.T) { ($now - $st.T) / [double][Diagnostics.Stopwatch]::Frequency } else { 0 })
+    $cores = [math]::Max(1, [Environment]::ProcessorCount)
+    # i processi di sistema non si lasciano leggere: me li ricordo, così non spreco tempo a riprovare ogni volta
+    $st.Round++
+    if ($st.Round % 60 -eq 0) { $st.Denied = @{} }
+    $cur = @{}
+    $rows = New-Object System.Collections.ArrayList
+    foreach ($p in [Diagnostics.Process]::GetProcesses()) {
+        try {
+            $id = $p.Id
+            if ($id -le 4) { continue }
+            $pct = $null
+            if (-not $st.Denied.ContainsKey($id)) {
+                try {
+                    $t = $p.TotalProcessorTime.TotalSeconds
+                    $cur[$id] = $t
+                    if ($sec -gt 0 -and $st.Prev.ContainsKey($id) -and $t -ge $st.Prev[$id]) { $pct = [math]::Min(100.0, 100.0 * ($t - $st.Prev[$id]) / $sec / $cores) }
+                } catch { $st.Denied[$id] = $true }
+            }
+            [void]$rows.Add(@{ Id = $id; Name = $p.ProcessName; Mb = $p.WorkingSet64 / 1MB; Cpu = $pct; Sess = $p.SessionId })
+        } catch {} finally { $p.Dispose() }
+    }
+    $st.T = $now; $st.Prev = $cur
+    return , $rows.ToArray()
+}
+# Somma i processi con lo stesso nome (un browser ne apre decine)
+function Group-ProcessLoad($rows) {
+    $h = @{}
+    foreach ($r in @($rows)) {
+        if (-not $h.ContainsKey($r.Name)) { $h[$r.Name] = @{ Name = $r.Name; Cpu = 0.0; Mb = 0.0; Count = 0 } }
+        $x = $h[$r.Name]; $x.Mb += $r.Mb; $x.Count++
+        if ($null -ne $r.Cpu) { $x.Cpu += $r.Cpu }
+    }
+    return , @($h.Values)
+}
+# Sceglie i programmi che disturbano il gioco: sopra il limite di CPU per due misure di fila,
+# aperti dall'utente (non servizi di Windows) e non presenti nell'elenco da non toccare.
+function Select-NoisyProcess($rows, $hits, $limit, $skip, $session) {
+    $out = @(); $seen = @{}
+    foreach ($r in @($rows)) {
+        if ($null -eq $r.Cpu -or $r.Cpu -lt $limit -or $r.Sess -ne $session) { continue }
+        if ($skip -contains $r.Name.ToLower()) { continue }
+        $seen[$r.Id] = $true
+        $hits[$r.Id] = 1 + $(if ($hits.ContainsKey($r.Id)) { $hits[$r.Id] } else { 0 })
+        if ($hits[$r.Id] -ge 2) { $out += $r }
+    }
+    foreach ($k in @($hits.Keys)) { if (-not $seen.ContainsKey($k)) { $hits.Remove($k) } }
+    return , $out
+}
+# Abbassa la priorità di un processo e ricorda com'era. $null se non serve o non si può.
+function Set-LowPriority($id, $name, $gameDir) {
+    try {
+        $p = Get-Process -Id $id -ErrorAction Stop
+        if ($p.ProcessName -ne $name) { return $null }
+        if ($gameDir) {
+            $path = $null; try { $path = $p.Path } catch {}
+            if (-not $path -or $path.StartsWith(($gameDir.TrimEnd('\') + '\'), [StringComparison]::OrdinalIgnoreCase)) { return $null }
+        }
+        $old = [string]$p.PriorityClass
+        if ($old -notin @('Normal', 'AboveNormal')) { return $null }
+        $e = @{ id = $id; name = $name; prio = $old; start = $p.StartTime.ToUniversalTime().Ticks.ToString() }
+        $p.PriorityClass = 'BelowNormal'; $p.Refresh()
+        if ([string]$p.PriorityClass -ne 'BelowNormal') { return $null }
+        return $e
+    } catch { return $null }
+}
+function Restore-Priorities($list) {
+    $n = 0
+    foreach ($e in @($list)) {
+        if (-not $e -or -not $e.id) { continue }
+        try {
+            $p = Get-Process -Id ([int]$e.id) -ErrorAction Stop
+            # stesso numero ma programma diverso: non lo tocco
+            if ($p.ProcessName -ne $e.name -or $p.StartTime.ToUniversalTime().Ticks.ToString() -ne [string]$e.start) { continue }
+            $p.PriorityClass = [string]$e.prio; $n++
+        } catch {}
+    }
+    return $n
+}
+# Ciclo del motore (background). Mode: 'off' fermo, 'watch' pagina Prestazioni aperta, 'game' durante la partita.
+function Invoke-EngineLoop($EN) {
+    $st = New-LoadState; $hits = @{}; $mode = 'off'
+    while ($EN.Run) {
+        $m = [string]$EN.Mode
+        if ($m -eq 'off') { $mode = 'off'; Start-Sleep -Milliseconds 700; continue }
+        if ($m -ne $mode) {
+            $mode = $m; $hits = @{}; $st = New-LoadState
+            [void](Measure-ProcessLoad $st)
+            Start-Sleep -Milliseconds 900
+        }
+        $rows = Measure-ProcessLoad $st
+        $me = @($rows | Where-Object { $_.Id -eq $EN.MyPid })
+        if ($me.Count) { $EN.Own = @{ Cpu = $me[0].Cpu; Mb = $me[0].Mb } }
+        if ($m -eq 'watch') { $EN.List = Group-ProcessLoad $rows; $EN.Stamp = [long]$EN.Stamp + 1 }
+        elseif ($EN.Smart) {
+            $skip = @($EN.Skip)
+            $noisy = Select-NoisyProcess $rows $hits ([double]$EN.Limit) $skip $EN.Session
+            foreach ($x in @($noisy)) {
+                if (-not $x -or $x.Id -eq $EN.GamePid -or $x.Id -eq $EN.MyPid) { continue }
+                # il blocco evita che un processo venga rallentato mentre la fine partita sta già ripristinando
+                [Threading.Monitor]::Enter($EN.Lock)
+                try {
+                    if ($EN.Mode -eq 'game') {
+                        $e = Set-LowPriority $x.Id $x.Name $EN.GameDir
+                        if ($e) { [void]$EN.Lowered.Add($e); Write-Event ("{0} usava il {1:N0}% del processore: rallentato fino a fine partita" -f $x.Name, $x.Cpu) 'ok' }
+                    }
+                } finally { [Threading.Monitor]::Exit($EN.Lock) }
+                $hits.Remove($x.Id)
+            }
+        }
+        $wait = $(if ($m -eq 'game') { 10000 } else { 2000 })
+        for ($i = 0; $i -lt $wait -and $EN.Run -and $EN.Mode -eq $m; $i += 500) { Start-Sleep -Milliseconds 500 }
+    }
+    'fine'
+}
+
+# ---------------------------------------------------------------- BACKUP AUTOMATICO
+# Per i percorsi di rete (\\server\cartella) controllo prima se il server risponde:
+# Windows da solo può restare bloccato anche 20 secondi su un server spento.
+function Test-PathHost($path, $ms) {
+    $m = [regex]::Match([string]$path, '^\\\\([^\\]+)\\')
+    if (-not $m.Success) { return $true }
+    $c = New-Object Net.Sockets.TcpClient
+    try {
+        $h = $c.BeginConnect($m.Groups[1].Value, 445, $null, $null)
+        if (-not $h.AsyncWaitHandle.WaitOne($ms)) { return $false }
+        $c.EndConnect($h)
+        return $true
+    } catch { return $false } finally { $c.Close() }
+}
+function Get-PcFolder { $n = ([string]$env:COMPUTERNAME) -replace '[^A-Za-z0-9_\-]', '_'; if ($n) { return $n } else { return 'PC' } }
+# Copia i dati in <cartella>\<nome del PC>\Stellar_<data>. La copia prende il nome definitivo solo quando è completa e riletta.
+function Invoke-AutoBackup($root, $version, $keep) {
+    if (-not (Test-PathHost $root 1500)) { return @{ Ok = $false; Offline = $true; Error = 'il server non risponde' } }
+    $base = Join-Path $root (Get-PcFolder)
+    $name = 'Stellar_' + (Get-Date).ToString('yyyyMMdd_HHmmss')
+    $tmp = Join-Path $base ('in_corso_' + $name)
+    try {
+        New-Item -ItemType Directory -Force -Path $tmp -ErrorAction Stop | Out-Null
+        $n = 0
+        foreach ($f in (Get-ChildItem -LiteralPath $DataDir -File -Filter '*.json' -ErrorAction Stop)) {
+            if ($f.Extension -ne '.json' -or $f.Name -eq 'state.json') { continue }
+            $to = Join-Path $tmp $f.Name
+            Copy-Item -LiteralPath $f.FullName $to -Force -ErrorAction Stop
+            $null = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($to, [Text.Encoding]::UTF8)) -ErrorAction Stop
+            $n++
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $tmp 'settings.json'))) { throw 'manca settings.json' }
+        [IO.File]::WriteAllText((Join-Path $tmp 'versione.txt'), $version)
+        Rename-Item -LiteralPath $tmp -NewName $name -ErrorAction Stop
+        @(Get-ChildItem -LiteralPath $base -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Stellar_\d{8}_\d{6}$' } | Sort-Object Name -Descending | Select-Object -Skip $keep) |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+        return @{ Ok = $true; Dir = (Join-Path $base $name); Count = $n }
+    } catch {
+        $err = [string]$_
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        return @{ Ok = $false; Offline = $false; Error = $err }
+    }
+}
+
+# ---------------------------------------------------------------- RAPPORTO ERRORI (si crea solo su richiesta, non parte da solo)
+function Hide-PrivateText($text, $names) {
+    $t = [string]$text
+    if ($env:USERPROFILE) { $t = $t -replace [regex]::Escape($env:USERPROFILE), '%USERPROFILE%' }
+    $t = $t -replace '\\\\[^\\\s]+\\', '\\server\'
+    $t = $t -replace '\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b', 'x.x.x.x'
+    foreach ($n in @($names)) { if ($n -and ([string]$n).Length -ge 3) { $t = $t -replace ('(?i)' + [regex]::Escape([string]$n)), '***' } }
+    return $t
+}
+function New-ErrorReport($version, $names) {
+    $dir = Join-Path $DataDir 'rapporti'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $log = ''
+    try { $log = (@(Get-Content -LiteralPath $LogFile -Encoding UTF8 -Tail 300 -ErrorAction Stop) -join "`r`n") } catch { $log = 'registro non disponibile' }
+    $txt = "Rapporto di Stellar Launcher $version`r`nCreato il {0}`r`nWindows {1}, PowerShell {2}`r`n`r`nNomi, indirizzi di rete e cartelle personali sono stati nascosti. Rileggilo prima di mandarlo a qualcuno.`r`n`r`n" -f (Get-Date).ToString('dd/MM/yyyy HH:mm'), [Environment]::OSVersion.Version, $PSVersionTable.PSVersion
+    $f = Join-Path $dir ('rapporto_' + (Get-Date).ToString('yyyyMMdd_HHmmss') + '.txt')
+    [IO.File]::WriteAllText($f, $txt + (Hide-PrivateText $log $names), (New-Object Text.UTF8Encoding $true))
+    return $f
+}
+
+# ---------------------------------------------------------------- RETE: lettura di JSON e novità di Stellar
+function Get-WebJson($uri, $method, $body, $token) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $a = @{ Uri = $uri; UseBasicParsing = $true; TimeoutSec = 10; ErrorAction = 'Stop'; UserAgent = 'StellarLauncher (https://github.com/Pietrothegamer/stellar, 3.5)' }
+    if ($method) { $a.Method = $method }
+    if ($body) { $a.Body = $body; $a.ContentType = 'application/x-www-form-urlencoded' }
+    if ($token) { $a.Headers = @{ Authorization = "Bearer $token" } }
+    $r = Invoke-WebRequest @a
+    # PowerShell 5.1 sbaglia gli accenti se il server non indica la codifica: leggo i byte come UTF-8
+    $t = [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())
+    if (-not $t.Trim()) { return $null }
+    return (ConvertFrom-Json -InputObject $t)
+}
+# Accetta solo dati nel formato previsto e indirizzi di Discord o GitHub
+function Convert-OnlineConfig($o) {
+    $c = @{ clientId = ''; guildId = ''; invite = ''; news = @() }
+    if (-not $o) { return $c }
+    if ($o.discord) {
+        if ([string]$o.discord.clientId -match '^\d{17,20}$') { $c.clientId = [string]$o.discord.clientId }
+        if ([string]$o.discord.guildId -match '^\d{17,20}$') { $c.guildId = [string]$o.discord.guildId }
+        if ([string]$o.discord.invite -match '^https://(discord\.gg|discord\.com/invite)/[A-Za-z0-9\-]+$') { $c.invite = [string]$o.discord.invite }
+    }
+    $l = @()
+    foreach ($n in @($o.news)) {
+        if (-not $n -or -not $n.title -or [string]$n.date -notmatch '^\d{4}-\d{2}-\d{2}$') { continue }
+        $t = [string]$n.title; $x = [string]$n.text
+        $u = $(if ([string]$n.url -match '^https://(github\.com|discord\.gg|discord\.com)/') { [string]$n.url } else { '' })
+        $l += @{ date = [string]$n.date; title = $t.Substring(0, [math]::Min(90, $t.Length)); text = $x.Substring(0, [math]::Min(500, $x.Length)); url = $u }
+    }
+    $c.news = @($l | Sort-Object { $_.date } -Descending | Select-Object -First 10)
+    return $c
+}
+function Get-OnlineConfig($base) {
+    try {
+        $o = Get-WebJson ($base + 'stellar_online.json?t=' + [DateTime]::UtcNow.Ticks)
+        if ($o) { [void](Write-Json $OnlineFile $o 6); return (Convert-OnlineConfig $o) }
+    } catch { Write-Log "Novità di Stellar non raggiungibili: $_" 'info' }
+    return $null
+}
+
+# ---------------------------------------------------------------- DISCORD (solo API ufficiali, nessuna password e nessun token salvato)
+$DiscordPort = 47835
+function ConvertTo-Base64Url($bytes) { return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
+function New-RandomText($n) {
+    $b = New-Object byte[] $n
+    $g = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $g.GetBytes($b) } finally { $g.Dispose() }
+    return (ConvertTo-Base64Url $b)
+}
+function Get-PkceChallenge($verifier) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return (ConvertTo-Base64Url ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier)))) } finally { $sha.Dispose() }
+}
+# Legge "GET /discord?code=...&state=..." e restituisce i parametri
+function Read-CallbackQuery($line) {
+    $h = @{}
+    $m = [regex]::Match([string]$line, '^GET /discord\?(\S+) HTTP/')
+    if (-not $m.Success) { return $null }
+    foreach ($p in $m.Groups[1].Value.Split('&')) { $kv = $p.Split(@('='), 2); if ($kv.Count -eq 2) { $h[$kv[0]] = [Uri]::UnescapeDataString($kv[1].Replace('+', ' ')) } }
+    return $h
+}
+# Aspetta la risposta di Discord su 127.0.0.1 (raggiungibile solo da questo PC)
+function Wait-DiscordCallback($listener, $state, $seconds, $DC) {
+    $end = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $end -and $DC.Run -and -not $DC.CancelLogin) {
+        if (-not $listener.Pending()) { Start-Sleep -Milliseconds 200; continue }
+        $c = $listener.AcceptTcpClient()
+        try {
+            $c.ReceiveTimeout = 3000; $c.SendTimeout = 3000
+            $ns = $c.GetStream()
+            $rd = New-Object IO.StreamReader($ns, [Text.Encoding]::ASCII)
+            $q = Read-CallbackQuery ($rd.ReadLine())
+            while ($true) { $l = $rd.ReadLine(); if ([string]::IsNullOrEmpty($l)) { break } }
+            $good = ($q -and $q.state -ceq $state)
+            $msg = $(if (-not $good) { 'Pagina non valida.' } elseif ($q.code) { 'Fatto! Puoi chiudere questa pagina e tornare su Stellar.' } else { 'Collegamento annullato. Puoi chiudere questa pagina.' })
+            $html = "<!doctype html><html lang=`"it`"><meta charset=`"utf-8`"><title>Stellar Launcher</title><body style=`"background:#080611;color:#fff;font-family:Segoe UI,sans-serif;display:grid;place-items:center;height:90vh`"><h2>$msg</h2></body></html>"
+            $body = [Text.Encoding]::UTF8.GetBytes($html)
+            $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $(if ($good) { '200 OK' } else { '404 Not Found' })`r`nContent-Type: text/html; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
+            $ns.Write($head, 0, $head.Length); $ns.Write($body, 0, $body.Length); $ns.Flush()
+            if ($good) { return $q }
+        } catch {} finally { $c.Close() }
+    }
+    return $null
+}
+# Accesso ufficiale (OAuth2 con PKCE): si apre la pagina di Discord nel browser, Stellar legge solo nome e immagine
+# e subito dopo restituisce il permesso. La password la vede solo Discord.
+function Invoke-DiscordLogin($clientId, $port, $DC) {
+    $redir = "http://127.0.0.1:$port/discord"
+    $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $port)
+    try { $listener.Server.ExclusiveAddressUse = $true; $listener.Start() } catch { return @{ Ok = $false; Error = "la porta $port di questo PC è occupata da un altro programma" } }
+    try {
+        $verifier = New-RandomText 48; $state = New-RandomText 24
+        $u = 'https://discord.com/oauth2/authorize?response_type=code&client_id={0}&scope=identify&state={1}&redirect_uri={2}&code_challenge={3}&code_challenge_method=S256' -f $clientId, $state, [Uri]::EscapeDataString($redir), (Get-PkceChallenge $verifier)
+        Start-Process $u
+        $q = Wait-DiscordCallback $listener $state 180 $DC
+        if ($DC.CancelLogin) { return @{ Ok = $false; Error = 'annullato' } }
+        if (-not $q) { return @{ Ok = $false; Error = 'nessuna risposta entro 3 minuti' } }
+        if (-not $q.code) { return @{ Ok = $false; Error = 'annullato' } }
+        $tk = Get-WebJson 'https://discord.com/api/oauth2/token' 'POST' @{ grant_type = 'authorization_code'; code = $q.code; redirect_uri = $redir; client_id = $clientId; code_verifier = $verifier }
+        if (-not $tk -or -not $tk.access_token) { return @{ Ok = $false; Error = 'Discord non ha confermato l''accesso' } }
+        try { $me = Get-WebJson 'https://discord.com/api/v10/users/@me' $null $null ([string]$tk.access_token) }
+        finally { try { [void](Get-WebJson 'https://discord.com/api/oauth2/token/revoke' 'POST' @{ token = [string]$tk.access_token; token_type_hint = 'access_token'; client_id = $clientId }) } catch { Write-Log 'Discord: permesso non revocato subito, scade da solo' 'info' } }
+        return @{ Ok = $true; Id = [string]$me.id; Name = [string]$(if ($me.global_name) { $me.global_name } else { $me.username }); Avatar = [string]$me.avatar }
+    } catch { return @{ Ok = $false; Error = [string]$_.Exception.Message } } finally { $listener.Stop() }
+}
+# Widget pubblico del server: lo attiva chi gestisce il server Discord, non serve nessun accesso
+function Get-DiscordWidget($guildId) {
+    try {
+        $w = Get-WebJson "https://discord.com/api/guilds/$guildId/widget.json"
+        $m = @(@($w.members) | Where-Object { $_ } | Select-Object -First 24 | ForEach-Object { @{ name = [string]$_.username; status = [string]$_.status; game = [string]$(if ($_.game) { $_.game.name } else { '' }) } })
+        return @{ Ok = $true; Name = [string]$w.name; Online = [int]$w.presence_count; Members = $m; Invite = [string]$w.instant_invite }
+    } catch {
+        $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+        return @{ Ok = $false; Error = $(if ($code -eq 403) { 'Il widget del server è spento: si attiva in Discord, Impostazioni server, Widget.' } else { 'Discord non risponde in questo momento.' }) }
+    }
+}
+# --- Stato "sta giocando a...": canale locale ufficiale verso l'app Discord aperta sul PC
+function New-DiscordActivity($game, $startUnix, $showGame) {
+    $a = @{ details = 'Nel launcher'; state = 'Sceglie a cosa giocare'; instance = $false }
+    if ($game) {
+        $n = $(if ($showGame) { [string]$game } else { 'In partita' })
+        if ($n.Length -gt 120) { $n = $n.Substring(0, 120) }
+        if ($n.Length -lt 2) { $n = "$n " }
+        $a.details = $n; $a.state = 'Avviato con Stellar'
+        if ($startUnix) { $a.timestamps = @{ start = [long]$startUnix } }
+    }
+    return $a
+}
+function ConvertTo-DiscordFrame([int]$op, $obj) {
+    $j = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $obj -Depth 8 -Compress))
+    $b = New-Object byte[] (8 + $j.Length)
+    [BitConverter]::GetBytes($op).CopyTo($b, 0); [BitConverter]::GetBytes([int]$j.Length).CopyTo($b, 4); $j.CopyTo($b, 8)
+    return , $b
+}
+function Send-DiscordFrame($pipe, [int]$op, $obj) {
+    $b = ConvertTo-DiscordFrame $op $obj
+    if (-not $pipe.WriteAsync($b, 0, $b.Length).Wait(3000)) { throw 'Discord non risponde' }
+}
+# $rd: @{ Pipe; Buf; Need; Got; Task; Op }. Restituisce un messaggio completo oppure $null se non c'è ancora.
+function New-DiscordReader($pipe) { return @{ Pipe = $pipe; Buf = (New-Object byte[] 8); Got = 0; Task = $null; Op = -1 } }
+function Read-DiscordFrame($rd, $ms) {
+    $end = (Get-Date).AddMilliseconds($ms)
+    while ($true) {
+        if (-not $rd.Task) { $rd.Task = $rd.Pipe.ReadAsync($rd.Buf, $rd.Got, $rd.Buf.Length - $rd.Got) }
+        $left = [int][math]::Max(0, ($end - (Get-Date)).TotalMilliseconds)
+        if (-not $rd.Task.Wait($left)) { return $null }
+        $n = $rd.Task.Result; $rd.Task = $null
+        if ($n -le 0) { throw 'Discord chiuso' }
+        $rd.Got += $n
+        if ($rd.Got -lt $rd.Buf.Length) { continue }
+        if ($rd.Op -lt 0) {
+            $op = [BitConverter]::ToInt32($rd.Buf, 0); $len = [BitConverter]::ToInt32($rd.Buf, 4)
+            if ($op -lt 0 -or $op -gt 4 -or $len -lt 0 -or $len -gt 1MB) { throw 'risposta di Discord non valida' }
+            $rd.Op = $op; $rd.Got = 0
+            if ($len -gt 0) { $rd.Buf = New-Object byte[] $len; continue }
+            $rd.Buf = New-Object byte[] 0
+        }
+        $txt = [Text.Encoding]::UTF8.GetString($rd.Buf)
+        $f = @{ Op = $rd.Op; Data = $(if ($txt) { ConvertFrom-Json -InputObject $txt } else { $null }) }
+        $rd.Op = -1; $rd.Got = 0; $rd.Buf = New-Object byte[] 8
+        return $f
+    }
+}
+# $DC (condiviso con la finestra): Run, On, ClientId, Activity, Ver, Status ('off', 'wait', 'ok', 'refused')
+function Invoke-DiscordLoop($DC) {
+    $pipe = $null; $rd = $null; $sent = -1; $next = [datetime]::MinValue; $idUsed = ''
+    while ($DC.Run) {
+        try {
+            if (-not $DC.On -or -not $DC.ClientId) {
+                if ($pipe) { $pipe.Dispose(); $pipe = $null }
+                $DC.Status = 'off'; $next = [datetime]::MinValue
+                Start-Sleep -Milliseconds 700; continue
+            }
+            if (-not $pipe) {
+                if ((Get-Date) -lt $next) { Start-Sleep -Milliseconds 700; continue }
+                $next = (Get-Date).AddSeconds(20)
+                foreach ($i in 0..9) {
+                    $p = New-Object IO.Pipes.NamedPipeClientStream('.', "discord-ipc-$i", [IO.Pipes.PipeDirection]::InOut, [IO.Pipes.PipeOptions]::Asynchronous)
+                    try { $p.Connect(60); $pipe = $p; break } catch { $p.Dispose() }
+                }
+                if (-not $pipe) { $DC.Status = 'wait'; continue }
+                $idUsed = [string]$DC.ClientId
+                $rd = New-DiscordReader $pipe
+                Send-DiscordFrame $pipe 0 @{ v = 1; client_id = $idUsed }
+                $f = Read-DiscordFrame $rd 5000
+                if (-not $f -or $f.Op -ne 1 -or $f.Data.evt -ne 'READY') {
+                    Write-Log ("Discord ha rifiutato il collegamento: {0}" -f $(if ($f -and $f.Data) { $f.Data.message } else { 'nessuna risposta' })) 'warn'
+                    $pipe.Dispose(); $pipe = $null; $DC.Status = 'refused'; $next = (Get-Date).AddSeconds(60); continue
+                }
+                $DC.Status = 'ok'; $sent = -1
+            }
+            if ($sent -ne $DC.Ver) {
+                $v = $DC.Ver
+                Send-DiscordFrame $pipe 1 @{ cmd = 'SET_ACTIVITY'; args = @{ pid = $DC.Pid; activity = $DC.Activity }; nonce = [guid]::NewGuid().ToString() }
+                $sent = $v
+            }
+            $f = Read-DiscordFrame $rd 700
+            if ($f) {
+                if ($f.Op -eq 3) { Send-DiscordFrame $pipe 4 $f.Data }
+                elseif ($f.Op -eq 2) { throw 'Discord ha chiuso il collegamento' }
+                elseif ($f.Data -and $f.Data.evt -eq 'ERROR') { Write-Log ("Discord: {0}" -f $f.Data.data.message) 'warn' }
+            }
+        } catch {
+            if ($pipe) { try { $pipe.Dispose() } catch {}; $pipe = $null }
+            $DC.Status = 'wait'; $next = (Get-Date).AddSeconds(20)
+        }
+    }
+    if ($pipe) { try { $pipe.Dispose() } catch {} }
+    'fine'
 }

@@ -1,9 +1,9 @@
-﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica (versione 3.0)
+﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica (versione 3.5)
 # File principale: collega l'interfaccia (Stellar_UI.ps1) al motore (Stellar_Core.ps1).
 param([switch]$Minimized, [switch]$Restart)
 
 $script:swStart = [Diagnostics.Stopwatch]::StartNew()
-$AppVersion = "3.0"
+$AppVersion = "3.5"
 $AppDir     = $PSScriptRoot
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing, Microsoft.VisualBasic
@@ -378,7 +378,12 @@ $CoreFunctions = @('Write-Log', 'Write-Event', 'ConvertTo-Hash', 'Read-Json', 'W
     'Get-ActivePlan', 'Get-PlanList', 'Find-PerfPlan', 'Invoke-Optimize', 'Invoke-TrimRam', 'Get-NvidiaSmi', 'Read-NvidiaGpu',
     'Get-StaticHwInfo', 'Get-GameServicesState', 'Get-TopProcesses', 'Invoke-CleanFolder', 'Test-PingHost', 'Get-Gateway',
     'Get-RemoteManifest', 'Get-FileSha256', 'Test-UpdateFile', 'Invoke-DownloadUpdate', 'Expand-DownloadUpdate',
-    'Install-UpdateFiles', 'Find-DownloadUpdate', 'Invoke-Restore', 'Clear-RestoreState')
+    'Install-UpdateFiles', 'Find-DownloadUpdate', 'Invoke-Restore', 'Clear-RestoreState', 'Restore-Priorities',
+    'New-LoadState', 'Measure-ProcessLoad', 'Group-ProcessLoad', 'Select-NoisyProcess', 'Set-LowPriority', 'Invoke-EngineLoop',
+    'New-DataSnapshot', 'Test-PathHost', 'Get-PcFolder', 'Invoke-AutoBackup', 'Test-Installation', 'Invoke-IntegrityCheck',
+    'Get-WebJson', 'Convert-OnlineConfig', 'Get-OnlineConfig', 'ConvertTo-Base64Url', 'New-RandomText', 'Get-PkceChallenge',
+    'Read-CallbackQuery', 'Wait-DiscordCallback', 'Invoke-DiscordLogin', 'Get-DiscordWidget', 'ConvertTo-DiscordFrame', 'Send-DiscordFrame',
+    'New-DiscordReader', 'Read-DiscordFrame', 'Invoke-DiscordLoop')
 $sbFn = New-Object Text.StringBuilder
 [void]$sbFn.AppendLine('$script:EvQ = $EvQ')
 foreach ($fn in $CoreFunctions) {
@@ -390,11 +395,11 @@ $script:FnText = $sbFn.ToString()
 
 $iss = [Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
 try { $iss.ExecutionPolicy = [Microsoft.PowerShell.ExecutionPolicy]::Bypass } catch {}
-foreach ($vn in @('EvQ', 'LogFile', 'DataDir', 'CacheDir', 'ImgCacheDir', 'AppDir', 'Protected', 'AntiCheat', 'BuiltIn', 'PlanHigh', 'PlanUltimate', 'GameServices', 'StateFile', 'UpdBackupRoot')) {
+foreach ($vn in @('EvQ', 'LogFile', 'DataDir', 'CacheDir', 'ImgCacheDir', 'AppDir', 'Protected', 'AntiCheat', 'BuiltIn', 'PlanHigh', 'PlanUltimate', 'GameServices', 'StateFile', 'UpdBackupRoot', 'SnapDir', 'OnlineFile')) {
     $val = $(if ($vn -eq 'EvQ') { $script:EvQ } else { Get-Variable -Name $vn -ValueOnly })
     $iss.Variables.Add((New-Object Management.Automation.Runspaces.SessionStateVariableEntry($vn, $val, '')))
 }
-$script:pool = [RunspaceFactory]::CreateRunspacePool(1, 4, $iss, $Host)
+$script:pool = [RunspaceFactory]::CreateRunspacePool(1, 8, $iss, $Host)
 $script:pool.Open()
 
 function Start-Bg($name, [scriptblock]$work, $argList, [scriptblock]$done) {
@@ -456,10 +461,10 @@ $dlgCancel.Add_Click({ Close-Dialog })
 $dlgScrim.Add_MouseLeftButtonDown({ Close-Dialog })
 
 # ---------------------------------------------------------------- Barra laterale e cambio pagina
-$PageKeys = @('Home', 'Lib', 'Opt', 'Tools', 'Pc', 'Fps', 'Cloud', 'Set')
-$Pages  = @{ Home = $pgHome; Lib = $pgLib; Opt = $pgOpt; Tools = $pgTools; Pc = $pgPc; Fps = $pgFps; Cloud = $pgCloud; Set = $pgSet }
-$Navs   = @{ Home = $navHome; Lib = $navLib; Opt = $navOpt; Tools = $navTools; Pc = $navPc; Fps = $navFps; Cloud = $navCloud; Set = $navSet }
-$Titles = @{ Home = 'Home'; Lib = 'Libreria'; Opt = 'Ottimizzazioni'; Tools = 'Strumenti'; Pc = 'Il tuo PC'; Fps = 'FPS'; Cloud = 'Cloud e collegamenti'; Set = 'Impostazioni' }
+$PageKeys = @('Home', 'Lib', 'Opt', 'Perf', 'Tools', 'Pc', 'Fps', 'Disc', 'Cloud', 'Set')
+$Pages  = @{ Home = $pgHome; Lib = $pgLib; Opt = $pgOpt; Perf = $pgPerf; Tools = $pgTools; Pc = $pgPc; Fps = $pgFps; Disc = $pgDisc; Cloud = $pgCloud; Set = $pgSet }
+$Navs   = @{ Home = $navHome; Lib = $navLib; Opt = $navOpt; Perf = $navPerf; Tools = $navTools; Pc = $navPc; Fps = $navFps; Disc = $navDisc; Cloud = $navCloud; Set = $navSet }
+$Titles = @{ Home = 'Home'; Lib = 'Libreria'; Opt = 'Ottimizzazioni'; Perf = 'Prestazioni'; Tools = 'Strumenti'; Pc = 'Il tuo PC'; Fps = 'FPS'; Disc = 'Discord'; Cloud = 'Cloud e collegamenti'; Set = 'Impostazioni' }
 foreach ($k in $PageKeys) {
     $Pages[$k].RenderTransform = New-Object Windows.Media.TranslateTransform
     $nv = $Navs[$k]; $nv.Tag = $k
@@ -492,6 +497,8 @@ function Show-Page($k) {
             'Home'  { Update-HomeStats }
             'Lib'   { if ($script:libDirty) { Render-Library } }
             'Opt'   { Render-Programs; Update-ProfileCards }
+            'Perf'  { if ($spPerfRows.Children.Count -eq 0) { Build-Perf }; $script:smartSwitch.IsChecked = [bool]$script:cfg.opt.smart; $script:perfStamp = -1; Update-PerfPage }
+            'Disc'  { Render-Discord; Load-Widget; if (-not $script:onlineAsked) { $script:onlineAsked = $true; Refresh-Online } }
             'Tools' { if ($wpTools.Children.Count -eq 0) { Build-Tools }; Refresh-Top }
             'Pc'    { Load-PcInfo $false }
             'Fps'   { Update-FpsPage }
@@ -556,9 +563,12 @@ function Set-State($s) {
             Loop-Anim $statusSpinRot ([Windows.Media.RotateTransform]::AngleProperty) 0 360 900 $false 30
         }
     }
+    # durante il gioco la finestra controlla i lavori in background una volta al secondo invece di otto
+    $script:pump.Interval = [TimeSpan]::FromMilliseconds($(if ($s -eq 'game') { 1000 } else { 120 }))
     Update-StartButtons
     Update-Led
     Update-Timers
+    Update-Presence
 }
 
 # ---------------------------------------------------------------- Giochi: informazioni, copertine
@@ -914,7 +924,7 @@ function Start-GpuLoop {
                 }
                 $HW.Gpu = $g
             }
-            for ($i = 0; $i -lt [int]($HW.Interval / 200) -and $HW.Run; $i++) { Start-Sleep -Milliseconds 200 }
+            for ($i = 0; $i -lt [int]($HW.Interval / 200) -and $HW.Run; $i++) { if ($HW.Pause) { Start-Sleep -Milliseconds 1000; break }; Start-Sleep -Milliseconds 200 }
         }
         'fine'
     } @(, $script:HW) $null
@@ -1006,6 +1016,7 @@ function Update-Stats {
     }
     $script:gpuChecks++
     if ($script:page -eq 'Pc') { Update-PcLive }
+    if ($script:page -eq 'Perf') { Update-PerfPage }
 }
 function Update-Session {
     if ($script:sessionStart) {
@@ -1018,19 +1029,24 @@ function Update-Session {
 # Intervalli intelligenti: veloce solo se serve, fermo durante il gioco o a finestra ridotta
 function Update-Timers {
     $min = ($win.WindowState -eq 'Minimized')
-    $statsNeeded = ($script:page -in @('Home', 'Tools', 'Pc')) -and -not $min -and $script:state -ne 'game'
+    $statsNeeded = ($script:page -in @('Home', 'Tools', 'Pc', 'Perf')) -and -not $min -and $script:state -ne 'game'
     if ($statsNeeded) {
         $statTimer.Interval = [TimeSpan]::FromMilliseconds($(if (-not $win.IsActive) { 5000 } elseif ($script:page -eq 'Home') { 1500 } else { 2500 }))
         if (-not $statTimer.IsEnabled) { $statTimer.Start() }
     } else { $statTimer.Stop() }
     $script:HW.Pause = -not ($statsNeeded -and ($script:page -in @('Home', 'Pc')))
     $script:HW.Interval = $(if ($win.IsActive) { 2000 } else { 5000 })
+    if ($script:page -eq 'Disc' -and -not $min -and $win.IsActive) { if (-not $discTimer.IsEnabled) { $discTimer.Start() } } else { $discTimer.Stop() }
+    Update-EngineMode
     if ($script:sessionStart -and -not $min) { if (-not $sessionTimer.IsEnabled) { $sessionTimer.Start() } } else { $sessionTimer.Stop() }
     Update-Led
 }
 $statTimer = New-Object Windows.Threading.DispatcherTimer
 $statTimer.Interval = [TimeSpan]::FromMilliseconds(1500)
 $statTimer.Add_Tick({ Update-Stats })
+$discTimer = New-Object Windows.Threading.DispatcherTimer
+$discTimer.Interval = [TimeSpan]::FromSeconds(3)
+$discTimer.Add_Tick({ Update-DiscordStatus })
 $sessionTimer = New-Object Windows.Threading.DispatcherTimer
 $sessionTimer.Interval = [TimeSpan]::FromSeconds(1)
 $sessionTimer.Add_Tick({ Update-Session })
@@ -1493,6 +1509,9 @@ function Start-Game($g, $optimize) {
     }
     $err = Test-GameReady $g
     if ($err) { Write-Event $err 'err'; return }
+    if (Test-Job 'turbo') { Toast 'Un attimo' 'Sto finendo di attivare le prestazioni elevate, riprova tra qualche secondo.' 'info'; return }
+    Stop-Turbo $true
+    $script:EN.Lowered.Clear()
     if ($script:selected.Id -ne $g.Id) { Select-Game $g }
     $script:cur = $g
     $prof = Resolve-GameProfile $g
@@ -1548,7 +1567,7 @@ function Enter-Game($p) {
     $script:lastCheckpoint = Get-Date
     Set-LaunchProgress 100 'Gioco avviato, buon divertimento'
     Write-Event "Gioco rilevato: $($p.ProcessName)" 'ok'
-    Save-RestoreState @{ restore = $script:restore; session = @{ id = $g.Id; name = $g.Name; pid = $p.Id; proc = $p.ProcessName; start = $script:sessionStart.ToUniversalTime().ToString('o'); last = (Get-Date).ToUniversalTime().ToString('o'); opt = $script:optimized; profile = $script:curProfile } }
+    Save-GameState $p.ProcessName
     Set-State 'game'
     Toast "In gioco: $($g.Name)" $(if ($script:optimized) { 'Stellar passa in modalità leggera e ripristina tutto quando chiudi il gioco.' } else { 'Le ore di gioco vengono registrate.' }) 'ok' 'game'
     $gameTimer.Interval = [TimeSpan]::FromSeconds(4)
@@ -1573,7 +1592,7 @@ $gameTimer.Add_Tick({
             if (-not $p) {
                 # alcuni giochi passano da un launcher al gioco vero: controllo prima di chiudere la sessione
                 $np = Find-GameProcess $g
-                if ($np) { $script:curPid = $np.Id; Write-Log "Processo del gioco cambiato: $($np.ProcessName)" 'info' }
+                if ($np) { $script:curPid = $np.Id; $script:EN.GamePid = $np.Id; Write-Log "Processo del gioco cambiato: $($np.ProcessName)" 'info' }
                 else { Finish-Game 'Gioco chiuso.' }
                 return
             }
@@ -1582,9 +1601,10 @@ $gameTimer.Add_Tick({
                 try { $p.PriorityClass = 'High'; $p.Refresh(); if ($p.PriorityClass -eq 'High') { Write-Event 'Priorità CPU del gioco impostata su alta' 'ok' } else { Write-Event 'Priorità del gioco non cambiata' 'warn' } }
                 catch { Write-Event 'Priorità del gioco non modificabile (protezione anti-cheat): nessun problema' 'warn' }
             }
-            if (((Get-Date) - $script:lastCheckpoint).TotalMinutes -ge 5) {
-                $script:lastCheckpoint = Get-Date
-                Save-RestoreState @{ restore = $script:restore; session = @{ id = $g.Id; name = $g.Name; pid = $script:curPid; proc = $p.ProcessName; start = $script:sessionStart.ToUniversalTime().ToString('o'); last = (Get-Date).ToUniversalTime().ToString('o'); opt = $script:optimized; profile = $script:curProfile } }
+            $low = $script:EN.Lowered.Count
+            if (((Get-Date) - $script:lastCheckpoint).TotalMinutes -ge 5 -or $low -ne $script:lowSaved) {
+                $script:lastCheckpoint = Get-Date; $script:lowSaved = $low
+                Save-GameState $p.ProcessName
             }
             if ($script:fps) { Read-Fps }
         }
@@ -1612,6 +1632,10 @@ function Finish-Game($msg) {
     $gameTimer.Stop()
     $sec = End-Session
     if ($script:fps) { Stop-Fps $true }
+    # prima fermo il motore, poi ripristino: così nessun programma resta rallentato
+    Set-EngineMode 'off'
+    $slowed = Sync-SmartRestore
+    $script:EN.Lowered.Clear(); $script:lowSaved = 0
     if ($script:restore) { Invoke-Restore $script:restore ([bool]$script:cfg.opt.reopen); $script:restore = $null }
     Clear-RestoreState
     try { [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'Normal' } catch {}
@@ -1623,6 +1647,7 @@ function Finish-Game($msg) {
     $script:libDirty = $true
     $body = $msg
     if ($sec -gt 0) { $body = "$msg Hai giocato " + (Fmt-Dur $sec) + '.' }
+    if ($slowed -gt 0) { $body += " Processi tenuti a bada durante la partita: $slowed." }
     if ($script:optimized) { $body += ' Impostazioni ripristinate.' }
     Toast 'Sessione terminata' $body 'info' 'game'
 }
@@ -1641,6 +1666,7 @@ function Resume-OrRecover {
             $script:cur = $g; $script:curPid = $p.Id; $script:restore = $st.restore
             $script:sessionStart = Parse-Date $s.start; $script:optimized = [bool]$s.opt; $script:curProfile = [string]$s.profile
             $script:curOpts = Get-ProfileOptions $script:curProfile $script:cfg.opt; $script:prioDone = $true; $script:t0 = Get-Date; $script:lastCheckpoint = Get-Date
+            if ($script:restore -and $script:restore.smart) { foreach ($x in @($script:restore.smart)) { [void]$script:EN.Lowered.Add($x) } }
             Set-State 'game'
             $gameTimer.Interval = [TimeSpan]::FromSeconds(4); $gameTimer.Start()
             Write-Event "Ripresa la sessione di $($g.Name), ancora in corso" 'ok'
@@ -1670,6 +1696,7 @@ $OptRows = @(
     @('gamemode', 'Modalità Gioco di Windows', 'Windows dà la precedenza al gioco e rimanda aggiornamenti e notifiche.'),
     @('dvr', 'Sospendi la registrazione della Game Bar', 'Niente registrazione video in background durante il gioco; poi torna come prima.'),
     @('gameprio', 'Priorità alta al gioco dopo l''avvio', 'Dopo 20 secondi alza la priorità del gioco. Se l''anti-cheat non lo permette, non succede niente.'),
+    @('smart', 'Rallenta da solo chi disturba il gioco', 'Se durante la partita un programma si mette a usare molto processore, gli abbassa la priorità fino alla fine. Chat e registrazione escluse.'),
     @('reopen', 'Riapri i programmi chiusi a fine partita', 'Quando chiudi il gioco riapre (ridotti a icona) i programmi che Stellar aveva chiuso.')
 )
 function New-SwitchRow($title, $desc, $checked, $tag, [scriptblock]$onClick, $last) {
@@ -1727,7 +1754,7 @@ function Detect-Profile {
     foreach ($p in 'max', 'bal') {
         $o = Get-ProfileOptions $p $null
         $same = $true
-        foreach ($k in @('power', 'close', 'lower', 'ram', 'gamemode', 'dvr', 'gameprio')) { if ([bool]$script:cfg.opt[$k] -ne [bool]$o[$k]) { $same = $false; break } }
+        foreach ($k in @('power', 'close', 'lower', 'ram', 'gamemode', 'dvr', 'gameprio', 'smart')) { if ([bool]$script:cfg.opt[$k] -ne [bool]$o[$k]) { $same = $false; break } }
         if ($same) { return $p }
     }
     return 'custom'
@@ -2279,8 +2306,22 @@ function Get-BackupRoot {
     if ($script:cfg.backupDir) { return [string]$script:cfg.backupDir }
     return (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'StellarBackup')
 }
+# Cartella di rete: chiedo al massimo ogni 30 secondi se il server risponde, senza bloccare la finestra
+$script:rootSeen = @{}
+function Test-RootOnline($root) {
+    if (-not ([string]$root).StartsWith('\\')) { return $true }
+    $x = $script:rootSeen[$root]
+    if (-not $x -or ((Get-Date) - $x.At).TotalSeconds -gt 30) { $x = @{ Ok = (Test-PathHost $root 500); At = (Get-Date) }; $script:rootSeen[$root] = $x }
+    return $x.Ok
+}
+function Get-AutoBackups {
+    $d = [string]$script:cfg.autoBackup.dir
+    if (-not $d -or -not (Test-RootOnline $d)) { return @() }
+    return @(Get-ChildItem -LiteralPath (Join-Path $d (Get-PcFolder)) -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Stellar_\d{8}_\d{6}$' } | Sort-Object Name -Descending)
+}
 function Get-DataBackups {
     $root = Get-BackupRoot
+    if (-not (Test-RootOnline $root)) { return @() }
     return @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'settings.json') } | Sort-Object Name -Descending)
 }
 function Update-BackupLabels {
@@ -2297,6 +2338,7 @@ function Create-Backup($quiet) {
     $root = Get-BackupRoot
     $dest = Join-Path $root ('Stellar_' + (Get-Date).ToString('yyyyMMdd_HHmmss'))
     try {
+        if (-not (Test-RootOnline $root)) { throw 'il server della cartella di backup non risponde' }
         New-Item -ItemType Directory -Force -Path $dest -ErrorAction Stop | Out-Null
         $n = 0
         foreach ($f in (Get-ChildItem -LiteralPath $DataDir -File -Filter '*.json' -ErrorAction Stop)) {
@@ -2334,12 +2376,12 @@ function Restore-DataBackup($dir) {
     Restart-App
 }
 function Show-RestoreBackup {
-    $list = @(Get-DataBackups | Select-Object -First 8)
+    $list = @(@(Get-DataBackups | Select-Object -First 6) + @(Get-AutoBackups | Select-Object -First 6))
     Show-Dialog 'Ripristina un backup' $(if ($list.Count) { 'Scegli quale backup rimettere. Stellar si riavvia; i dati attuali vengono comunque salvati in una copia.' } else { "Nessun backup in $(Get-BackupRoot). Puoi sceglierne uno da un'altra cartella." }) '-' $null $null 'Chiudi'
     foreach ($b in $list) {
         $btn = New-Object Windows.Controls.Button; $btn.Style = $win.Resources['BtnSmall']; $btn.HorizontalAlignment = 'Stretch'; $btn.Margin = '0,0,0,6'
         $v = ''; $vf = Join-Path $b.FullName 'versione.txt'; if (Test-Path -LiteralPath $vf) { $v = ', versione ' + ([IO.File]::ReadAllText($vf)).Trim() }
-        $btn.Content = $b.CreationTime.ToString('d MMMM yyyy, HH:mm', [Globalization.CultureInfo]::GetCultureInfo('it-IT')) + $v
+        $btn.Content = $b.CreationTime.ToString('d MMMM yyyy, HH:mm', [Globalization.CultureInfo]::GetCultureInfo('it-IT')) + $v + $(if ($script:cfg.autoBackup.dir -and $b.FullName.StartsWith([string]$script:cfg.autoBackup.dir, [StringComparison]::OrdinalIgnoreCase)) { ', automatico' } else { '' })
         $btn.Tag = $b.FullName
         $btn.Add_Click({ param($s, $e) $d = $s.Tag; Close-Dialog; Show-Dialog 'Ripristinare questo backup?' 'Libreria, ore, sessioni e impostazioni tornano come in quel momento. Stellar si riavvia.' 'Ripristina' { param($x) Restore-DataBackup $x } $d })
         [void]$dlgBody.Children.Add($btn)
@@ -2611,6 +2653,7 @@ function Refresh-SettingsPage {
 
     # Backup e informazioni
     Update-BackupLabels
+    Update-AutoBackupUi
     $u = $script:cfg.usage
     $lblUsage.Text = ("Aperto {0} volte, {1} giochi avviati da Stellar. Ultima apertura in {2:N1} secondi (media {3:N1}). Dati in {4}." -f $u.opens, $u.launches, ($u.lastOpenMs / 1000), ($u.avgOpenMs / 1000), $DataDir)
 }
@@ -2844,6 +2887,349 @@ function Update-Online {
 }
 [Net.NetworkInformation.NetworkChange]::add_NetworkAvailabilityChanged({ try { $win.Dispatcher.BeginInvoke([Action]{ Update-Online }) | Out-Null } catch {} })
 
+# ---------------------------------------------------------------- PRESTAZIONI (motore in background, vedi Stellar_Core.ps1)
+$script:EN = [hashtable]::Synchronized(@{ Run = $true; Mode = 'off'; List = @(); Stamp = [long]0; Own = $null; Smart = $true; Limit = 12.0; Skip = @()
+                                          GamePid = 0; GameDir = ''; MyPid = $PID; Session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+                                          Lowered = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)); Lock = (New-Object object) })
+$script:perfSort = 'Cpu'; $script:perfStamp = -1; $script:perfRows = @()
+$script:turbo = $null; $script:turboSwitch = $null; $script:smartSwitch = $null
+# Chat, registrazione e simili: rallentarli rovinerebbe voce e video, quindi il controllo automatico li salta
+$SmartSkip = @('discord', 'teams', 'ms-teams', 'slack', 'telegram', 'whatsapp', 'skype', 'zoom', 'obs', 'obs32', 'obs64', 'streamlabs', 'streamlabs obs', 'nvidia share', 'nvidia overlay', 'presentmon', 'taskmgr', 'teamspeak', 'ts3client_win64')
+function Set-EngineMode($m) {
+    if ($script:EN.Mode -eq $m) { return }
+    [Threading.Monitor]::Enter($script:EN.Lock)
+    try { $script:EN.Mode = $m } finally { [Threading.Monitor]::Exit($script:EN.Lock) }
+    if ($m -ne 'off' -and -not (Test-Job 'engine')) { Start-Bg 'engine' { param($EN) Invoke-EngineLoop $EN } @(, $script:EN) $null }
+}
+# Il motore lavora solo se serve: pagina Prestazioni aperta oppure partita ottimizzata in corso
+function Update-EngineMode {
+    $m = 'off'
+    if ($script:state -eq 'game') {
+        if ($script:optimized -and $script:curOpts -and $script:curOpts.smart) {
+            $script:EN.Skip = @(@($Protected) + @($AntiCheat) + $SmartSkip + @(@($script:cfg.programs) | Where-Object { $_.action -eq 'none' } | ForEach-Object { $_.name }) + @([string]$script:cur.Process) | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLower() })
+            $script:EN.GamePid = $script:curPid; $script:EN.GameDir = [string]$script:cur.Dir
+            $m = 'game'
+        }
+    } elseif ($script:page -eq 'Perf' -and $win.WindowState -ne 'Minimized') { $m = 'watch' }
+    Set-EngineMode $m
+}
+# Aggiunge ai dati di ripristino i programmi rallentati durante la partita
+function Sync-SmartRestore {
+    $l = @($script:EN.Lowered.ToArray())
+    if ($l.Count -eq 0) { return 0 }
+    if (-not $script:restore) { $script:restore = @{} }
+    $script:restore.smart = $l
+    return $l.Count
+}
+function Save-GameState($proc) {
+    [void](Sync-SmartRestore)
+    $g = $script:cur
+    Save-RestoreState @{ restore = $script:restore; session = @{ id = $g.Id; name = $g.Name; pid = $script:curPid; proc = $proc; start = $script:sessionStart.ToUniversalTime().ToString('o'); last = (Get-Date).ToUniversalTime().ToString('o'); opt = $script:optimized; profile = $script:curProfile } }
+}
+function Build-Perf {
+    $spPerfRows.Children.Clear()
+    $r = New-SwitchRow 'Modalità prestazioni elevate' 'Mette subito il PC al massimo anche senza avviare un gioco: piano energetico, Modalità Gioco e programmi in lista rallentati. Torna tutto come prima quando la spegni, chiudi Stellar o avvii un gioco da qui.' ([bool]$script:turbo) $null { param($s, $e) if ([bool]$s.IsChecked) { Start-Turbo } else { Stop-Turbo } }
+    $script:turboSwitch = $r.Switch; [void]$spPerfRows.Children.Add($r.Row)
+    $r = New-SwitchRow 'Rallenta da solo chi disturba il gioco' 'Durante una partita ottimizzata Stellar controlla ogni 10 secondi. Se un programma usa più del 12% del processore gli abbassa la priorità fino a fine partita. Chat, registrazione, anti-cheat e Windows non vengono toccati.' $script:cfg.opt.smart $null {
+        param($s, $e)
+        $script:cfg.opt.smart = [bool]$s.IsChecked; $script:cfg.profile = Detect-Profile
+        if ($script:optSwitches.ContainsKey('smart')) { $script:optSwitches['smart'].IsChecked = [bool]$s.IsChecked }
+        Save-Soon; Update-ProfileCards
+    } $true
+    $script:smartSwitch = $r.Switch; [void]$spPerfRows.Children.Add($r.Row)
+    Build-PerfSort
+    $spPerfList.Children.Clear()
+    $script:perfRows = @(foreach ($i in 0..9) {
+        $gr = New-Object Windows.Controls.Grid; $gr.Margin = '0,0,0,8'; $gr.Height = 28; $gr.Visibility = 'Collapsed'
+        Add-Cols $gr @('190', '*', '70', '90', '140')
+        $t = New-Text '' 13 '#FFFFFF'; $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'; [void]$gr.Children.Add($t)
+        $bar = New-Object Windows.Controls.Grid; $bar.Height = 6; $bar.Margin = '8,0,12,0'; $bar.VerticalAlignment = 'Center'
+        $b1 = New-Object Windows.Controls.Border; $b1.CornerRadius = 3; $b1.Background = Brush '#1D1828'; [void]$bar.Children.Add($b1)
+        $b2 = New-Object Windows.Controls.Border; $b2.CornerRadius = 3; $b2.Background = $win.Resources['AccGrad']; $b2.HorizontalAlignment = 'Left'; $b2.Width = 0; [void]$bar.Children.Add($b2)
+        [void]$gr.Children.Add((Set-Col $bar 1))
+        $c = New-Text '' 13 '#FFFFFF'; $c.HorizontalAlignment = 'Right'; $c.VerticalAlignment = 'Center'; [void]$gr.Children.Add((Set-Col $c 2))
+        $m = New-Text '' 12 '#AFA3C7'; $m.HorizontalAlignment = 'Right'; $m.VerticalAlignment = 'Center'; [void]$gr.Children.Add((Set-Col $m 3))
+        $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources['BtnLink']; $b.Content = 'Rallenta in gioco'; $b.HorizontalAlignment = 'Right'
+        $b.Add_Click({ param($s, $e) Add-SlowProgram ([string]$s.Tag) })
+        [void]$gr.Children.Add((Set-Col $b 4))
+        [void]$spPerfList.Children.Add($gr)
+        @{ Row = $gr; Name = $t; Bar = $b2; Cpu = $c; Mem = $m; Btn = $b }
+    })
+}
+function Build-PerfSort {
+    New-ChipRow $wpPerfSort @(@('Cpu', 'Processore'), @('Mb', 'RAM')) $script:perfSort { param($s, $e) $script:perfSort = [string]$s.Tag; $script:perfStamp = -1; Build-PerfSort; Update-PerfPage }
+}
+function Update-PerfPage {
+    if ($script:cpuHist.Count) { $lblPerfCpu.Text = ("{0:N0}%" -f $script:cpuHist[$script:cpuHist.Count - 1]) }
+    if ($null -ne $script:lastRamPct) { $lblPerfRam.Text = ("{0:N0}%" -f $script:lastRamPct) }
+    $o = $script:EN.Own
+    if ($o) { $lblPerfOwn.Text = ("{0:N0} MB" -f $o.Mb) + $(if ($null -ne $o.Cpu) { ", {0:N1}% CPU" -f $o.Cpu } else { '' }) }
+    # con il mouse sull'elenco le righe stanno ferme, così non si preme il pulsante sbagliato
+    if ($script:perfStamp -eq $script:EN.Stamp -or ($script:perfStamp -ge 0 -and $spPerfList.IsMouseOver)) { return }
+    $script:perfStamp = $script:EN.Stamp
+    $k = $script:perfSort
+    $top = @(@($script:EN.List) | Sort-Object { $_[$k] } -Descending | Select-Object -First 10)
+    $inList = @(@($script:cfg.programs) | ForEach-Object { ([string]$_.name).ToLower() })
+    $max = $(if ($k -eq 'Cpu') { 100.0 } elseif ($top.Count) { [math]::Max(1.0, $top[0].Mb) } else { 1.0 })
+    for ($i = 0; $i -lt $script:perfRows.Count; $i++) {
+        $u = $script:perfRows[$i]
+        if ($i -ge $top.Count) { $u.Row.Visibility = 'Collapsed'; continue }
+        $x = $top[$i]
+        $u.Row.Visibility = 'Visible'
+        $u.Name.Text = $x.Name + $(if ($x.Count -gt 1) { " ($($x.Count))" } else { '' })
+        $u.Cpu.Text = ("{0:N1}%" -f $x.Cpu); $u.Mem.Text = ("{0:N0} MB" -f $x.Mb)
+        $w = $u.Bar.Parent.ActualWidth
+        $u.Bar.Width = [math]::Max(3, $w * [math]::Min(1.0, $x[$k] / $max))
+        $low = $x.Name.ToLower()
+        $u.Btn.Tag = $x.Name
+        $u.Btn.Visibility = $(if (($Protected -contains $low) -or ($AntiCheat -contains $low) -or ($inList -contains $low)) { 'Hidden' } else { 'Visible' })
+    }
+}
+function Add-SlowProgram($name) {
+    if (-not $name -or $Protected -contains $name.ToLower()) { return }
+    if (@(@($script:cfg.programs) | Where-Object { ([string]$_.name) -ieq $name }).Count -eq 0) {
+        $script:cfg.programs = @(@($script:cfg.programs) + @(@{ name = $name; cat = (Get-ProgramCategory $name); action = 'lower' })); Save-Config
+        Write-Event "$name verrà rallentato durante le partite" 'ok'
+        Toast "$name aggiunto" 'Durante le partite ottimizzate lascerà la precedenza al gioco.' 'ok' 'ok'
+    }
+    $script:perfStamp = -1; Update-PerfPage
+}
+function Start-Turbo {
+    if ($script:state -ne 'ready' -or (Test-Job 'turbo')) { $script:turboSwitch.IsChecked = [bool]$script:turbo; if ($script:state -ne 'ready') { Toast 'Partita in corso' 'Ci pensa già il profilo del gioco.' 'info' }; return }
+    $script:turboSwitch.IsEnabled = $false
+    $o = @{ power = $true; close = $false; lower = $true; ram = $false; gamemode = $true; dvr = $false }
+    Start-Bg 'turbo' { param($o, $progs, $pp, $prot) Invoke-Optimize $o $progs '' $pp $prot } @($o, @($script:cfg.programs), [string]$script:cfg.perfPlan, $Protected) {
+        param($r)
+        $script:turboSwitch.IsEnabled = $true
+        if (-not $r) { $script:turboSwitch.IsChecked = $false; Toast 'Modalità non attivata' 'Dettagli nel registro.' 'err' 'err'; return }
+        $script:turbo = $r
+        Save-RestoreState @{ restore = $r }
+        if ($r.perfPlan) { $script:cfg.perfPlan = $r.perfPlan; Save-Soon }
+        $script:turboSwitch.IsChecked = $true
+        Toast 'Prestazioni elevate attive' 'Restano attive finché le spegni o chiudi Stellar.' 'ok' 'ok'
+        Update-ProfileCards
+    }
+}
+function Stop-Turbo($quiet) {
+    if (-not $script:turbo) { return }
+    $r = $script:turbo; $script:turbo = $null
+    Invoke-Restore $r $false
+    Clear-RestoreState
+    if ($script:turboSwitch) { $script:turboSwitch.IsChecked = $false }
+    if (-not $quiet) { Toast 'Prestazioni elevate spente' 'Il PC è tornato come prima.' 'ok' 'ok'; Update-ProfileCards }
+}
+
+# ---------------------------------------------------------------- DISCORD
+$script:DC = [hashtable]::Synchronized(@{ Run = $true; On = $false; ClientId = ''; Activity = $null; Ver = 0; Status = 'off'; Pid = $PID; CancelLogin = $false })
+$script:online = @{ clientId = ''; guildId = ''; invite = ''; news = @() }
+$script:discInvite = ''; $script:discWidgetAt = [datetime]::MinValue
+function Load-OnlineConfig {
+    $o = Read-Json $OnlineFile
+    if (-not $o) { $o = Read-Json (Join-Path $AppDir 'stellar_online.json') }
+    $script:online = Convert-OnlineConfig $o
+    $script:DC.ClientId = $script:online.clientId
+}
+function Refresh-Online {
+    if (Test-Job 'online') { return }
+    Start-Bg 'online' { param($u) Get-OnlineConfig $u } @(Get-UpdateBase) {
+        param($r)
+        if (-not $r) { return }
+        $script:online = $r; $script:DC.ClientId = $r.clientId
+        $n = @($r.news)
+        if ($n.Count) {
+            $id = $n[0].date + ' ' + $n[0].title
+            if ($script:cfg.lastNews -ne $id) {
+                if ($script:cfg.lastNews) { Toast 'Novità di Stellar' $n[0].title 'info' 'update' }
+                $script:cfg.lastNews = $id; Save-Soon
+            }
+        }
+        if ($script:page -eq 'Disc') { Render-Discord; Load-Widget }
+    }
+}
+function Update-Presence {
+    $d = $script:cfg.discord
+    $game = $null; $t = $null
+    if ($script:state -eq 'game' -and $script:cur) {
+        $game = $script:cur.Name
+        if ($script:sessionStart) { $t = [long]($script:sessionStart.ToUniversalTime() - [datetime]'1970-01-01').TotalSeconds }
+    }
+    $script:DC.Activity = New-DiscordActivity $game $t ([bool]$d.showGame)
+    $script:DC.Ver = [int]$script:DC.Ver + 1
+    $script:DC.On = [bool]$d.presence
+    if ($script:DC.On -and -not (Test-Job 'discord')) { Start-Bg 'discord' { param($DC) Invoke-DiscordLoop $DC } @(, $script:DC) $null }
+}
+function Update-DiscordStatus {
+    $lblDiscPresence.Text = $(if (-not $script:cfg.discord.presence) { '' } elseif (-not $script:online.clientId) { 'Si attiva appena il collegamento ufficiale è pronto.' } else {
+        switch ([string]$script:DC.Status) { 'ok' { 'Attivo: Discord mostra il tuo stato.' } 'refused' { 'Discord ha rifiutato il collegamento. Riprovo ogni minuto.' } default { 'In attesa dell''app Discord sul PC. Se è chiusa, aprila: Stellar si collega da solo.' } } })
+}
+function Render-Discord {
+    $d = $script:cfg.discord
+    $ready = [bool]$script:online.clientId
+    $cardDiscSetup.Visibility = $(if ($ready) { 'Collapsed' } else { 'Visible' })
+    $linked = [bool]$d.id
+    $lblDiscName.Text = $(if ($linked) { [string]$d.name } else { 'Non collegato' })
+    $busy = Test-Job 'disc-login'
+    $lblDiscInfo.Text = $(if ($busy) { 'Conferma nella pagina di Discord che si è aperta nel browser.' } elseif ($linked) { 'Stellar conosce solo il tuo nome e la tua immagine.' } else { 'L''accesso avviene sul sito di Discord. Stellar non vede mai la tua password.' })
+    $btnDiscLogin.Visibility = $(if ($linked) { 'Collapsed' } else { 'Visible' })
+    $btnDiscLogin.IsEnabled = ($ready -or $busy)
+    $btnDiscLogin.Content = $(if ($busy) { 'Annulla' } else { 'Collega Discord' })
+    $btnDiscLogout.Visibility = $(if ($linked) { 'Visible' } else { 'Collapsed' })
+    $discAvatar.Fill = $null
+    if ($linked -and [string]$d.id -match '^\d+$' -and [string]$d.avatar -match '^[A-Za-z0-9_]+$') {
+        $bmp = Get-Bitmap "https://cdn.discordapp.com/avatars/$($d.id)/$($d.avatar).png?size=64" $null
+        if ($bmp) { $discAvatar.Fill = New-Object Windows.Media.ImageBrush -ArgumentList $bmp }
+    }
+    $spDiscRows.Children.Clear()
+    [void](Add-SetRow $spDiscRows 'Mostra lo stato di Stellar su Discord' 'Sul tuo profilo compare Stellar Launcher. Serve l''app Discord aperta sul PC.' $d.presence { param($s, $e) $script:cfg.discord.presence = [bool]$s.IsChecked; Save-Config; Update-Presence; Update-DiscordStatus })
+    [void](Add-SetRow $spDiscRows 'Mostra il nome del gioco' 'Spento, gli altri vedono solo In partita.' $d.showGame { param($s, $e) $script:cfg.discord.showGame = [bool]$s.IsChecked; Save-Config; Update-Presence } $true)
+    Update-DiscordStatus
+    $spNews.Children.Clear()
+    $first = $true
+    foreach ($n in @($script:online.news)) {
+        if (-not $n) { continue }
+        $sp = New-Object Windows.Controls.StackPanel; $sp.Margin = $(if ($first) { '0' } else { '0,16,0,0' }); $first = $false
+        $when = $n.date; try { $when = [datetime]::ParseExact($n.date, 'yyyy-MM-dd', $null).ToString('d MMMM yyyy', [Globalization.CultureInfo]::GetCultureInfo('it-IT')) } catch {}
+        [void]$sp.Children.Add((New-Text $when 11 '#7F739A'))
+        $t = New-Text $n.title 14 '#FFFFFF' 'SemiBold'; $t.TextWrapping = 'Wrap'; $t.Margin = '0,2,0,2'; [void]$sp.Children.Add($t)
+        if ($n.text) { $x = New-Text $n.text 12 '#AFA3C7'; $x.TextWrapping = 'Wrap'; [void]$sp.Children.Add($x) }
+        if ($n.url) { $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources['BtnLink']; $b.Content = 'Leggi tutto'; $b.HorizontalAlignment = 'Left'; $b.Tag = $n.url; $b.Add_Click({ param($s, $e) Start-Process ([string]$s.Tag) }); [void]$sp.Children.Add($b) }
+        [void]$spNews.Children.Add($sp)
+    }
+    if ($first) { [void]$spNews.Children.Add((New-Text 'Nessuna novità per ora.' 12 '#7F739A')) }
+}
+function Load-Widget {
+    $script:discInvite = [string]$script:online.invite
+    $btnDiscJoin.Visibility = $(if ($script:discInvite) { 'Visible' } else { 'Collapsed' })
+    if (-not $script:online.guildId) {
+        $lblDiscOnline.Text = ''; $wpDiscMembers.Children.Clear()
+        $lblDiscServerInfo.Text = $(if ($script:discInvite) { 'Entra per parlare con gli altri giocatori, segnalare problemi e proporre idee.' } else { 'Il server della comunità non è ancora collegato.' })
+        return
+    }
+    if (((Get-Date) - $script:discWidgetAt).TotalSeconds -lt 60 -or (Test-Job 'widget')) { return }
+    $script:discWidgetAt = Get-Date
+    $lblDiscServerInfo.Text = 'Leggo chi è online...'
+    Start-Bg 'widget' { param($id) Get-DiscordWidget $id } @($script:online.guildId) {
+        param($r)
+        $wpDiscMembers.Children.Clear()
+        if (-not $r -or -not $r.Ok) { $lblDiscOnline.Text = ''; $lblDiscServerInfo.Text = $(if ($r) { $r.Error } else { 'Discord non risponde in questo momento.' }); return }
+        $lblDiscServer.Text = $r.Name; $lblDiscOnline.Text = "$($r.Online) online"
+        $lblDiscServerInfo.Text = $(if (@($r.Members).Count) { '' } else { 'Nessuno online in questo momento.' })
+        foreach ($m in @($r.Members)) {
+            if (-not $m) { continue }
+            $sp = New-Object Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'; $sp.Margin = '0,0,14,6'
+            $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 7; $dot.Height = 7; $dot.Margin = '0,0,6,0'; $dot.VerticalAlignment = 'Center'
+            $dot.Fill = Brush $(switch ($m.status) { 'online' { '#00D26A' } 'idle' { '#FFB547' } 'dnd' { '#FF4D4D' } default { '#4A4260' } })
+            [void]$sp.Children.Add($dot)
+            [void]$sp.Children.Add((New-Text ($m.name + $(if ($m.game) { " gioca a $($m.game)" } else { '' })) 12 '#E6DEF7'))
+            [void]$wpDiscMembers.Children.Add($sp)
+        }
+        if (-not $script:discInvite -and $r.Invite -match '^https://(discord\.gg|discord\.com/invite)/') { $script:discInvite = $r.Invite; $btnDiscJoin.Visibility = 'Visible' }
+    }
+}
+function Connect-Discord {
+    if (Test-Job 'disc-login') { $script:DC.CancelLogin = $true; return }
+    if (-not $script:online.clientId) { return }
+    $script:DC.CancelLogin = $false
+    Start-Bg 'disc-login' { param($id, $port, $DC) Invoke-DiscordLogin $id $port $DC } @($script:online.clientId, $DiscordPort, $script:DC) {
+        param($r)
+        if ($r -and $r.Ok) {
+            $script:cfg.discord.id = $r.Id; $script:cfg.discord.name = $r.Name; $script:cfg.discord.avatar = $r.Avatar; Save-Config
+            Write-Event 'Account Discord collegato' 'ok'
+            Toast 'Discord collegato' "Ciao $($r.Name)" 'ok' 'ok'
+            [void]$win.Activate()
+        } elseif ($r -and $r.Error -ne 'annullato') { Write-Event "Discord non collegato: $($r.Error)" 'warn'; Toast 'Discord non collegato' $r.Error 'warn' }
+        Render-Discord
+    }
+    Render-Discord
+}
+function Disconnect-Discord {
+    $script:cfg.discord.id = ''; $script:cfg.discord.name = ''; $script:cfg.discord.avatar = ''; Save-Config
+    Write-Event 'Account Discord scollegato' 'info'
+    Render-Discord
+}
+
+# ---------------------------------------------------------------- BACKUP AUTOMATICO, CONTROLLO DEI FILE, RAPPORTO ERRORI
+$script:autoState = ''
+function Update-AutoBackupUi {
+    $a = $script:cfg.autoBackup
+    $chkAutoBackup.IsChecked = [bool]$a.on
+    $txtAutoDir.Text = [string]$a.dir
+    $last = Parse-Date $a.last
+    $lblAutoState.Text = $(if ($script:autoState) { $script:autoState } elseif ($last) { 'Ultima copia automatica ' + (Fmt-Ago $last) + ' alle ' + $last.ToString('HH:mm') + '.' } else { 'Nessuna copia automatica ancora.' })
+}
+function Set-AutoDir($d) {
+    $d = ([string]$d).Trim().Trim('"').TrimEnd('\')
+    if ($d -and $d -notmatch '^(\\\\[^\\]+\\[^\\]+|[A-Za-z]:\\)') { Toast 'Cartella non valida' 'Scrivi un percorso completo, per esempio \\server\Stellar\Backup' 'warn'; Update-AutoBackupUi; return $false }
+    if ($d -ne [string]$script:cfg.autoBackup.dir) { $script:cfg.autoBackup.dir = $d; $script:autoState = ''; Save-Config }
+    return $true
+}
+function Run-AutoBackup($force) {
+    $a = $script:cfg.autoBackup
+    if (-not $a.dir) { if ($force) { Toast 'Manca la cartella' 'Scrivi o scegli prima dove salvare le copie.' 'warn' }; return }
+    if (Test-Job 'autobackup') { return }
+    if (-not $force) {
+        if (-not $a.on -or $script:state -ne 'ready') { return }
+        $last = Parse-Date $a.last
+        if ($last -and ((Get-Date) - $last).TotalHours -lt 20) { return }
+    }
+    if ($force) { Save-Config; Save-Stats; Save-Sessions; $script:autoState = 'Copia in corso...'; Update-AutoBackupUi }
+    $script:autoForced = [bool]$force
+    Start-Bg 'autobackup' { param($root, $v) Invoke-AutoBackup $root $v 14 } @([string]$a.dir, $AppVersion) {
+        param($r)
+        if ($r -and $r.Ok) {
+            $script:cfg.autoBackup.last = (Get-Date).ToUniversalTime().ToString('o'); Save-Config
+            $script:autoState = ''
+            Write-Event "Backup automatico fatto ($($r.Count) file)" 'ok'
+            if ($script:autoForced) { Toast 'Copia fatta' $r.Dir 'ok' 'ok' }
+        } else {
+            $off = ($r -and $r.Offline)
+            $script:autoState = $(if ($off) { 'Il server non risponde: riprovo più tardi.' } else { 'Ultima prova non riuscita: ' + $(if ($r) { $r.Error } else { 'errore sconosciuto' }) })
+            Write-Log ("Backup automatico: " + $script:autoState) 'warn'
+            if ($script:autoForced) { Toast 'Copia non riuscita' $script:autoState 'warn' }
+        }
+        Update-AutoBackupUi
+    }
+}
+$autoTimer = New-Object Windows.Threading.DispatcherTimer
+$autoTimer.Interval = [TimeSpan]::FromMinutes(45)
+$autoTimer.Add_Tick({ Run-AutoBackup $false })
+
+function Check-Integrity($show) {
+    if (Test-Job 'integrity') { return }
+    $script:integrityShow = [bool]$show
+    if ($show) { $lblIntegrity.Text = 'Controllo in corso...' }
+    # da solo non va su Internet se il controllo aggiornamenti è spento
+    $u = $(if ($show -or $script:cfg.autoUpdate) { Get-UpdateBase } else { '' })
+    Start-Bg 'integrity' { param($d, $v, $u) Invoke-IntegrityCheck $d $v $u } @($AppDir, $AppVersion, $u) {
+        param($r)
+        $btnRepair.Visibility = 'Collapsed'
+        if (-not $r -or $r.State -eq 'unknown') { $lblIntegrity.Text = 'Impronte di questa versione non disponibili: il controllo non si può fare adesso.'; return }
+        if ($r.State -eq 'ok') { $lblIntegrity.Text = 'Tutti i file sono integri.'; if ($script:integrityShow) { Toast 'File integri' 'Il programma è completo e non modificato.' 'ok' 'ok' }; return }
+        $lblIntegrity.Text = 'File mancanti o modificati: ' + (@($r.Bad) -join ', ')
+        $btnRepair.Visibility = 'Visible'
+        Write-Event ('File del programma mancanti o modificati: ' + (@($r.Bad) -join ', ')) 'warn'
+        Toast 'Alcuni file di Stellar sono cambiati' 'In Impostazioni, Aggiornamenti, premi Ripara per rimetterli a posto.' 'warn' 'err'
+    }
+}
+function Repair-Install {
+    if ($script:state -ne 'ready') { Toast 'Chiudi prima il gioco' '' 'warn'; return }
+    if (Test-Job 'upd-dl') { return }
+    $lblIntegrity.Text = 'Scarico i file originali...'
+    Start-Bg 'upd-man' { param($u) Get-RemoteManifest $u } @(Get-UpdateBase) {
+        param($m)
+        if (-not $m) { $lblIntegrity.Text = 'GitHub non risponde: riprova più tardi.'; return }
+        if (([string]$m.version) -ne $AppVersion -and -not (Test-NewerVersion $m.version $AppVersion)) { $lblIntegrity.Text = "Su GitHub c'è la $($m.version), più vecchia della tua: per riparare reinstalla dallo ZIP."; return }
+        $script:remote = $m; Do-Update
+    }
+}
+function Make-Report {
+    try {
+        $f = New-ErrorReport $AppVersion @($env:USERNAME, $env:COMPUTERNAME, $script:cfg.steamName, $script:cfg.discord.name)
+        Start-Process explorer.exe ('/select,"' + $f + '"')
+        Toast 'Rapporto creato' 'Si è aperta la cartella. Rileggilo e mandalo tu a chi ti aiuta.' 'ok' 'ok'
+    } catch { Write-Event "Rapporto non creato: $_" 'err' }
+}
+
 # ---------------------------------------------------------------- COLLEGAMENTO DEI PULSANTI
 # Barra in alto
 $btnMin.Add_Click({ $win.WindowState = 'Minimized' })
@@ -2907,6 +3293,7 @@ $btnRestoreNow.Add_Click({
     if ($script:state -ne 'ready') { return }
     $o = Read-Json $StateFile
     $st = $(if ($o) { ConvertTo-Hash $o } else { $null })
+    $script:turbo = $null; if ($script:turboSwitch) { $script:turboSwitch.IsChecked = $false }
     if (-not $st -or -not $st.restore) { Clear-RestoreState; Toast 'Niente da ripristinare' 'Le impostazioni sono già quelle di prima.' 'ok'; Update-ProfileCards; return }
     Start-Bg 'restore' { param($r) Invoke-Restore $r $false; Clear-RestoreState; $true } @(, $st.restore) {
         param($x) Update-ProfileCards; Toast 'Impostazioni ripristinate' 'Controlla il registro per i dettagli.' 'ok' 'ok'
@@ -2938,7 +3325,28 @@ $btnOneDrive.Add_Click({
         } $null
     } else { Start-Process 'https://onedrive.live.com' }
 })
+# Discord
+$btnDiscLogin.Add_Click({ Connect-Discord })
+$btnDiscLogout.Add_Click({ Disconnect-Discord })
+$btnDiscOpen.Add_Click({ Open-Uri 'discord://' 'Discord' 'https://discord.com/app' })
+$btnDiscJoin.Add_Click({ if ($script:discInvite) { Start-Process $script:discInvite } })
 # Impostazioni
+$chkAutoBackup.Add_Click({
+    $on = [bool]$chkAutoBackup.IsChecked
+    if ($on -and (-not (Set-AutoDir $txtAutoDir.Text) -or -not $script:cfg.autoBackup.dir)) { Toast 'Manca la cartella' 'Scrivi o scegli prima dove salvare le copie.' 'warn'; $chkAutoBackup.IsChecked = $false; return }
+    $script:cfg.autoBackup.on = $on; Save-Config
+    if ($on) { Run-AutoBackup $true }
+})
+$txtAutoDir.Add_LostFocus({ [void](Set-AutoDir $txtAutoDir.Text) })
+$btnAutoNow.Add_Click({ if (Set-AutoDir $txtAutoDir.Text) { Run-AutoBackup $true } })
+$btnAutoPick.Add_Click({
+    $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+    $fb.Description = 'Dove salvare le copie automatiche (per esempio la cartella Backup del server di casa)'
+    if ($fb.ShowDialog() -eq 'OK') { [void](Set-AutoDir $fb.SelectedPath); Update-AutoBackupUi }
+})
+$btnIntegrity.Add_Click({ Check-Integrity $true })
+$btnRepair.Add_Click({ Repair-Install })
+$btnReport.Add_Click({ Make-Report })
 $btnSetScan.Add_Click({ Start-Scan $true })
 $btnAddDir.Add_Click({ Add-ScanDir })
 $chkAutoUpdate.Add_Click({ $script:cfg.autoUpdate = [bool]$chkAutoUpdate.IsChecked; Save-Config })
@@ -2995,7 +3403,10 @@ function Start-Deferred {
     Load-SteamData
     After 1200 { Start-Scan $false }
     After 1500 { Load-PcInfo $false }
-    if ($script:cfg.autoUpdate) { After 3000 { Check-Update $true } }
+    if ($script:cfg.autoUpdate) { After 3000 { Check-Update $true }; After 6000 { $script:onlineAsked = $true; Refresh-Online } }
+    After 5000 { Start-Bg 'snapshot' { New-DataSnapshot } @() $null }
+    After 9000 { Check-Integrity $false }
+    After 12000 { Run-AutoBackup $false; $autoTimer.Start() }
     Save-Soon
 }
 $win.Add_Closing({
@@ -3019,13 +3430,14 @@ $win.Add_Closing({
 })
 $win.Add_Closed({
     try {
-        $script:HW.Run = $false
-        foreach ($t in @($statTimer, $sessionTimer, $gameTimer, $fpsTimer, $artTimer, $script:pump)) { try { $t.Stop() } catch {} }
+        $script:HW.Run = $false; $script:EN.Run = $false; $script:DC.Run = $false
+        foreach ($t in @($statTimer, $sessionTimer, $gameTimer, $fpsTimer, $artTimer, $discTimer, $autoTimer, $script:pump)) { try { $t.Stop() } catch {} }
         if ($script:fps) { Stop-Fps $false }
         if ($script:state -in @('game', 'wait')) { Finish-Game 'Stellar chiuso.' }
+        Stop-Turbo $true
         if (-not $script:noSaveOnClose) { Save-Config; Save-Stats }
-        foreach ($j in @($script:jobs)) { try { $j.PS.Stop(); $j.PS.Dispose() } catch {} }
-        try { $script:pool.Close() } catch {}
+        foreach ($j in @($script:jobs)) { try { [void]$j.PS.BeginStop($null, $null) } catch {} }
+        try { [void]$script:pool.BeginClose($null, $null) } catch {}
         Write-Log ("Stellar chiuso. Errori nella sessione: {0}" -f $Error.Count) 'info'
         foreach ($er in @($Error | Select-Object -First 15)) { Write-Log ("  " + [string]$er) 'warn' }
     } catch {}
@@ -3058,6 +3470,7 @@ try {
     # Ogni parte si prepara da sola: se una fallisce lo scrivo nel registro e la finestra si apre lo stesso
     $steps = @(
         @('bordo luminoso', { Init-Led }),
+        @('novità e Discord', { Load-OnlineConfig }),
         @('ottimizzazioni', { Build-OptRows; Render-ProgForm; Render-Programs; Update-ProfileCards }),
         @('gioco in evidenza', { Select-Game $sel $true }),
         @('stato', { Set-State 'ready' }),

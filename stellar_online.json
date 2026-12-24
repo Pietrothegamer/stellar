@@ -1,0 +1,15 @@
+{
+  "discord": {
+    "clientId": "",
+    "guildId": "",
+    "invite": ""
+  },
+  "news": [
+    {
+      "date": "2026-12-30",
+      "title": "Arriva Stellar 3.5",
+      "text": "Nuove pagine Prestazioni e Discord, backup automatico ogni giorno, controllo dei file del programma e recupero delle impostazioni rovinate.",
+      "url": ""
+    }
+  ]
+}

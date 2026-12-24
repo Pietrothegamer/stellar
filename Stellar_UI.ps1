@@ -1,4 +1,4 @@
-﻿# Stellar Launcher 3.0 - interfaccia grafica (XAML)
+﻿# Stellar Launcher 3.5 - interfaccia grafica (XAML)
 # Segnaposto sostituiti all'avvio: colori del tema (#7A00FF, #B66AFF, #2A173F), @GLOW@ / @GLOWB@ (bagliore),
 # @D150@ @D200@ @D300@ (durate animazioni, 0 se le animazioni sono spente).
 $StellarXaml = @'
@@ -582,9 +582,11 @@ $StellarXaml = @'
               <Button x:Name="navHome" Style="{StaticResource Nav}" ToolTip="Home"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="Home" VerticalAlignment="Center"/></StackPanel></Button>
               <Button x:Name="navLib" Style="{StaticResource Nav}" ToolTip="Libreria"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="Libreria" VerticalAlignment="Center"/></StackPanel></Button>
               <Button x:Name="navOpt" Style="{StaticResource Nav}" ToolTip="Ottimizzazioni"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE945;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="Ottimizzazioni" VerticalAlignment="Center"/></StackPanel></Button>
+              <Button x:Name="navPerf" Style="{StaticResource Nav}" ToolTip="Prestazioni"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="Prestazioni" VerticalAlignment="Center"/></StackPanel></Button>
               <Button x:Name="navTools" Style="{StaticResource Nav}" ToolTip="Strumenti"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE90F;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="Strumenti" VerticalAlignment="Center"/></StackPanel></Button>
               <Button x:Name="navPc" Style="{StaticResource Nav}" ToolTip="Il tuo PC"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="Il tuo PC" VerticalAlignment="Center"/></StackPanel></Button>
               <Button x:Name="navFps" Style="{StaticResource Nav}" ToolTip="FPS"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEC4A;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="FPS" VerticalAlignment="Center"/></StackPanel></Button>
+              <Button x:Name="navDisc" Style="{StaticResource Nav}" ToolTip="Discord"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8BD;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="Discord" VerticalAlignment="Center"/></StackPanel></Button>
               <Button x:Name="navCloud" Style="{StaticResource Nav}" ToolTip="Cloud"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE753;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="Cloud" VerticalAlignment="Center"/></StackPanel></Button>
               <Button x:Name="navSet" Style="{StaticResource Nav}" ToolTip="Impostazioni"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="{StaticResource Ico}" FontSize="17" Width="32" VerticalAlignment="Center"/><TextBlock Text="Impostazioni" VerticalAlignment="Center"/></StackPanel></Button>
             </StackPanel>
@@ -1095,6 +1097,40 @@ $StellarXaml = @'
             </StackPanel>
           </ScrollViewer>
 
+          <!-- ===================== PRESTAZIONI ===================== -->
+          <ScrollViewer x:Name="pgPerf" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,10,10">
+              <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <StackPanel>
+                    <TextBlock Text="processore" Style="{StaticResource Small}"/>
+                    <TextBlock x:Name="lblPerfCpu" Text="--" Style="{StaticResource Big}"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="memoria RAM" Style="{StaticResource Small}"/>
+                    <TextBlock x:Name="lblPerfRam" Text="--" Style="{StaticResource Big}"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="di cui Stellar" Style="{StaticResource Small}"/>
+                    <TextBlock x:Name="lblPerfOwn" Text="--" Style="{StaticResource Big}"/>
+                  </StackPanel>
+                </Grid>
+              </Border>
+              <Border Style="{StaticResource Card}" Padding="6,4" Margin="0,0,0,16"><StackPanel x:Name="spPerfRows"/></Border>
+              <Border Style="{StaticResource Card}">
+                <StackPanel>
+                  <Grid Margin="0,0,0,12">
+                    <TextBlock Text="Programmi più pesanti adesso" Style="{StaticResource CardHead}"/>
+                    <WrapPanel x:Name="wpPerfSort" HorizontalAlignment="Right"/>
+                  </Grid>
+                  <StackPanel x:Name="spPerfList"/>
+                  <TextBlock Text="Con Rallenta in gioco il programma resta aperto ma lascia la precedenza alla partita. Lo ritrovi nella pagina Ottimizzazioni, dove puoi toglierlo. Queste misure restano su questo PC." Style="{StaticResource Small}" Margin="0,8,0,0"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
           <!-- ===================== STRUMENTI ===================== -->
           <ScrollViewer x:Name="pgTools" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,10,10">
@@ -1237,6 +1273,63 @@ $StellarXaml = @'
             </StackPanel>
           </ScrollViewer>
 
+          <!-- ===================== DISCORD ===================== -->
+          <ScrollViewer x:Name="pgDisc" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,10,10">
+              <Border x:Name="cardDiscSetup" Style="{StaticResource Card}" Margin="0,0,0,16" BorderBrush="#66FFB547" Visibility="Collapsed">
+                <TextBlock Text="Il collegamento ufficiale di Stellar con Discord non è ancora attivo. Appena viene attivato queste funzioni si accendono da sole, senza reinstallare niente." Foreground="#FFB547" FontSize="13" TextWrapping="Wrap"/>
+              </Border>
+              <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Style="{StaticResource Card}">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <TextBlock Text="Il tuo account" Style="{StaticResource CardHead}" Margin="0,0,0,14"/>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Top">
+                      <Grid Width="46" Height="46" Margin="0,0,14,0" VerticalAlignment="Top">
+                        <Ellipse Fill="{StaticResource AccGrad}"/>
+                        <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Ico}" FontSize="19" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Ellipse x:Name="discAvatar"/>
+                      </Grid>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="lblDiscName" Text="Non collegato" Style="{StaticResource RowTitle}" FontSize="16"/>
+                        <TextBlock x:Name="lblDiscInfo" Text="" Style="{StaticResource Small}" MaxWidth="320" HorizontalAlignment="Left" Margin="0,3,0,0"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <WrapPanel Grid.Row="2" Margin="0,16,0,0">
+                      <Button x:Name="btnDiscLogin" Style="{StaticResource BtnSmallAcc}" Content="Collega Discord" Margin="0,0,8,0"/>
+                      <Button x:Name="btnDiscLogout" Style="{StaticResource BtnSmall}" Content="Scollega" Margin="0,0,8,0" Visibility="Collapsed"/>
+                      <Button x:Name="btnDiscOpen" Style="{StaticResource BtnSmall}" Content="Apri Discord" Margin="0"/>
+                    </WrapPanel>
+                  </Grid>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource Card}">
+                  <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid Margin="0,0,0,10">
+                      <TextBlock x:Name="lblDiscServer" Text="Comunità di Stellar" Style="{StaticResource CardHead}"/>
+                      <TextBlock x:Name="lblDiscOnline" Text="" Foreground="#00D26A" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                    <StackPanel Grid.Row="1">
+                      <TextBlock x:Name="lblDiscServerInfo" Text="" Style="{StaticResource Small}"/>
+                      <WrapPanel x:Name="wpDiscMembers" Margin="0,8,0,0"/>
+                    </StackPanel>
+                    <Button x:Name="btnDiscJoin" Grid.Row="2" Style="{StaticResource BtnSmallAcc}" Content="Entra nel server" HorizontalAlignment="Left" Margin="0,16,0,0" Visibility="Collapsed"/>
+                  </Grid>
+                </Border>
+              </Grid>
+              <TextBlock Text="Cosa vedono i tuoi amici" Style="{StaticResource Sec}"/>
+              <Border Style="{StaticResource Card}" Padding="6,4" Margin="0,0,0,18">
+                <StackPanel>
+                  <StackPanel x:Name="spDiscRows"/>
+                  <TextBlock x:Name="lblDiscPresence" Text="" Style="{StaticResource Small}" Margin="12,0,12,12"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="Novità di Stellar" Style="{StaticResource Sec}"/>
+              <Border Style="{StaticResource Card}"><StackPanel x:Name="spNews"/></Border>
+            </StackPanel>
+          </ScrollViewer>
+
           <!-- ===================== CLOUD ===================== -->
           <ScrollViewer x:Name="pgCloud" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,10,10">
@@ -1331,6 +1424,17 @@ $StellarXaml = @'
                     <Button x:Name="btnRollback" Style="{StaticResource BtnSmall}" Content="Torna alla versione precedente" Margin="0,0,8,8"/>
                   </WrapPanel>
                   <TextBlock x:Name="lblUpdInfo" Text="" Style="{StaticResource Small}" Margin="0,4,0,0"/>
+                  <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="File del programma" Style="{StaticResource RowTitle}"/>
+                      <TextBlock x:Name="lblIntegrity" Text="Non ancora controllati." Style="{StaticResource RowDesc}"/>
+                    </StackPanel>
+                    <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                      <Button x:Name="btnRepair" Style="{StaticResource BtnSmallAcc}" Content="Ripara" Visibility="Collapsed"/>
+                      <Button x:Name="btnIntegrity" Style="{StaticResource BtnSmall}" Content="Controlla i file" Margin="0"/>
+                    </WrapPanel>
+                  </Grid>
                 </StackPanel>
               </Border>
 
@@ -1344,6 +1448,31 @@ $StellarXaml = @'
                     <Button x:Name="btnBackup2" Style="{StaticResource BtnSmallAcc}" Content="Crea backup" Margin="0,0,8,8"/>
                     <Button x:Name="btnRestore2" Style="{StaticResource BtnSmall}" Content="Ripristina backup" Margin="0,0,8,8"/>
                   </WrapPanel>
+                  <Rectangle Height="1" Fill="#1A1526" Margin="0,8,0,14"/>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="Backup automatico ogni giorno" Style="{StaticResource RowTitle}"/>
+                      <TextBlock Text="Copia libreria, ore e impostazioni in una seconda cartella, per esempio sul server di casa. Se il server è spento Stellar funziona lo stesso e riprova più tardi. Restano le ultime 14 copie." Style="{StaticResource RowDesc}"/>
+                    </StackPanel>
+                    <CheckBox x:Name="chkAutoBackup" Grid.Column="1" Style="{StaticResource Switch}"/>
+                  </Grid>
+                  <TextBlock Text="Cartella (per esempio \\server\Stellar\Backup)" Style="{StaticResource Small}" Margin="0,12,0,6"/>
+                  <TextBox x:Name="txtAutoDir" Style="{StaticResource Input}" Margin="0,0,0,12"/>
+                  <WrapPanel>
+                    <Button x:Name="btnAutoNow" Style="{StaticResource BtnSmallAcc}" Content="Fai una copia adesso" Margin="0,0,8,8"/>
+                    <Button x:Name="btnAutoPick" Style="{StaticResource BtnSmall}" Content="Sfoglia" Margin="0,0,8,8"/>
+                  </WrapPanel>
+                  <TextBlock x:Name="lblAutoState" Text="" Style="{StaticResource Small}" Foreground="#B66AFF" Margin="0,4,0,0"/>
+                </StackPanel>
+              </Border>
+
+              <TextBlock Text="Privacy" Style="{StaticResource Sec}"/>
+              <Border Style="{StaticResource Card}" Margin="0,0,0,18">
+                <StackPanel>
+                  <TextBlock Text="Stellar non raccoglie dati su di te e non ha pubblicità. Libreria, ore, misure e registro restano su questo PC." Style="{StaticResource RowTitle}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                  <TextBlock Text="Si collega a Internet solo per queste cose: GitHub per aggiornamenti e novità (si spegne con Controlla GitHub all'apertura), Steam per nomi e copertine dei giochi, Discord solo quando apri la sua pagina o accendi le sue funzioni." Style="{StaticResource Small}" Margin="0,0,0,8"/>
+                  <TextBlock Text="Il rapporto errori è un file di testo che crei tu, con nomi e indirizzi di rete nascosti. Stellar non lo manda a nessuno." Style="{StaticResource Small}"/>
                 </StackPanel>
               </Border>
 
@@ -1353,9 +1482,10 @@ $StellarXaml = @'
                   <TextBlock x:Name="lblUsage" Text="" Style="{StaticResource Small}" Margin="0,0,0,12"/>
                   <WrapPanel>
                     <Button x:Name="btnOpenLog" Style="{StaticResource BtnSmall}" Content="Apri il registro dettagliato" Margin="0,0,8,8"/>
+                    <Button x:Name="btnReport" Style="{StaticResource BtnSmall}" Content="Crea rapporto errori" Margin="0,0,8,8"/>
                     <Button x:Name="btnOpenData" Style="{StaticResource BtnSmall}" Content="Apri la cartella dei dati" Margin="0,0,8,8"/>
                   </WrapPanel>
-                  <TextBlock Text="Stellar Launcher 3.0. Gioca. Ottimizza. Supera i limiti." Style="{StaticResource Small}" Margin="0,8,0,0" Opacity="0.7"/>
+                  <TextBlock Text="Stellar Launcher 3.5. Gioca. Ottimizza. Supera i limiti." Style="{StaticResource Small}" Margin="0,8,0,0" Opacity="0.7"/>
                 </StackPanel>
               </Border>
             </StackPanel>

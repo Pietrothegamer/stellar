@@ -1,6 +1,6 @@
 {
-  "version": "3.0",
-  "notes": "Stellar 3.0: nuova finestra e barra laterale, Home con grafici reali, libreria con filtri e profilo per gioco, ottimizzazioni reversibili con ripristino anche dopo uno spegnimento improvviso, strumenti, pagina Il tuo PC, FPS con PresentMon, cloud, temi, modalità compatta, backup, aggiornamenti verificati con ritorno alla versione precedente. Più veloce all'apertura.",
+  "version": "3.5",
+  "notes": "Stellar 3.5: pagina Prestazioni con i programmi più pesanti e la modalità prestazioni elevate, controllo automatico dei programmi che disturbano il gioco, pagina Discord, backup automatico ogni giorno anche sul server di casa, controllo e riparazione dei file, recupero delle impostazioni rovinate.",
   "files": [
     "Stellar_Launcher.ps1",
     "Stellar_Core.ps1",
@@ -10,9 +10,9 @@
     "Avvia_Stellar.vbs"
   ],
   "sha256": {
-    "Stellar_Launcher.ps1": "9519e8d1aa5cc2bb83bfc1fba7d64ad533dce354a2ac4e3a3b297c8509089903",
-    "Stellar_Core.ps1": "3a123be2d087cf08a62a06f2cd0a626623627b67aa1adc7ff100e62bc37fc9e1",
-    "Stellar_UI.ps1": "3ec5ca65d1a1677f3918fff18e7d97c76c2c41fd06c6a5bc0e70196286ba17c2",
+    "Stellar_Launcher.ps1": "a0582374efb016840d718ea706ad8daa66f7eda7f73527bf92887fec084ded52",
+    "Stellar_Core.ps1": "9ad091f8cf0b45635c4054aee219e0f6b70510feab55a785d238a3d01467a4f9",
+    "Stellar_UI.ps1": "cc7b777c155c715a7f817af0103b09e005ecabf0bbb8dcc587abf8786994154f",
     "Stellar_Logo.png": "5400917cfbd6df71630d07b8a23d8a88f3c2f6829e1abeb890ed324227a18159",
     "Stellar.ico": "2d5d8843a858faed9b1725ab0a14bda75664c89b53f29c02554d31420e452798",
     "Avvia_Stellar.vbs": "7baca9a4be951c8bb28ce301133412a3f2be49622e213dc419ecb69042e9f001"
