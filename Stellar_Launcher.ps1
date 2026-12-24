@@ -2419,6 +2419,7 @@ function Get-UpdateBase {
 }
 function Check-Update($silent) {
     if (Test-Job 'upd') { return }
+    $script:updSilent = [bool]$silent   # la risposta arriva dopo, quando il parametro non esiste più
     $lblVerAvail.Text = 'controllo...'
     Start-Bg 'upd' { param($u) Get-RemoteManifest $u } @(Get-UpdateBase) {
         param($r)
@@ -2427,7 +2428,7 @@ function Check-Update($silent) {
         if (-not $r) {
             $lblVerAvail.Text = 'non raggiungibile'
             $lblUpdInfo.Text = 'GitHub non risponde: controlla la connessione o l''indirizzo degli aggiornamenti.'
-            if (-not $silent) { Toast 'Controllo aggiornamenti non riuscito' 'GitHub non risponde.' 'warn' 'err' }
+            if (-not $script:updSilent) { Toast 'Controllo aggiornamenti non riuscito' 'GitHub non risponde.' 'warn' 'err' }
         } else {
             $lblVerAvail.Text = [string]$r.version
             if (Test-NewerVersion $r.version $AppVersion) {
@@ -2436,7 +2437,7 @@ function Check-Update($silent) {
                 if ($script:state -eq 'ready') { Ask-Update } else { Toast "Stellar $($r.version) disponibile" 'Te lo chiedo a fine partita.' 'info' 'update' }
             } else {
                 $lblUpdInfo.Text = 'Hai già la versione più recente.'
-                if (-not $silent) { Toast 'Nessun aggiornamento' "La $AppVersion è la più recente." 'ok' 'update' }
+                if (-not $script:updSilent) { Toast 'Nessun aggiornamento' "La $AppVersion è la più recente." 'ok' 'update' }
             }
         }
         Update-UpdateCard
