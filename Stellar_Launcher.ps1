@@ -217,7 +217,7 @@ function Anim($target, $dp, $to, $ms, $from, $delay) {
     $a.To = [double]$to
     if ($null -ne $from) { $a.From = [double]$from }
     $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))
-    if ($delay) { $a.BeginTime = [Nullable[TimeSpan]]([TimeSpan]::FromMilliseconds($delay)) }
+    if ($delay) { $a.BeginTime = ([TimeSpan]::FromMilliseconds($delay)) }
     $ease = New-Object Windows.Media.Animation.CubicEase; $ease.EasingMode = 'EaseOut'
     $a.EasingFunction = $ease
     $target.BeginAnimation($dp, $a)
@@ -237,7 +237,7 @@ function Loop-Anim($target, $dp, $from, $to, $ms, $reverse, $fpsCap) {
 function Anim-Color($brush, $hex, $ms) {
     if (-not $script:cfg.anim) { $brush.BeginAnimation([Windows.Media.SolidColorBrush]::ColorProperty, $null); $brush.Color = (ColorOf $hex); return }
     $a = New-Object Windows.Media.Animation.ColorAnimation
-    $a.To = [Nullable[Windows.Media.Color]](ColorOf $hex)
+    $a.To = (ColorOf $hex)
     $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))
     $brush.BeginAnimation([Windows.Media.SolidColorBrush]::ColorProperty, $a)
 }
@@ -521,7 +521,7 @@ function Init-Led {
     $br.RelativeTransform = $script:ledRot
     $script:ledBrush = $br
     $script:ledAnim = New-Object Windows.Media.Animation.DoubleAnimation
-    $script:ledAnim.From = [Nullable[double]]0.0; $script:ledAnim.To = [Nullable[double]]360.0
+    $script:ledAnim.From = [double]0.0; $script:ledAnim.To = [double]360.0
     $script:ledAnim.Duration = New-Object Windows.Duration ([TimeSpan]::FromSeconds(7))
     $script:ledAnim.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
     $script:ledAnim.SetValue([Windows.Media.Animation.Timeline]::DesiredFrameRateProperty, [object][int]30)
@@ -3385,7 +3385,7 @@ $win.Add_ContentRendered({
     Anim $sideShift $TxDP 0 350 -26
     if ($script:cfg.anim) {
         $a = New-Object Windows.Media.Animation.DoubleAnimation
-        $a.From = [Nullable[double]]0.0; $a.To = [Nullable[double]]0.9; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(700)); $a.AutoReverse = $true; $a.BeginTime = [Nullable[TimeSpan]]([TimeSpan]::FromMilliseconds(250))
+        $a.From = [double]0.0; $a.To = [double]0.9; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(700)); $a.AutoReverse = $true; $a.BeginTime = ([TimeSpan]::FromMilliseconds(250))
         $logoGlow.BeginAnimation([Windows.Media.Effects.DropShadowEffect]::OpacityProperty, $a)
     }
     $ms = [int]$script:swStart.ElapsedMilliseconds
@@ -3423,7 +3423,7 @@ $win.Add_Closing({
     Close-Popups
     if ($script:cfg.anim) {
         $a = New-Object Windows.Media.Animation.DoubleAnimation
-        $a.To = [Nullable[double]]0.0; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(200))
+        $a.To = [double]0.0; $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(200))
         $a.Add_Completed({ $script:reallyClose = $true; $win.Close() })
         $win.BeginAnimation($OpacityDP, $a)
     } else { $script:reallyClose = $true; $win.Close() }

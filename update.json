@@ -10,7 +10,7 @@
     "Avvia_Stellar.vbs"
   ],
   "sha256": {
-    "Stellar_Launcher.ps1": "a0582374efb016840d718ea706ad8daa66f7eda7f73527bf92887fec084ded52",
+    "Stellar_Launcher.ps1": "4c86bef53bc9bd3d062a5b2d02710ce26e58463f83804e6b042217418669e9e1",
     "Stellar_Core.ps1": "c94fde9d27732a722ad8064c16bb1ce196ec67253adff939a43276dc520075dc",
     "Stellar_UI.ps1": "cc7b777c155c715a7f817af0103b09e005ecabf0bbb8dcc587abf8786994154f",
     "Stellar_Logo.png": "5400917cfbd6df71630d07b8a23d8a88f3c2f6829e1abeb890ed324227a18159",
