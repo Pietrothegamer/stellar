@@ -6,14 +6,19 @@ on:
 permissions:
   contents: read
 jobs:
-  prove:
+  motore:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Motore
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\prova_motore.ps1
+  finestra:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
       - name: Finestra
         shell: cmd
         run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_finestra.ps1 -Out "%RUNNER_TEMP%\prova"

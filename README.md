@@ -4,6 +4,14 @@
 
 Libreria giochi per Windows 10 e 11 (Steam, Epic, GOG, Xbox e giochi aggiunti a mano) con ottimizzazione automatica e reversibile del PC prima di giocare.
 
+## Novità della 3.5
+
+- **Prestazioni**: nuova pagina con processore, RAM, consumo di Stellar e programmi più pesanti in quel momento. **Modalità prestazioni elevate** anche senza avviare un gioco. Durante una partita ottimizzata, i programmi che usano troppo processore vengono rallentati da soli e poi rimessi com'erano. Le misure restano sul PC.
+- **Discord**: stato "sta giocando a" sul tuo profilo, collegamento dell'account dal sito ufficiale di Discord, server della comunità, novità di Stellar. Stellar non vede la password e non conserva nessun codice di accesso.
+- **Backup automatico**: una copia al giorno in una cartella a scelta, anche su un server di casa. Se il server è spento Stellar funziona lo stesso e riprova più tardi.
+- **Sicurezza**: controllo dei file del programma con pulsante **Ripara**, aggiornamenti accettati solo con l'impronta SHA-256, impostazioni rovinate recuperate da una copia giornaliera, rapporto errori da creare a mano con i dati personali nascosti.
+- **Più leggero in gioco**: i controlli interni di Stellar rallentano durante la partita.
+
 ## Novità della 3.0
 
 - **Nuova finestra**: angoli arrotondati, barra in alto con stato (pronto, avvio, in gioco), notifiche, impostazioni rapide, ingrandisci senza coprire la barra di Windows, trascinamento e ridimensionamento, modalità compatta.
@@ -35,6 +43,19 @@ Se Windows mostra "Windows ha protetto il PC", premi **Ulteriori informazioni** 
 
 Per pubblicare una versione: alza `$AppVersion` in `Stellar_Launcher.ps1` e `version` in `update.json`, poi ricalcola le impronte `sha256` di `update.json` (altrimenti l'aggiornamento viene rifiutato perché i file non corrispondono).
 
+### Collegare Discord (per chi pubblica Stellar)
+
+1. Su https://discord.com/developers/applications crea un'applicazione chiamata **Stellar Launcher**.
+2. In **OAuth2** aggiungi il redirect `http://127.0.0.1:47835/discord` e attiva **Public Client**.
+3. Copia l'**Application ID** in `clientId` dentro `stellar_online.json`. È un numero pubblico. Non inserire mai il *Client Secret* o il token di un bot.
+4. Per il server: attiva **Widget** nelle impostazioni del server, poi scrivi il suo ID in `guildId` e l'invito in `invite`.
+
+Lo stesso file contiene le novità (`news`) mostrate nella pagina Discord. Le modifiche arrivano a tutti senza pubblicare una versione nuova.
+
+### Prove
+
+`tests\prova_motore.ps1` controlla il motore, `tests\prova_finestra.ps1` apre Stellar, visita le pagine e simula una partita. GitHub le esegue su Windows a ogni modifica.
+
 ## File del programma
 
 | File | A cosa serve |
@@ -42,9 +63,10 @@ Per pubblicare una versione: alza `$AppVersion` in `Stellar_Launcher.ps1` e `ver
 | `Stellar_Launcher.ps1` | programma principale (collega grafica e motore) |
 | `Stellar_Core.ps1` | motore: scansione giochi, ottimizzazioni, hardware, aggiornamenti |
 | `Stellar_UI.ps1` | grafica della finestra |
+| `stellar_online.json` | novità e collegamento a Discord, letti da GitHub |
 | `Avvia_Stellar.vbs` | avvio senza finestra nera |
 | `Installa_Stellar.vbs` | installazione e icone |
 
 ## Dove sono i dati
 
-`%APPDATA%\StellarLauncher\`: `settings.json` (impostazioni, preferiti, programmi), `stats.json` (ore e ultime partite), `sessions.json` (cronologia delle sessioni), `library.json` (giochi), `steam_names.json` (nomi Steam), `hwinfo.json` (componenti del PC), `state.json` (solo durante il gioco, serve al ripristino dopo uno spegnimento improvviso), `stellar.log` (registro dettagliato). Ogni file viene salvato in modo sicuro con una copia `.bak`. Aggiornamenti e reinstallazione non toccano i dati.
+`%APPDATA%\StellarLauncher\`: `settings.json` (impostazioni, preferiti, programmi), `stats.json` (ore e ultime partite), `sessions.json` (cronologia delle sessioni), `library.json` (giochi), `steam_names.json` (nomi Steam), `hwinfo.json` (componenti del PC), `state.json` (solo durante il gioco, serve al ripristino dopo uno spegnimento improvviso), `stellar.log` (registro dettagliato), `recupero\` (copie giornaliere, le ultime 5). Ogni file viene salvato in modo sicuro con una copia `.bak`. Aggiornamenti e reinstallazione non toccano i dati.
