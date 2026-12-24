@@ -71,6 +71,8 @@ if (-not $own) {
 
 # ---------------------------------------------------------------- Impostazioni, tema e finestra
 $script:cfg = Load-Config
+# Senza accelerazione della scheda video le animazioni continue peserebbero sul processore: in quel caso restano ferme
+$script:softRender = (([Windows.Media.RenderCapability]::Tier -shr 16) -eq 0)
 $script:T = $Themes[[string]$script:cfg.theme]
 
 function Get-ThemedXaml {
@@ -224,7 +226,7 @@ function Anim($target, $dp, $to, $ms, $from, $delay) {
 }
 # Animazione infinita leggera (pulsazioni, rotazioni) con pochi fotogrammi al secondo
 function Loop-Anim($target, $dp, $from, $to, $ms, $reverse, $fpsCap) {
-    if (-not $script:cfg.anim) { $target.BeginAnimation($dp, $null); return }
+    if (-not $script:cfg.anim -or ($script:softRender -and $reverse)) { $target.BeginAnimation($dp, $null); return }
     $a = New-Object Windows.Media.Animation.DoubleAnimation
     $a.From = [double]$from; $a.To = [double]$to
     $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds($ms))
@@ -528,7 +530,7 @@ function Init-Led {
 }
 # Il LED gira solo se acceso, con le animazioni attive, finestra visibile e in primo piano, e mai durante il gioco
 function Update-Led {
-    $run = ($script:cfg.led -and $script:cfg.anim -and $script:state -ne 'game' -and $win.WindowState -ne 'Minimized' -and $win.IsActive)
+    $run = ($script:cfg.led -and $script:cfg.anim -and -not $script:softRender -and $script:state -ne 'game' -and $win.WindowState -ne 'Minimized' -and $win.IsActive)
     if ($script:cfg.led) { $ledBorder.BorderBrush = $script:ledBrush } else { $ledBorder.BorderBrush = Brush $script:T.Acd }
     if ($run -and -not $script:ledOn) { $script:ledRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $script:ledAnim); $script:ledOn = $true }
     elseif (-not $run -and $script:ledOn) {
@@ -2692,6 +2694,7 @@ function Set-Compact($on) {
     $colSide.Width = New-Object Windows.GridLength $(if ($on) { 78 } else { 232 })
     $vis = $(if ($on) { 'Collapsed' } else { 'Visible' })
     $logoText.Visibility = $vis; $profileText.Visibility = $vis
+    $profileBox.Padding = $(if ($on) { '5,10' } else { '12,10' })
     foreach ($k in $PageKeys) { try { $sp = $Navs[$k].Content; if ($sp.Children.Count -gt 1) { $sp.Children[1].Visibility = $vis } } catch {} }
     $homeRight.Width = New-Object Windows.GridLength $(if ($on) { 0 } else { 300 })
     $homeGap.Width = New-Object Windows.GridLength $(if ($on) { 0 } else { 18 })
@@ -2963,7 +2966,7 @@ function Update-PerfPage {
     if ($script:cpuHist.Count) { $lblPerfCpu.Text = ("{0:N0}%" -f $script:cpuHist[$script:cpuHist.Count - 1]) }
     if ($null -ne $script:lastRamPct) { $lblPerfRam.Text = ("{0:N0}%" -f $script:lastRamPct) }
     $o = $script:EN.Own
-    if ($o) { $lblPerfOwn.Text = ("{0:N0} MB" -f $o.Mb) + $(if ($null -ne $o.Cpu) { ", {0:N1}% CPU" -f $o.Cpu } else { '' }) }
+    if ($o) { $lblPerfOwn.Text = ("{0:N0} MB" -f $o.Mb); $lblPerfOwnCpu.Text = $(if ($null -ne $o.Cpu) { "{0:N1}% del processore" -f $o.Cpu } else { '' }) }
     # con il mouse sull'elenco le righe stanno ferme, così non si preme il pulsante sbagliato
     if ($script:perfStamp -eq $script:EN.Stamp -or ($script:perfStamp -ge 0 -and $spPerfList.IsMouseOver)) { return }
     $script:perfStamp = $script:EN.Stamp
@@ -3061,6 +3064,7 @@ function Update-Presence {
 function Update-DiscordStatus {
     $lblDiscPresence.Text = $(if (-not $script:cfg.discord.presence) { '' } elseif (-not $script:online.clientId) { 'Si attiva appena il collegamento ufficiale è pronto.' } else {
         switch ([string]$script:DC.Status) { 'ok' { 'Attivo: Discord mostra il tuo stato.' } 'refused' { 'Discord ha rifiutato il collegamento. Riprovo ogni minuto.' } default { 'In attesa dell''app Discord sul PC. Se è chiusa, aprila: Stellar si collega da solo.' } } })
+    $lblDiscPresence.Visibility = $(if ($lblDiscPresence.Text) { 'Visible' } else { 'Collapsed' })
 }
 function Render-Discord {
     $d = $script:cfg.discord

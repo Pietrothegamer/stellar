@@ -730,9 +730,9 @@ $StellarXaml = @'
                 </Grid>
               </Grid>
 
-              <Grid Grid.Row="1" Margin="0,16,0,0">
-                <StackPanel Orientation="Horizontal">
-                  <Button x:Name="btnStart" Style="{StaticResource BtnPrimary}" Height="56" MinWidth="280" FontSize="16" Margin="0,0,14,0">
+              <StackPanel Grid.Row="1" Margin="0,16,0,0">
+                <WrapPanel>
+                  <Button x:Name="btnStart" Style="{StaticResource BtnPrimary}" Height="56" MinWidth="280" FontSize="16" Margin="0,0,14,10">
                     <StackPanel Orientation="Horizontal">
                       <Path Fill="White" Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,12,0"
                             Data="M14.5,1.5 C18.5,1.5 20.5,3.5 20.5,7.5 C20.5,11 18,14 14.5,16.5 L11,13 L7.5,9.5 C10,6 13,3.5 14.5,1.5 Z M15,5 A1.8,1.8 0 1 0 15,8.6 A1.8,1.8 0 1 0 15,5 Z M7,10.5 L3.5,11 L1.5,14 L5.5,13.5 Z M11.5,15 L11,18.5 L8,20.5 L8.5,16.5 Z M6,15 C5,16 4.5,18 4.5,19.5 C6,19.5 8,19 9,18 Z"/>
@@ -740,21 +740,21 @@ $StellarXaml = @'
                       <TextBlock Text="&#xE72A;" FontFamily="{StaticResource Ico}" FontSize="13" Margin="14,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                   </Button>
-                  <Button x:Name="btnPlain" Style="{StaticResource BtnGhost}" Height="56" MinWidth="250" FontSize="14" Margin="0,0,14,0">
+                  <Button x:Name="btnPlain" Style="{StaticResource BtnGhost}" Height="56" MinWidth="250" FontSize="14" Margin="0,0,14,10">
                     <StackPanel Orientation="Horizontal">
                       <TextBlock Text="&#xE768;" FontFamily="{StaticResource Ico}" FontSize="14" Foreground="#B66AFF" Margin="0,0,10,0" VerticalAlignment="Center"/>
                       <TextBlock Text="Avvia senza ottimizzazioni" VerticalAlignment="Center"/>
                     </StackPanel>
                   </Button>
-                  <Button x:Name="btnFav" Style="{StaticResource BtnGhost}" Width="56" Height="56" Padding="0" ToolTip="Preferito">
+                  <Button x:Name="btnFav" Style="{StaticResource BtnGhost}" Width="56" Height="56" Padding="0" Margin="0,0,0,10" ToolTip="Preferito">
                     <TextBlock x:Name="lblFav" Text="&#xE734;" FontFamily="{StaticResource Ico}" FontSize="18" Foreground="#FDE68A"/>
                   </Button>
+                </WrapPanel>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="profilo di avvio" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="2,0,8,0"/>
+                  <Button x:Name="btnProfileHome" Style="{StaticResource BtnLink}" Content="Massime prestazioni" FontSize="13" VerticalAlignment="Center"/>
                 </StackPanel>
-                <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center">
-                  <TextBlock Text="profilo di avvio" Style="{StaticResource Small}" HorizontalAlignment="Right"/>
-                  <Button x:Name="btnProfileHome" Style="{StaticResource BtnLink}" Content="Massime prestazioni" FontSize="13"/>
-                </StackPanel>
-              </Grid>
+              </StackPanel>
 
               <StackPanel x:Name="homeRightCol" Grid.Column="2" Grid.Row="0" Grid.RowSpan="2">
                 <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,12">
@@ -1114,6 +1114,7 @@ $StellarXaml = @'
                   <StackPanel Grid.Column="2">
                     <TextBlock Text="di cui Stellar" Style="{StaticResource Small}"/>
                     <TextBlock x:Name="lblPerfOwn" Text="--" Style="{StaticResource Big}"/>
+                    <TextBlock x:Name="lblPerfOwnCpu" Text="" Style="{StaticResource Small}"/>
                   </StackPanel>
                 </Grid>
               </Border>
@@ -1322,7 +1323,7 @@ $StellarXaml = @'
               <Border Style="{StaticResource Card}" Padding="6,4" Margin="0,0,0,18">
                 <StackPanel>
                   <StackPanel x:Name="spDiscRows"/>
-                  <TextBlock x:Name="lblDiscPresence" Text="" Style="{StaticResource Small}" Margin="12,0,12,12"/>
+                  <TextBlock x:Name="lblDiscPresence" Text="" Style="{StaticResource Small}" Margin="12,0,12,12" Visibility="Collapsed"/>
                 </StackPanel>
               </Border>
               <TextBlock Text="Novità di Stellar" Style="{StaticResource Sec}"/>
