@@ -1443,7 +1443,7 @@ function Read-CallbackQuery($line) {
     $h = @{}
     $m = [regex]::Match([string]$line, '^GET /discord\?(\S+) HTTP/')
     if (-not $m.Success) { return $null }
-    foreach ($p in $m.Groups[1].Value.Split('&')) { $kv = $p.Split(@('='), 2); if ($kv.Count -eq 2) { $h[$kv[0]] = [Uri]::UnescapeDataString($kv[1].Replace('+', ' ')) } }
+    foreach ($p in $m.Groups[1].Value.Split('&')) { $kv = $p -split '=', 2; if (@($kv).Count -eq 2) { $h[$kv[0]] = [Uri]::UnescapeDataString($kv[1].Replace('+', ' ')) } }
     return $h
 }
 # Aspetta la risposta di Discord su 127.0.0.1 (raggiungibile solo da questo PC)
