@@ -51,6 +51,7 @@ T-Add 1 { T-Check 'il backup automatico si può ripristinare' ($dlgBody.Children
 foreach ($k in 'Lib', 'Opt', 'Tools', 'Pc', 'Fps', 'Cloud') { $kk = $k; T-Add 1 ([scriptblock]::Create("Show-Page '$kk'")); T-Add 3 ([scriptblock]::Create("T-Shot '10_$kk'")) }
 T-Add 1 {
     $script:tHog = Start-Process (Join-Path $Out 'disturbo.exe') -WindowStyle Hidden -PassThru
+    $script:tHog.PriorityClass = 'Normal'   # su GitHub i programmi partono già con priorità bassa
     $script:cfg.minimizeOnGame = $false; $script:cfg.opt.close = $false; $script:cfg.opt.ram = $false; $script:cfg.opt.dvr = $false; $script:cfg.opt.power = $false; $script:cfg.profile = 'custom'
     $g = [pscustomobject]@{ Id = 'manual:prova'; Name = 'Gioco di prova'; Source = 'Manuale'; Launch = (Join-Path $tGame 'giocofinto.exe'); Process = 'giocofinto'; Dir = $tGame }
     Start-Game $g $true
@@ -61,9 +62,9 @@ T-Add 32 {
     $script:tHog.Refresh()
     T-Check "programma di disturbo rallentato ($($script:tHog.PriorityClass))" ([string]$script:tHog.PriorityClass -eq 'BelowNormal')
     $j = ConvertTo-Hash (Read-Json $StateFile)
-    T-Check 'ripristino salvato su disco' (@($j.restore.smart).Count -ge 1)
+    T-Check 'ripristino salvato su disco' (@(@($j.restore.smart) | Where-Object { $_.name -eq 'disturbo' }).Count -eq 1)
     T-Shot '11_in_gioco'
-    Get-Process giocofinto | Stop-Process -Force
+    Get-Process giocofinto -ErrorAction SilentlyContinue | Stop-Process -Force
 }
 T-Add 8 {
     $script:tHog.Refresh()
