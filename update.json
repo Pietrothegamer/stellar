@@ -1,5 +1,20 @@
 {
-  "version": "2.4",
-  "notes": "Versione iniziale con aggiornamenti online.",
-  "files": ["Stellar_Launcher.ps1", "Stellar_Logo.png", "Stellar.ico", "Avvia_Stellar.vbs"]
+  "version": "3.5",
+  "notes": "Stellar 3.5: pagina Prestazioni con i programmi più pesanti e la modalità prestazioni elevate, controllo automatico dei programmi che disturbano il gioco, pagina Discord, backup automatico ogni giorno anche sul server di casa, controllo e riparazione dei file, recupero delle impostazioni rovinate.",
+  "files": [
+    "Stellar_Launcher.ps1",
+    "Stellar_Core.ps1",
+    "Stellar_UI.ps1",
+    "Stellar_Logo.png",
+    "Stellar.ico",
+    "Avvia_Stellar.vbs"
+  ],
+  "sha256": {
+    "Stellar_Launcher.ps1": "fff4b4059c9f31318173edc8f92c941c5b24b346d9939f13066699e43295fa69",
+    "Stellar_Core.ps1": "fac6e9c893f69ff1f7ce469265ba1e7e9d8e995286974131640414b47c77ff08",
+    "Stellar_UI.ps1": "04775fc2cf4c0584b9a696e4c6476cf6cd1ce369c945ccbe67f4121809cc7a70",
+    "Stellar_Logo.png": "5400917cfbd6df71630d07b8a23d8a88f3c2f6829e1abeb890ed324227a18159",
+    "Stellar.ico": "2d5d8843a858faed9b1725ab0a14bda75664c89b53f29c02554d31420e452798",
+    "Avvia_Stellar.vbs": "7baca9a4be951c8bb28ce301133412a3f2be49622e213dc419ecb69042e9f001"
+  }
 }
