@@ -31,8 +31,6 @@ jobs:
           Get-Content "$o\esito.txt" -Encoding UTF8
           '--- registro ---'
           Get-Content "$o\appdata\StellarLauncher\stellar.log" -Encoding UTF8
-          Add-Type -AssemblyName System.Drawing
-          foreach ($n in '01_home', '02_prestazioni', '10_Lib_steam') { $b = [Drawing.Image]::FromFile("$o\$n.png"); $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); "IMG $n " + [Convert]::ToBase64String($m.ToArray()) }
           if (-not (Select-String -Path "$o\esito.txt" -Pattern '^SUPERATA' -Quiet)) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()

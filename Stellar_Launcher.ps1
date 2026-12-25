@@ -775,7 +775,7 @@ function Update-Hero {
     $lblStore.Text = $g.Source + $(if ($inst) { '' } else { ', da installare' })
     $lblGameDesc.Text = Get-GameDesc $g
     $i = Get-GameInfo $g
-    $lblGameHours.Text = $(if ($i.Sec -gt 0) { "Ci hai giocato " + (Fmt-Hours $i.Sec) + ", l'ultima volta " + (Fmt-Ago $i.Last) } else { 'Non ci hai ancora giocato' })
+    $lblGameHours.Text = $(if ($i.Sec -gt 0) { "Ci hai giocato " + (Fmt-Hours $i.Sec) + $(if ($i.Last) { ", l'ultima volta " + (Fmt-Ago $i.Last) } else { '' }) } else { 'Non ci hai ancora giocato' })
     $lblFav.Text = $(if ($script:favs.Contains($g.Id)) { Ico 0xE735 } else { Ico 0xE734 })
     $lblProfileHome_set = Get-ProfileLabel (Resolve-GameProfile $g)
     $btnProfileHome.Content = $lblProfileHome_set
@@ -1162,7 +1162,7 @@ function New-GameCard($g, $info) {
     [void]$sp.Children.Add($t1)
     $t2 = New-Text ($g.Source) 11 '#AFA3C7'; $t2.Margin = '4,2,4,0'
     [void]$sp.Children.Add($t2)
-    $t3 = New-Text $(if ($info.Sec -gt 0) { (Fmt-Hours $info.Sec) + ', ' + (Fmt-Ago $info.Last) } else { 'mai giocato' }) 11 $script:T.Acl
+    $t3 = New-Text $(if ($info.Sec -gt 0) { (Fmt-Hours $info.Sec) + $(if ($info.Last) { ', ' + (Fmt-Ago $info.Last) } else { '' }) } else { 'mai giocato' }) 11 $script:T.Acl
     $t3.Margin = '4,1,4,8'; $t3.TextTrimming = 'CharacterEllipsis'
     [void]$sp.Children.Add($t3)
     $b.Content = $sp
