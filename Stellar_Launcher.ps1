@@ -110,6 +110,9 @@ $script:t0         = Get-Date
 $script:prioDone   = $false
 $script:lastCheckpoint = Get-Date
 $script:steamApps  = @{}
+$script:ownedLeft  = 0; $script:ownedTell = $false; $script:ownedWait = $false
+$script:errToastAt = [datetime]::MinValue
+$script:scanAgain  = $false; $script:libShown = 0
 $script:artIndex   = @{}
 $script:details    = @{}
 $script:imgCache   = @{}
@@ -319,12 +322,14 @@ function Add-LogEntry($ev) {
         $lblBellCount.Text = $(if ($script:unseen -gt 9) { '9+' } else { [string]$script:unseen })
         $bellBadge.Visibility = 'Visible'
     }
-    if ($ev.Level -eq 'err' -and $script:cfg.notify.err) { Toast 'Operazione non riuscita' $ev.Msg 'err' }
+    # se la stessa operazione ha già mostrato il suo avviso non ne aggiungo un secondo
+    if ($ev.Level -eq 'err' -and $script:cfg.notify.err -and ((Get-Date) - $script:errToastAt).TotalSeconds -gt 2) { Toast 'Operazione non riuscita' $ev.Msg 'err' }
 }
 # Avviso a comparsa: entra da destra (300 ms), resta circa 4 secondi, poi sfuma
 function Toast($title, $msg, $level, $kind) {
     if ($kind -and $script:cfg.notify.ContainsKey($kind) -and -not $script:cfg.notify[$kind]) { return }
     if (-not $level) { $level = 'info' }
+    if ($level -eq 'err') { $script:errToastAt = Get-Date }
     $bd = New-Object Windows.Controls.Border
     $bd.CornerRadius = 14; $bd.Background = Brush '#F2120F1D'; $bd.BorderBrush = Brush (Level-Color $level); $bd.BorderThickness = '1'
     $bd.Padding = '14,12'; $bd.Margin = '0,0,0,10'
@@ -376,8 +381,8 @@ function Render-NotifPanel {
 # ---------------------------------------------------------------- Lavori in background (la finestra non si blocca mai)
 $CoreFunctions = @('Write-Log', 'Write-Event', 'ConvertTo-Hash', 'Read-Json', 'Write-Json', 'Get-RegValue', 'Set-RegDword',
     'Get-SteamRoot', 'Get-SteamUser', 'Get-SteamLibDirs', 'Get-SteamGames', 'Get-EpicGames', 'Get-GogGames', 'Get-XboxGames', 'Get-ExtraDirGames',
-    'Get-LibrarySignature', 'Invoke-LibraryScan', 'Read-SteamLocal', 'Get-SteamArtIndex', 'Get-SteamStoreDetails', 'Get-SteamDetailsBatch',
-    'Get-ActivePlan', 'Get-PlanList', 'Find-PerfPlan', 'Invoke-Optimize', 'Invoke-TrimRam', 'Get-NvidiaSmi', 'Read-NvidiaGpu',
+    'Get-LibrarySignature', 'Invoke-LibraryScan', 'Read-SteamLocal', 'Get-SteamKnownIds', 'Get-SteamArtIndex', 'Get-SteamStoreDetails', 'Get-SteamDetailsBatch',
+    'Get-ActivePlan', 'Get-PlanList', 'Find-PerfPlan', 'Invoke-Optimize', 'Invoke-TrimRam', 'Get-NvidiaSmi', 'Read-NvidiaGpu', 'Read-WindowsGpu',
     'Get-StaticHwInfo', 'Get-GameServicesState', 'Get-TopProcesses', 'Invoke-CleanFolder', 'Test-PingHost', 'Get-Gateway',
     'Get-RemoteManifest', 'Get-FileSha256', 'Test-UpdateFile', 'Invoke-DownloadUpdate', 'Expand-DownloadUpdate',
     'Install-UpdateFiles', 'Find-DownloadUpdate', 'Invoke-Restore', 'Clear-RestoreState', 'Restore-Priorities',
@@ -519,26 +524,68 @@ function Init-Led {
     foreach ($s in @(@($script:T.Acd, 0.0), @($script:T.Acd, 0.36), @($script:T.Acc, 0.45), @($script:T.Acl, 0.5), @($script:T.Acc, 0.55), @($script:T.Acd, 0.64), @($script:T.Acd, 1.0))) {
         [void]$br.GradientStops.Add((New-Object Windows.Media.GradientStop -ArgumentList (ColorOf $s[0]), ([double]$s[1])))
     }
-    $script:ledRot = New-Object Windows.Media.RotateTransform -ArgumentList 0, 0.5, 0.5
-    $br.RelativeTransform = $script:ledRot
+    $br.Freeze()
     $script:ledBrush = $br
-    $script:ledAnim = New-Object Windows.Media.Animation.DoubleAnimation
-    $script:ledAnim.From = [double]0.0; $script:ledAnim.To = [double]360.0
-    $script:ledAnim.Duration = New-Object Windows.Duration ([TimeSpan]::FromSeconds(7))
-    $script:ledAnim.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
-    $script:ledAnim.SetValue([Windows.Media.Animation.Timeline]::DesiredFrameRateProperty, [object][int]30)
-}
-# Il LED gira solo se acceso, con le animazioni attive, finestra visibile e in primo piano, e mai durante il gioco
-function Update-Led {
-    $run = ($script:cfg.led -and $script:cfg.anim -and -not $script:softRender -and $script:state -ne 'game' -and $win.WindowState -ne 'Minimized' -and $win.IsActive)
-    if ($script:cfg.led) { $ledBorder.BorderBrush = $script:ledBrush } else { $ledBorder.BorderBrush = Brush $script:T.Acd }
-    if ($run -and -not $script:ledOn) { $script:ledRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $script:ledAnim); $script:ledOn = $true }
-    elseif (-not $run -and $script:ledOn) {
-        $a = $script:ledRot.Angle
-        $script:ledRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null); $script:ledRot.Angle = $a
-        $script:ledOn = $false
+    # Il bordo resta fermo: si muove solo una piccola luce, un lato alla volta. Far girare tutto il bordo
+    # obbligava Windows a ridisegnare l'intera finestra 30 volte al secondo.
+    $clear = '#00' + $script:T.Acl.Substring(1)
+    $script:ledMoves = @()
+    foreach ($e in @(@($ledTop, $false, $false), @($ledRight, $true, $false), @($ledBottom, $false, $true), @($ledLeft, $true, $true))) {
+        $lb = New-Object Windows.Media.LinearGradientBrush
+        $lb.StartPoint = New-Object Windows.Point 0, 0
+        $lb.EndPoint = $(if ($e[1]) { New-Object Windows.Point 0, 1 } else { New-Object Windows.Point 1, 0 })
+        foreach ($s in @(@($clear, 0.0), @($script:T.Acl, 0.5), @($clear, 1.0))) { [void]$lb.GradientStops.Add((New-Object Windows.Media.GradientStop -ArgumentList (ColorOf $s[0]), ([double]$s[1]))) }
+        $lb.Freeze()
+        $r = New-Object Windows.Shapes.Rectangle
+        $r.Fill = $lb; $r.HorizontalAlignment = 'Left'; $r.VerticalAlignment = 'Top'
+        if ($e[1]) { $r.Width = 2; $r.Height = $LedLen } else { $r.Width = $LedLen; $r.Height = 2 }
+        $tt = New-Object Windows.Media.TranslateTransform
+        $r.RenderTransform = $tt
+        [void]$e[0].Children.Add($r)
+        $script:ledMoves += @{ Host = $e[0]; Move = $tt; Vert = $e[1]; Back = $e[2] }
     }
 }
+$LedLen = 180
+# Calcola il percorso della luce sulla misura attuale della finestra (7 secondi per un giro completo)
+function Start-LedMoves {
+    $r = [double]$ledBorder.CornerRadius.TopLeft
+    $w = [math]::Max(1.0, $ledBorder.ActualWidth - 2 * $r); $h = [math]::Max(1.0, $ledBorder.ActualHeight - 2 * $r)
+    $ledTop.Margin = New-Object Windows.Thickness $r, 0, $r, 0; $ledBottom.Margin = $ledTop.Margin
+    $ledLeft.Margin = New-Object Windows.Thickness 0, $r, 0, $r; $ledRight.Margin = $ledLeft.Margin
+    $t = 0.0; $total = 2 * ($w + $h + 2 * $LedLen)
+    foreach ($m in $script:ledMoves) {
+        $len = $(if ($m.Vert) { $h } else { $w })
+        $from = [double](-$LedLen); $to = [double]$len
+        if ($m.Back) { $from, $to = $to, $from }
+        $t2 = $t + 7.0 * ($len + $LedLen) / $total
+        $a = New-Object Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+        $a.Duration = New-Object Windows.Duration ([TimeSpan]::FromSeconds(7))
+        foreach ($k in @(@($from, 0.0), @($from, $t), @($to, $t2), @($to, 7.0))) {
+            [void]$a.KeyFrames.Add((New-Object Windows.Media.Animation.LinearDoubleKeyFrame -ArgumentList ([double]$k[0]), ([Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromSeconds([double]$k[1])))))
+        }
+        $a.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
+        $a.SetValue([Windows.Media.Animation.Timeline]::DesiredFrameRateProperty, [object][int]30)
+        $m.Move.BeginAnimation($(if ($m.Vert) { $TyDP } else { $TxDP }), $a)
+        $t = $t2
+    }
+}
+# La luce si muove solo se accesa, con le animazioni attive, finestra visibile e in primo piano, e mai durante il gioco
+function Update-Led {
+    if (-not $script:ledBrush) { return }
+    $run = ($script:cfg.led -and $script:cfg.anim -and -not $script:softRender -and $script:state -ne 'game' -and $win.WindowState -ne 'Minimized' -and $win.IsActive)
+    if ($script:cfg.led) { $ledBorder.BorderBrush = $script:ledBrush } else { $ledBorder.BorderBrush = Brush $script:T.Acd }
+    if ($run -and -not $script:ledOn) { $script:ledOn = $true; $ledLayer.Visibility = 'Visible'; Start-LedMoves }
+    elseif (-not $run -and $script:ledOn) {
+        $script:ledOn = $false; $ledLayer.Visibility = 'Collapsed'
+        foreach ($m in $script:ledMoves) { $m.Move.BeginAnimation($TxDP, $null); $m.Move.BeginAnimation($TyDP, $null) }
+    }
+}
+# Cambiando misura il percorso si ricalcola, una volta sola a fine trascinamento
+$ledBorder.Add_SizeChanged({
+    if (-not $script:ledOn) { return }
+    $script:ledSize = Get-Date
+    After 300 { if ($script:ledOn -and ((Get-Date) - $script:ledSize).TotalMilliseconds -ge 280) { Start-LedMoves } }
+})
 function Set-State($s) {
     $script:state = $s
     $statusDot.BeginAnimation($OpacityDP, $null); $statusDot.Opacity = 1
@@ -549,14 +596,12 @@ function Set-State($s) {
             $statusPill.Background = Brush '#0D1F16'; $statusPill.BorderBrush = Brush '#3300D26A'
             $statusDot.Fill = Brush '#00D26A'; $statusDotGlow.Color = ColorOf '#00D26A'
             $statusDot.Visibility = 'Visible'; $statusSpin.Visibility = 'Collapsed'
-            Loop-Anim $statusDot $OpacityDP 1 0.35 1500 $true 20
         }
         'game' {
             $lblStatus.Text = 'IN GIOCO'; $lblStatus.Foreground = Brush '#FFFFFF'
             $statusPill.Background = Brush ('#33' + $script:T.Acc.Substring(1)); $statusPill.BorderBrush = Brush $script:T.Acl
             $statusDot.Fill = Brush $script:T.Acl; $statusDotGlow.Color = ColorOf $script:T.Acl
             $statusDot.Visibility = 'Visible'; $statusSpin.Visibility = 'Collapsed'
-            Loop-Anim $statusDot $OpacityDP 1 0.45 2600 $true 12
         }
         default {
             $lblStatus.Text = 'AVVIO'; $lblStatus.Foreground = Brush $script:T.Acl
@@ -901,29 +946,12 @@ function Start-GpuLoop {
     Start-Bg 'gpu' {
         param($HW)
         $smi = Get-NvidiaSmi
-        $cnt = @{}; $lastNames = [datetime]::MinValue; $mem = @{}
+        $cnt = @{}
         while ($HW.Run) {
             if (-not $HW.Pause) {
                 $g = $null
                 if ($smi) { $g = Read-NvidiaGpu $smi }
-                if (-not $g) {
-                    try {
-                        if (((Get-Date) - $lastNames).TotalSeconds -gt 15) {
-                            $lastNames = Get-Date
-                            $cat = New-Object Diagnostics.PerformanceCounterCategory('GPU Engine')
-                            foreach ($n in @($cat.GetInstanceNames() | Where-Object { $_ -like '*engtype_3D' })) {
-                                if (-not $cnt.ContainsKey($n)) { try { $c = New-Object Diagnostics.PerformanceCounter('GPU Engine', 'Utilization Percentage', $n); [void]$c.NextValue(); $cnt[$n] = $c } catch {} }
-                            }
-                            $mc = New-Object Diagnostics.PerformanceCounterCategory('GPU Adapter Memory')
-                            foreach ($n in $mc.GetInstanceNames()) { if (-not $mem.ContainsKey($n)) { try { $mem[$n] = New-Object Diagnostics.PerformanceCounter('GPU Adapter Memory', 'Dedicated Usage', $n) } catch {} } }
-                        }
-                        $sum = 0.0
-                        foreach ($k in @($cnt.Keys)) { try { $sum += $cnt[$k].NextValue() } catch { $cnt.Remove($k) } }
-                        $used = $null
-                        foreach ($k in @($mem.Keys)) { try { $v = $mem[$k].NextValue(); if ($null -eq $used -or $v -gt $used) { $used = $v } } catch {} }
-                        $g = @{ Util = [math]::Min(100.0, $sum); Temp = $null; Used = $(if ($null -ne $used) { $used / 1MB } else { $null }); Total = $null; Clock = $null; Src = 'windows' }
-                    } catch { $g = $null }
-                }
+                if (-not $g) { $g = Read-WindowsGpu $cnt }
                 $HW.Gpu = $g
             }
             for ($i = 0; $i -lt [int]($HW.Interval / 200) -and $HW.Run; $i++) { if ($HW.Pause) { Start-Sleep -Milliseconds 1000; break }; Start-Sleep -Milliseconds 200 }
@@ -1068,6 +1096,7 @@ function Render-Library {
         $g = $_; $ok = $true
         if ($f -eq 'fav') { $ok = $script:favs.Contains($g.Id) }
         elseif ($f -eq 'inst') { $ok = (Is-Installed $g) }
+        elseif ($f -eq 'todo') { $ok = -not (Is-Installed $g) }
         elseif ($f -ne 'all') { $ok = ($g.Source -eq $f) }
         $ok -and (-not $q -or $g.Name.IndexOf($q, [StringComparison]::OrdinalIgnoreCase) -ge 0)
     } | ForEach-Object {
@@ -1091,12 +1120,18 @@ function Render-Library {
         $t.Margin = '4,20,0,0'
         [void]$wpGames.Children.Add($t)
     }
-    $nInst = @($script:Library | Where-Object { Is-Installed $_ }).Count
-    $lblLibInfo.Text = $(if ($script:scanning) { 'Cerco i giochi installati...' } else { ("{0} giochi mostrati, {1} installati su {2}" -f $items.Count, $nInst, @($script:Library).Count) })
-    foreach ($fb in @($fAll, $fFav, $fInst, $fSteam, $fEpic, $fGog, $fXbox, $fManual)) { Set-Chip $fb ($fb.Tag -eq $f) }
+    $script:libShown = $items.Count
+    Update-LibInfo
+    foreach ($fb in @($fAll, $fFav, $fInst, $btnOwned, $fSteam, $fEpic, $fGog, $fXbox, $fManual)) { Set-Chip $fb ($fb.Tag -eq $f) }
     foreach ($sb in @($sName, $sHours, $sRecent)) { Set-Chip $sb ($sb.Tag -eq $script:cfg.sort) }
     foreach ($vb in @($vGrid, $vList)) { Set-Chip $vb ($vb.Tag -eq $script:cfg.view) }
     $lblSearchHint.Visibility = $(if ($txtSearch.Text) { 'Collapsed' } else { 'Visible' })
+}
+function Update-LibInfo {
+    $all = @($script:Library).Count; $nInst = @($script:Library | Where-Object { Is-Installed $_ }).Count
+    $t = $(if ($script:scanning) { 'Cerco i giochi installati...' } else { "Mostrati {0} di {1}, installati {2}" -f $script:libShown, $all, $nInst })
+    if ($script:ownedLeft -gt 0 -and -not $script:scanning) { $t += ", ancora $($script:ownedLeft) da controllare" }
+    $lblLibInfo.Text = $t
 }
 function Set-Chip($b, $on) {
     if ($on) { $b.Background = Brush ('#33' + $script:T.Acc.Substring(1)); $b.BorderBrush = Brush $script:T.Acc; $b.Foreground = Brush '#FFFFFF' }
@@ -1264,7 +1299,7 @@ function Remove-Manual($g) {
         $script:lib.manual = @(@($script:lib.manual) | Where-Object { $_ -and $_.Id -ne $gg.Id })
         if ($gg.PSObject.Properties['Extra']) { Write-Event 'Il gioco viene da una cartella extra: toglila nelle Impostazioni se non vuoi che torni' 'warn' }
         Save-Library; Rebuild-Library
-        if ($script:selected.Id -eq $gg.Id) { Select-Game $BuiltIn }
+        if ($script:selected.Id -eq $gg.Id) { Select-Game (Find-Game $BuiltIn.Id) }
         Close-Detail
         Render-Library; Render-Recent
         Toast 'Gioco rimosso' $gg.Name 'ok' 'ok'
@@ -1300,7 +1335,7 @@ function Add-ManualGame {
 }
 # Scansione in background; se le cartelle dei negozi non sono cambiate non rifà tutto
 function Start-Scan($force) {
-    if ($script:scanning) { return }
+    if ($script:scanning) { if ($force) { $script:scanAgain = $true }; return }
     $script:scanning = $true
     if ($script:page -eq 'Lib') { $lblLibInfo.Text = 'Cerco i giochi installati...' }
     Start-Bg 'scan' {
@@ -1312,6 +1347,7 @@ function Start-Scan($force) {
     } @([bool]$force, [string]$script:lib.sig, @($script:cfg.extraDirs)) {
         param($r)
         $script:scanning = $false
+        if ($script:scanAgain) { $script:scanAgain = $false; After 200 { Start-Scan $true } }
         if (-not $r) { Write-Event 'Scansione della libreria non riuscita' 'err'; return }
         if ($r.Skipped) { Write-Log 'Libreria invariata: scansione completa non necessaria' 'info'; if ($script:page -eq 'Lib') { Render-Library }; return }
         $before = @($script:lib.scanned).Count
@@ -1327,10 +1363,11 @@ function Start-Scan($force) {
         if ($script:page -eq 'Lib') { Render-Library }
         Render-Recent
         $sel = Find-Game $script:selected.Id
-        if ($sel) { $script:selected = $sel }
-        $msg = "Libreria aggiornata: {0} giochi trovati in {1:N1} s" -f @($r.Games).Count, ($r.Ms / 1000)
+        if ($sel) { $script:selected = $sel; Update-Hero }
+        $msg = "Libreria aggiornata: {0} in {1:N1} s" -f $(if (@($r.Games).Count -eq 1) { '1 gioco trovato' } else { "$(@($r.Games).Count) giochi trovati" }), ($r.Ms / 1000)
         if (@($r.Errors).Count -gt 0) { Write-Event ("Scansione non riuscita per: " + (@($r.Errors) -join ', ')) 'warn' }
         Write-Event $msg 'ok'
+        Sync-Owned
         Ensure-Art
     }
 }
@@ -1366,10 +1403,11 @@ function Connect-Steam {
     if (-not $u) { Toast 'Accedi a Steam' 'Entra nel tuo account nella finestra di Steam, poi premi di nuovo Collega Steam.' 'info'; Open-Uri 'steam://open/main' 'Steam'; return }
     $script:cfg.steamLinked = $true
     $script:cfg.steamName = $(if ($u.Name) { $u.Name } else { $u.Id })
+    $script:ownedTell = $true
     Save-Config; Update-Online
     Start-Scan $true
     Load-SteamData
-    Toast 'Steam collegato' ("Account {0}: leggo giochi, ore e ultime partite." -f $script:cfg.steamName) 'ok' 'ok'
+    Toast 'Steam collegato' ("Account {0}: leggo i tuoi giochi, anche quelli da installare. Può volerci qualche minuto." -f $script:cfg.steamName) 'ok' 'ok'
 }
 function Load-SteamData {
     Start-Bg 'steamlocal' { @{ Apps = (Read-SteamLocal); Art = (Get-SteamArtIndex) } } @() {
@@ -1380,34 +1418,55 @@ function Load-SteamData {
         Update-Hero; Render-Recent; Update-HomeStats
         $script:libDirty = $true
         if ($script:page -eq 'Lib') { Render-Library }
+        Sync-Owned
         Ensure-Art
     }
 }
+# Filtro "Da installare": mostra solo quei giochi e completa l'elenco se manca qualcosa
 function Get-SteamOwned {
     if ($script:steamApps.Count -eq 0) { Toast 'Collega prima Steam' 'Apri Steam con il tuo account, poi premi Collega Steam.' 'info'; return }
-    $installed = @{}
-    foreach ($g in @($BuiltIn) + @($script:lib.scanned)) { if ($g) { $installed[$g.Id] = $true } }
-    $todo = @($script:steamApps.Keys | Where-Object { -not $installed.ContainsKey("steam:$_") -and -not $script:details.ContainsKey($_) })
-    $lblLibInfo.Text = 'Cerco i nomi dei giochi del tuo account...'
-    Start-Bg 'owned' { param($ids) Get-SteamDetailsBatch $ids $null 60 } @(, $todo) {
-        param($r)
-        if ($r) { foreach ($k in @($r.Details.Keys)) { $script:details[$k] = $r.Details[$k] }; [void](Write-Json $NamesFile $script:details 3) }
-        $installed = @{}
-        foreach ($g in @($BuiltIn) + @($script:lib.scanned)) { if ($g) { $installed[$g.Id] = $true } }
-        $list = New-Object System.Collections.Generic.List[object]
-        foreach ($id in @($script:steamApps.Keys)) {
-            if ($installed.ContainsKey("steam:$id")) { continue }
-            $nm = $script:details[$id]
-            if (-not $nm -or $nm.type -ne 'game' -or -not $nm.name) { continue }
-            $list.Add([pscustomobject]@{ Id = "steam:$id"; Name = $nm.name; Source = 'Steam'; Launch = "steam://rungameid/$id"; Process = ''; Dir = ''; Installed = $false })
+    $script:cfg.filter = 'todo'; Save-Soon
+    $script:ownedTell = $true
+    Sync-Owned
+    Render-Library
+}
+# Aggiorna i giochi acquistati ma non installati. I nomi arrivano dal negozio Steam, pochi alla volta, da soli.
+function Sync-Owned {
+    if (-not $script:cfg.steamLinked -and -not $script:ownedTell) { return }
+    $o = Get-OwnedList $script:steamApps $script:details $script:lib.scanned
+    $old = (@($script:lib.owned | ForEach-Object { "$($_.Id) $($_.Name)" }) -join '|')
+    $script:ownedLeft = @($o.Todo).Count
+    # Steam chiuso o dati non leggibili: tengo l'elenco che avevo
+    if ($script:steamApps.Count -gt 0 -and $old -ne (@($o.List | ForEach-Object { "$($_.Id) $($_.Name)" }) -join '|')) {
+        $script:lib.owned = @($o.List)
+        Save-Library; Rebuild-Library
+        if ($script:page -eq 'Lib') { Render-Library }
+    }
+    if ($script:ownedLeft -eq 0) {
+        if ($script:ownedTell) {
+            $script:ownedTell = $false
+            $n = @($script:lib.owned).Count
+            if ($n) { Toast 'Giochi Steam pronti' $(if ($n -eq 1) { 'Un gioco del tuo account è da installare: è nella Libreria.' } else { "$n giochi del tuo account sono da installare: sono nella Libreria." }) 'ok' 'ok' }
+            elseif (@($script:lib.scanned | Where-Object { $_.Source -eq 'Steam' }).Count -eq 0) { Toast 'Nessun gioco Steam trovato' 'Apri la Libreria dentro Steam, scorri tutti i giochi, poi premi di nuovo Collega Steam.' 'warn' }
+            Write-Event "Giochi Steam da installare: $n" 'ok'
         }
-        $script:lib.owned = $list.ToArray()
-        Save-Library; Rebuild-Library; Render-Library
-        $left = @($script:steamApps.Keys | Where-Object { -not $installed.ContainsKey("steam:$_") -and -not $script:details.ContainsKey($_) }).Count
-        $msg = "Giochi Steam non installati: {0}" -f $list.Count
-        if ($left -gt 0) { $msg += " (premi di nuovo per controllarne altri $left)" }
-        if ($r -and $r.Offline) { $msg += '. Il negozio Steam non risponde, riprova più tardi.' }
-        Write-Event $msg 'ok'
+        return
+    }
+    if ((Test-Job 'owned') -or $script:ownedWait) { return }
+    if ($script:state -ne 'ready') { $script:ownedWait = $true; After 75000 { $script:ownedWait = $false; Sync-Owned }; return }   # durante il gioco niente richieste
+    if ($script:page -eq 'Lib') { Update-LibInfo }
+    Start-Bg 'owned' { param($ids) Get-SteamDetailsBatch $ids $null 40 } @(, [string[]]$o.Todo) {
+        param($r)
+        if (-not $r) { return }
+        foreach ($k in @($r.Details.Keys)) { $script:details[$k] = $r.Details[$k] }
+        if ($r.Details.Count) { [void](Write-Json $NamesFile $script:details 3) }
+        # Steam accetta circa 200 richieste ogni 5 minuti: tra un gruppo e l'altro aspetto
+        $script:ownedWait = $true
+        if ($r.Offline) { Write-Log 'Il negozio Steam non risponde: riprovo tra 5 minuti' 'warn' }
+        After $(if ($r.Offline) { 300000 } else { 75000 }) { $script:ownedWait = $false; Sync-Owned }
+        Sync-Owned
+        if ($script:page -eq 'Lib') { Update-LibInfo }
+        Ensure-Art
     }
 }
 function Show-GamePicker {
@@ -1522,7 +1581,6 @@ function Start-Game($g, $optimize) {
     $script:curOpts = Get-ProfileOptions $prof $script:cfg.opt
     $script:optimized = ($prof -ne 'none') -and (@($script:curOpts.Values | Where-Object { $_ }).Count -gt 0)
     $script:prioDone = $false
-    $script:stats.last[$g.Id] = (Get-Date).ToUniversalTime().ToString('o'); Save-Stats
     $script:cfg.usage.launches = [int]$script:cfg.usage.launches + 1; Save-Soon
     Close-Detail
     Show-Page 'Home'
@@ -1567,6 +1625,7 @@ function Enter-Game($p) {
     $script:sessionStart = Get-Date
     $script:t0 = Get-Date
     $script:lastCheckpoint = Get-Date
+    $script:stats.last[$g.Id] = (Get-Date).ToUniversalTime().ToString('o'); Save-Stats   # solo se il gioco si è aperto davvero
     Set-LaunchProgress 100 'Gioco avviato, buon divertimento'
     Write-Event "Gioco rilevato: $($p.ProcessName)" 'ok'
     Save-GameState $p.ProcessName
@@ -1650,8 +1709,8 @@ function Finish-Game($msg) {
     $body = $msg
     if ($sec -gt 0) { $body = "$msg Hai giocato " + (Fmt-Dur $sec) + '.' }
     if ($slowed -gt 0) { $body += " Processi tenuti a bada durante la partita: $slowed." }
-    if ($script:optimized) { $body += ' Impostazioni ripristinate.' }
-    Toast 'Sessione terminata' $body 'info' 'game'
+    if ($script:optimized -and $body -notlike '*impostazioni ripristinate*') { $body += ' Impostazioni ripristinate.' }
+    Toast $(if ($sec -gt 0) { 'Sessione terminata' } else { 'Partita non iniziata' }) $body 'info' 'game'
 }
 # Recupero dopo una chiusura improvvisa di Stellar (o del PC) durante il gioco
 function Resume-OrRecover {
@@ -1851,7 +1910,7 @@ function Render-Programs {
 function Save-ProgForm {
     $name = ($txtProgName.Text.Trim()) -replace '\.exe$', ''
     if (-not $name) { $lblProgMsg.Text = 'Scrivi il nome del programma.'; return }
-    if ($Protected -contains $name.ToLower()) { $lblProgMsg.Text = "$name è un programma essenziale o un launcher di giochi: Stellar non lo tocca."; $lblProgMsg.Foreground = Brush '#FF4D4D'; return }
+    if (-not (Test-CanSlow $name)) { $lblProgMsg.Text = "$name è un programma di Windows, un anti-cheat o un launcher di giochi: Stellar non lo tocca."; $lblProgMsg.Foreground = Brush '#FF4D4D'; return }
     $l = New-Object System.Collections.ArrayList; foreach ($x in @($script:cfg.programs)) { [void]$l.Add($x) }
     for ($i = 0; $i -lt $l.Count; $i++) { if ($i -ne $script:progEdit -and ([string]$l[$i].name) -ieq $name) { $lblProgMsg.Text = "$name è già nella lista."; $lblProgMsg.Foreground = Brush '#FFB547'; return } }
     $item = @{ name = $name; cat = $script:progCat; action = $script:progAct }
@@ -1864,10 +1923,10 @@ function Save-ProgForm {
 function Show-ProcPicker {
     Show-Dialog 'Programmi aperti' 'Scegli un programma: lo metto nel modulo qui sotto, poi decidi cosa farne.' '-' $null $null 'Chiudi'
     $seen = @{}
-    $procs = @(Get-Process | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -or $_.WorkingSet64 -gt 150MB } | Sort-Object WorkingSet64 -Descending)
+    $procs = @(Get-Process | Where-Object { $_.SessionId -eq $script:EN.Session } | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -or $_.WorkingSet64 -gt 150MB } | Sort-Object WorkingSet64 -Descending)
     foreach ($p in $procs) {
         $n = $p.ProcessName
-        if ($seen.ContainsKey($n.ToLower()) -or ($Protected -contains $n.ToLower()) -or $n -eq 'ApplicationFrameHost' -or $n -eq 'TextInputHost') { continue }
+        if ($seen.ContainsKey($n.ToLower()) -or -not (Test-CanSlow $n)) { continue }
         $seen[$n.ToLower()] = $true
         if ($seen.Count -gt 30) { break }
         $b = New-Object Windows.Controls.Button
@@ -2625,7 +2684,7 @@ function Refresh-SettingsPage {
     # Giochi
     $n = @($script:Library).Count
     $when = Parse-Date $script:lib.scannedAt
-    $lblScanInfo.Text = ("{0} giochi in libreria{1}." -f $n, $(if ($when) { ', ultima ricerca ' + (Fmt-Ago $when) + $(if ($script:lib.scanMs) { " ({0:N1} s)" -f ($script:lib.scanMs / 1000) } else { '' }) } else { '' }))
+    $lblScanInfo.Text = ("{0} in libreria{1}." -f $(if ($n -eq 1) { '1 gioco' } else { "$n giochi" }), $(if ($when) { ', ultima ricerca ' + (Fmt-Ago $when) + $(if ($script:lib.scanMs) { " ({0:N1} s)" -f ($script:lib.scanMs / 1000) } else { '' }) } else { '' }))
     $spPaths.Children.Clear()
     $auto = @()
     $sr = Get-SteamRoot; if ($sr) { foreach ($d in @(Get-SteamLibDirs $sr)) { $auto += @(, @('Steam', $d)) } }
@@ -2963,6 +3022,8 @@ function Build-Perf {
 function Build-PerfSort {
     New-ChipRow $wpPerfSort @(@('Cpu', 'Processore'), @('Mb', 'RAM')) $script:perfSort { param($s, $e) $script:perfSort = [string]$s.Tag; $script:perfStamp = -1; Build-PerfSort; Update-PerfPage }
 }
+# Windows, antivirus e anti-cheat non si rallentano mai
+function Test-CanSlow($name) { $n = ([string]$name).ToLower(); return -not (($Protected -contains $n) -or ($AntiCheat -contains $n)) }
 function Update-PerfPage {
     if ($script:cpuHist.Count) { $lblPerfCpu.Text = ("{0:N0}%" -f $script:cpuHist[$script:cpuHist.Count - 1]) }
     if ($null -ne $script:lastRamPct) { $lblPerfRam.Text = ("{0:N0}%" -f $script:lastRamPct) }
@@ -2986,11 +3047,11 @@ function Update-PerfPage {
         $u.Bar.Width = [math]::Max(3, $w * [math]::Min(1.0, $x[$k] / $max))
         $low = $x.Name.ToLower()
         $u.Btn.Tag = $x.Name
-        $u.Btn.Visibility = $(if (($Protected -contains $low) -or ($AntiCheat -contains $low) -or ($inList -contains $low)) { 'Hidden' } else { 'Visible' })
+        $u.Btn.Visibility = $(if (-not $x.User -or -not (Test-CanSlow $low) -or ($inList -contains $low)) { 'Hidden' } else { 'Visible' })
     }
 }
 function Add-SlowProgram($name) {
-    if (-not $name -or $Protected -contains $name.ToLower()) { return }
+    if (-not $name -or -not (Test-CanSlow $name)) { return }
     if (@(@($script:cfg.programs) | Where-Object { ([string]$_.name) -ieq $name }).Count -eq 0) {
         $script:cfg.programs = @(@($script:cfg.programs) + @(@{ name = $name; cat = (Get-ProgramCategory $name); action = 'lower' })); Save-Config
         Write-Event "$name verrà rallentato durante le partite" 'ok'
@@ -3467,7 +3528,7 @@ try {
     Rebuild-Library
     $sel = $null
     if ($script:cfg.selectedId) { $sel = Find-Game $script:cfg.selectedId }
-    if (-not $sel) { $sel = $BuiltIn }
+    if (-not $sel) { $sel = Find-Game $BuiltIn.Id }
     $logo = Join-Path $AppDir 'Stellar_Logo.png'
     if (Test-Path -LiteralPath $logo) { $bmpLogo = Get-Bitmap $logo 96; if ($bmpLogo) { $imgLogo.Source = $bmpLogo } }
     $ico = Join-Path $AppDir 'Stellar.ico'

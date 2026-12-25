@@ -29,7 +29,11 @@ $script:tSteps = New-Object System.Collections.Queue
 function T-Add($wait, [scriptblock]$do) { $script:tSteps.Enqueue(@{ Wait = $wait; Do = $do }) }
 T-Add 9 { T-Check 'finestra aperta' $script:opened; T-Check 'nessuna parte fallita all''avvio' ($script:startErrors -eq 0); T-Shot '01_home' }
 T-Add 1 { Show-Page 'Perf' }
-T-Add 7 { T-Check 'elenco dei programmi pieno' (@($script:EN.List).Count -gt 5 -and $script:perfRows[0].Row.Visibility -eq 'Visible'); T-Check 'consumo di Stellar misurato' ($lblPerfOwn.Text -match 'MB'); T-Shot '02_prestazioni' }
+T-Add 7 { T-Check 'elenco dei programmi pieno' (@($script:EN.List).Count -gt 5 -and $script:perfRows[0].Row.Visibility -eq 'Visible'); T-Check 'consumo di Stellar misurato' ($lblPerfOwn.Text -match 'MB'); T-Shot '02_prestazioni'
+    $svc = @(Get-Process | Where-Object { $_.SessionId -ne $script:EN.Session } | ForEach-Object { $_.ProcessName })
+    $bad = @($script:perfRows | Where-Object { $_.Row.Visibility -eq 'Visible' -and $_.Btn.Visibility -eq 'Visible' -and ($svc -contains $_.Btn.Tag -or -not (Test-CanSlow $_.Btn.Tag)) } | ForEach-Object { $_.Btn.Tag })
+    T-Check "Rallenta in gioco assente sui servizi di Windows ($($bad -join ', '))" ($bad.Count -eq 0)
+    $n = @($script:cfg.programs).Count; Add-SlowProgram 'MpDefenderCoreService'; T-Check 'Defender non si può aggiungere' (@($script:cfg.programs).Count -eq $n) }
 T-Add 1 { $script:perfSort = 'Mb'; $script:perfStamp = -1; Build-PerfSort; Update-PerfPage; $script:turboSwitch.IsChecked = $true; Start-Turbo }
 T-Add 6 { T-Check 'prestazioni elevate attive' ([bool]$script:turbo -and (Test-Path $StateFile)); T-Shot '03_prestazioni_attive' }
 T-Add 1 { Stop-Turbo; T-Check 'prestazioni elevate spente' (-not $script:turbo -and -not (Test-Path $StateFile)) }
@@ -48,6 +52,23 @@ T-Add 6 {
 T-Add 1 { T-Shot '07_impostazioni_backup'; $pgSet.ScrollToEnd() }
 T-Add 1 { T-Shot '08_impostazioni_fine'; Show-RestoreBackup }
 T-Add 1 { T-Check 'il backup automatico si può ripristinare' ($dlgBody.Children.Count -ge 2); T-Shot '09_ripristino'; Close-Dialog }
+# Steam finto: tre giochi acquistati e nessuno installato, il quarto va cercato davvero nel negozio
+$tKey = 'HKCU:\Software\Valve\Steam'; $tSteam = $false
+if (-not (Test-Path $tKey) -and -not (Test-Path "${env:ProgramFiles(x86)}\Steam")) {
+    $tSteam = $true; $sr = Join-Path $Out 'steam'
+    New-Item -ItemType Directory -Force -Path (Join-Path $sr 'config'), (Join-Path $sr 'userdata\12345\config') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $sr 'config\loginusers.vdf'), '"users" { "76561197960278073" { "PersonaName" "Prova" "MostRecent" "1" } }')
+    [IO.File]::WriteAllText((Join-Path $sr 'userdata\12345\config\localconfig.vdf'), '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "101" { "Playtime" "90" } "102" { } "103" { } "620" { } } } } } }')
+    New-Item -Path $tKey -Force | Out-Null; Set-ItemProperty $tKey SteamPath $sr
+    T-Add 1 { foreach ($x in 101, 102, 103) { $script:details["$x"] = @{ name = "Gioco di prova $x"; type = 'game'; header = ''; bg = ''; desc = '' } }; Show-Page 'Lib'; Connect-Steam }
+    T-Add 12 {
+        $o = @($script:Library | Where-Object { $_.Name -like 'Gioco di prova 10*' })
+        T-Check "giochi Steam non installati in libreria da soli ($($o.Count))" ($o.Count -eq 3 -and @($o | Where-Object { Is-Installed $_ }).Count -eq 0)
+        [void]$script:tNote.Add("        negozio Steam: 620 = $($script:details['620'].name), $($lblLibInfo.Text)")
+        T-Shot '10_Lib_steam'; Get-SteamOwned
+    }
+    T-Add 2 { T-Check 'filtro Da installare' ($wpGames.Children.Count -ge 4 -and $script:cfg.filter -eq 'todo'); $script:cfg.filter = 'all'; Remove-Item $tKey -Recurse }
+}
 foreach ($k in 'Lib', 'Opt', 'Tools', 'Pc', 'Fps', 'Cloud') { $kk = $k; T-Add 1 ([scriptblock]::Create("Show-Page '$kk'")); T-Add 3 ([scriptblock]::Create("T-Shot '10_$kk'")) }
 T-Add 1 {
     $script:tHog = Start-Process (Join-Path $Out 'disturbo.exe') -WindowStyle Hidden -PassThru

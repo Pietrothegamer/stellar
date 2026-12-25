@@ -63,7 +63,11 @@ $Protected = @('explorer', 'dwm', 'csrss', 'winlogon', 'wininit', 'lsass', 'serv
                'powershell', 'pwsh', 'wscript', 'steam', 'steamwebhelper', 'steamservice', 'eadesktop', 'eabackgroundservice',
                'epicgameslauncher', 'epicwebhelper', 'galaxyclient', 'xboxpcapp', 'gamingservices', 'gamingservicesnet',
                'easyanticheat', 'easyanticheat_eos', 'beservice', 'vgc', 'vgtray', 'javelin', 'nvcontainer', 'nvdisplay.container',
-               'amdrsserv', 'radeonsoftware')
+               'amdrsserv', 'radeonsoftware',
+               'mpdefendercoreservice', 'mpcmdrun', 'smartscreen', 'securityhealthsystray', 'sgrmbroker', 'lsaiso', 'wudfhost', 'dllhost',
+               'searchindexer', 'searchapp', 'searchprotocolhost', 'searchfilterhost', 'textinputhost', 'applicationframehost', 'lockapp',
+               'logonui', 'userinit', 'unsecapp', 'wmiprvse', 'dashost', 'tiworker', 'trustedinstaller', 'wuauclt', 'mousocoreworker',
+               'memory compression', 'secure system', 'igfxem', 'igfxhk', 'igfxtray', 'igfxcuiservice')
 $AntiCheat = @('easyanticheat', 'easyanticheat_eos', 'beservice', 'bedaisy', 'vgc', 'vgtray', 'javelin', 'faceit', 'eac_launcher')
 
 $BuiltIn = [pscustomobject]@{ Id = 'steam:2807960'; Name = 'Battlefield 6'; Source = 'Steam'
@@ -506,7 +510,10 @@ function Build-Library($scanned, $manual, $owned) {
     $list = New-Object System.Collections.Generic.List[object]
     $ids = @{}
     $dirs = @($scanned | Where-Object { $_ -and $_.Dir } | ForEach-Object { ([string]$_.Dir).TrimEnd('\').ToLower() + '\' })
-    foreach ($g in @($BuiltIn) + @($scanned)) { if ($g -and $g.Id -and -not $ids.ContainsKey($g.Id)) { $ids[$g.Id] = $true; $list.Add($g) } }
+    # Battlefield 6 è sempre in elenco: se la scansione l'ha trovato uso quei dati, altrimenti è da installare
+    $bi = @($scanned | Where-Object { $_ -and $_.Id -eq $BuiltIn.Id })[0]
+    if (-not $bi) { $bi = $BuiltIn.PSObject.Copy(); $bi | Add-Member -NotePropertyName Installed -NotePropertyValue $false -Force }
+    foreach ($g in @($bi) + @($scanned)) { if ($g -and $g.Id -and -not $ids.ContainsKey($g.Id)) { $ids[$g.Id] = $true; $list.Add($g) } }
     foreach ($g in @($manual)) {
         if (-not $g -or -not $g.Id -or $ids.ContainsKey($g.Id)) { continue }
         $lp = ([string]$g.Launch).ToLower()
@@ -519,6 +526,35 @@ function Build-Library($scanned, $manual, $owned) {
 }
 
 # ---------------------------------------------------------------- Dati di Steam sul PC
+# Giochi del tuo account che Steam conosce su questo PC, anche se non installati e mai avviati
+function Get-SteamKnownIds($root, $acc) {
+    $ids = @{}
+    foreach ($d in @(Get-ChildItem (Join-Path $root "userdata/$acc") -Directory -ErrorAction SilentlyContinue)) { if ($d.Name -match '^\d{2,}$') { $ids[$d.Name] = $true } }
+    # le immagini della libreria sono comuni a tutti gli account del PC: le uso solo se ce n'è uno
+    $lu = Join-Path $root 'config/loginusers.vdf'
+    $n = 0; if (Test-Path $lu) { $n = [regex]::Matches([IO.File]::ReadAllText($lu), '"\d{17}"\s*\{').Count }
+    if ($n -eq 1) {
+        foreach ($i in @(Get-ChildItem (Join-Path $root 'appcache/librarycache') -ErrorAction SilentlyContinue)) {
+            if ($i.PSIsContainer) { if ($i.Name -match '^\d{2,}$') { $ids[$i.Name] = $true } }
+            elseif ($i.Name -match '^(\d{2,})_library') { $ids[$Matches[1]] = $true }
+        }
+    }
+    return @($ids.Keys)
+}
+# Dai dati già scaricati ricava i giochi non installati e gli identificativi ancora da controllare
+function Get-OwnedList($apps, $details, $scanned) {
+    $inst = @{}; foreach ($g in @($scanned)) { if ($g) { $inst[$g.Id] = $true } }
+    $list = New-Object System.Collections.Generic.List[object]; $todo = New-Object System.Collections.Generic.List[string]
+    # prima i giochi più giocati, poi gli altri
+    foreach ($id in @($apps.Keys | Sort-Object { -[int]$apps[$_].Playtime }, { [long]$_ })) {
+        if ($inst.ContainsKey("steam:$id")) { continue }
+        if (-not $details.ContainsKey($id)) { $todo.Add($id); continue }
+        $d = $details[$id]
+        if ($d.type -ne 'game' -or -not $d.name) { continue }
+        $list.Add([pscustomobject]@{ Id = "steam:$id"; Name = $d.name; Source = 'Steam'; Launch = "steam://rungameid/$id"; Process = ''; Dir = ''; Installed = $false })
+    }
+    return @{ List = $list.ToArray(); Todo = $todo.ToArray() }
+}
 function Read-SteamLocal {
     $out = @{}
     $root = Get-SteamRoot
@@ -527,7 +563,9 @@ function Read-SteamLocal {
     if (-not $u) { return $out }
     try {
         $acc = [string](([uint64]$u.Id) - [uint64]76561197960265728)
-        $f = Join-Path $root "userdata\$acc\config\localconfig.vdf"
+        # giochi acquistati ma mai avviati qui: Steam non li scrive nelle ore, però ne tiene la cartella o le immagini
+        foreach ($k in (Get-SteamKnownIds $root $acc)) { $out[$k] = @{ Playtime = 0; LastPlayed = [long]0 } }
+        $f = Join-Path $root "userdata/$acc/config/localconfig.vdf"
         if (-not (Test-Path $f)) { return $out }
         $d = [Stellar.Vdf]::Parse([IO.File]::ReadAllText($f))
         $apps = $d['UserLocalConfigStore']['Software']['Valve']['Steam']['apps']
@@ -540,7 +578,7 @@ function Read-SteamLocal {
             if ($a.ContainsKey('LastPlayed')) { [void][long]::TryParse([string]$a['LastPlayed'], [ref]$lp) }
             $out[[string]$k] = @{ Playtime = $pt; LastPlayed = $lp }
         }
-    } catch {}
+    } catch { Write-Log "Dati di Steam non letti del tutto: $_" 'warn' }
     return $out
 }
 # Indice delle immagini nella cache di Steam (una sola lettura del disco invece di una per gioco)
@@ -579,6 +617,7 @@ function Get-SteamStoreDetails($id, $imgDir) {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $r = Invoke-RestMethod -Uri "https://store.steampowered.com/api/appdetails?appids=$id&l=italian" -TimeoutSec 8 -ErrorAction Stop
+        if (-not $r) { return $null }   # troppe richieste: Steam risponde vuoto, riprovo più tardi
         $e = $r."$id"
         if ($e -and $e.success -and $e.data) {
             $desc = ([string]$e.data.short_description) -replace '<[^>]+>', '' -replace '&quot;', '"' -replace '&amp;', '&' -replace '&#39;', "'"
@@ -713,7 +752,9 @@ function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected) {
                 try { Start-Process -FilePath $path -ArgumentList '/shutdown' -WindowStyle Hidden; Start-Sleep -Milliseconds 1500 } catch {}
             } else {
                 foreach ($pr in $procs) { try { [void]$pr.CloseMainWindow() } catch {} }
-                foreach ($pr in $procs) { try { [void]$pr.WaitForExit(2500) } catch {} }
+                # attesa di 3 secondi in tutto: un browser ha decine di processi e prima si aspettava per ognuno
+                $sw = [Diagnostics.Stopwatch]::StartNew()
+                foreach ($pr in $procs) { $ms = 3000 - $sw.ElapsedMilliseconds; if ($ms -le 0) { break }; try { [void]$pr.WaitForExit([int]$ms) } catch {} }
             }
             $left = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
             if ($left.Count -eq 0) { Write-Event "$name chiuso" 'ok'; [void]$closed.Add(@{ name = $name; path = $path }); $r.done++ }
@@ -728,7 +769,8 @@ function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected) {
         elseif ($p.action -eq 'lower' -and $opts.lower) {
             $ok = 0
             foreach ($pr in $procs) {
-                try { $pr.PriorityClass = 'BelowNormal'; $pr.Refresh(); if ($pr.PriorityClass -eq 'BelowNormal') { $ok++; [void]$lowered.Add($pr.Id) } } catch {}
+                $e = Set-LowPriority $pr.Id $pr.ProcessName ''
+                if ($e) { $ok++; [void]$lowered.Add($e) } else { try { $pr.Refresh(); if ([string]$pr.PriorityClass -in @('BelowNormal', 'Idle')) { $ok++ } } catch {} }
             }
             if ($ok -gt 0) { Write-Event "$name rallentato (priorità bassa)" 'ok'; $r.done++ } else { Write-Event "${name}: priorità non modificabile" 'warn'; $r.failed++ }
         }
@@ -764,10 +806,7 @@ function Invoke-Restore($r, $reopen) {
             Write-Event 'Registrazione Game Bar ripristinata' 'ok'
         } catch {}
     }
-    foreach ($procId in @($r.lowered)) {
-        try { $pr = Get-Process -Id $procId -ErrorAction Stop; $pr.PriorityClass = 'Normal' } catch {}
-    }
-    if (@($r.lowered).Count -gt 0) { Write-Event 'Priorità dei programmi rallentati ripristinata' 'ok' }
+    if ((Restore-Priorities $r.lowered) -gt 0) { Write-Event 'Priorità dei programmi rallentati ripristinata' 'ok' }
     $n = Restore-Priorities $r.smart
     if ($n -gt 0) { Write-Event "Priorità normale di nuovo per $n processi rallentati durante il gioco" 'ok' }
     if ($reopen) {
@@ -827,6 +866,25 @@ function Get-NvidiaSmi {
         foreach ($c in @((Join-Path $env:ProgramFiles 'NVIDIA Corporation\NVSMI\nvidia-smi.exe'), (Join-Path $env:WINDIR 'System32\nvidia-smi.exe'))) { if (Test-Path $c) { $exe = $c; break } }
     }
     return $exe
+}
+# Uso della scheda video dai contatori di Windows: una sola lettura per tutti i programmi (prima una per ognuno, molto lenta)
+function Read-WindowsGpu($st) {
+    try {
+        $eng = (New-Object Diagnostics.PerformanceCounterCategory('GPU Engine')).ReadCategory()['Utilization Percentage']
+        $sum = 0.0; $now = @{}
+        foreach ($n in @($eng.Keys)) {
+            if ($n -notlike '*engtype_3d') { continue }
+            $now[$n] = $eng[$n].Sample
+            if ($st.ContainsKey($n)) { $sum += [Diagnostics.CounterSample]::Calculate($st[$n], $now[$n]) }
+        }
+        $st.Clear(); foreach ($n in $now.Keys) { $st[$n] = $now[$n] }
+        $used = $null
+        try {
+            $mem = (New-Object Diagnostics.PerformanceCounterCategory('GPU Adapter Memory')).ReadCategory()['Dedicated Usage']
+            foreach ($n in @($mem.Keys)) { $v = [double]$mem[$n].RawValue; if ($null -eq $used -or $v -gt $used) { $used = $v } }
+        } catch {}
+        return @{ Util = [math]::Min(100.0, $sum); Temp = $null; Used = $(if ($null -ne $used) { $used / 1MB } else { $null }); Total = $null; Clock = $null; Src = 'windows' }
+    } catch { return $null }
 }
 function Read-NvidiaGpu($exe) {
     try {
@@ -1231,12 +1289,14 @@ function Measure-ProcessLoad($st) {
     return , $rows.ToArray()
 }
 # Somma i processi con lo stesso nome (un browser ne apre decine)
-function Group-ProcessLoad($rows) {
+# e dice se gira nella sessione dell'utente (User) o se è un servizio di Windows
+function Group-ProcessLoad($rows, $session) {
     $h = @{}
     foreach ($r in @($rows)) {
-        if (-not $h.ContainsKey($r.Name)) { $h[$r.Name] = @{ Name = $r.Name; Cpu = 0.0; Mb = 0.0; Count = 0 } }
+        if (-not $h.ContainsKey($r.Name)) { $h[$r.Name] = @{ Name = $r.Name; Cpu = 0.0; Mb = 0.0; Count = 0; User = $true } }
         $x = $h[$r.Name]; $x.Mb += $r.Mb; $x.Count++
         if ($null -ne $r.Cpu) { $x.Cpu += $r.Cpu }
+        if ($null -ne $session -and $r.Sess -ne $session) { $x.User = $false }
     }
     return , @($h.Values)
 }
@@ -1298,7 +1358,7 @@ function Invoke-EngineLoop($EN) {
         $rows = Measure-ProcessLoad $st
         $me = @($rows | Where-Object { $_.Id -eq $EN.MyPid })
         if ($me.Count) { $EN.Own = @{ Cpu = $me[0].Cpu; Mb = $me[0].Mb } }
-        if ($m -eq 'watch') { $EN.List = Group-ProcessLoad $rows; $EN.Stamp = [long]$EN.Stamp + 1 }
+        if ($m -eq 'watch') { $EN.List = Group-ProcessLoad $rows $EN.Session; $EN.Stamp = [long]$EN.Stamp + 1 }
         elseif ($EN.Smart) {
             $skip = @($EN.Skip)
             $noisy = Select-NoisyProcess $rows $hits ([double]$EN.Limit) $skip $EN.Session

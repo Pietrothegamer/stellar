@@ -921,22 +921,23 @@ $StellarXaml = @'
                 <Button x:Name="vList" Tag="list" Style="{StaticResource Chip}" ToolTip="Elenco" Padding="10,0" Margin="0,0,16,8"><TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Ico}"/></Button>
                 <Button x:Name="btnScan" Style="{StaticResource Chip}" ToolTip="Cerca di nuovo i giochi installati"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Ico}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiorna" VerticalAlignment="Center"/></StackPanel></Button>
                 <Button x:Name="btnAddGame" Style="{StaticResource Chip}" ToolTip="Aggiungi un gioco scegliendo il file .exe"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="{StaticResource Ico}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiungi .exe" VerticalAlignment="Center"/></StackPanel></Button>
-                <Button x:Name="btnOwned" Style="{StaticResource Chip}" Content="Steam non installati" ToolTip="Mostra i giochi del tuo account Steam non installati"/>
                 <Button x:Name="btnSteamLink" Style="{StaticResource Chip}" Content="Collega Steam"/>
               </WrapPanel>
             </Grid>
             <Grid Grid.Row="1" Margin="0,0,0,8">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <WrapPanel x:Name="wpFilters">
                 <Button x:Name="fAll" Tag="all" Style="{StaticResource Chip}" Content="Tutti"/>
                 <Button x:Name="fFav" Tag="fav" Style="{StaticResource Chip}" Content="Preferiti"/>
                 <Button x:Name="fInst" Tag="inst" Style="{StaticResource Chip}" Content="Installati"/>
+                <Button x:Name="btnOwned" Tag="todo" Style="{StaticResource Chip}" Content="Da installare" ToolTip="I giochi del tuo account Steam non ancora installati"/>
                 <Button x:Name="fSteam" Tag="Steam" Style="{StaticResource Chip}" Content="Steam"/>
                 <Button x:Name="fEpic" Tag="Epic" Style="{StaticResource Chip}" Content="Epic"/>
                 <Button x:Name="fGog" Tag="GOG" Style="{StaticResource Chip}" Content="GOG"/>
                 <Button x:Name="fXbox" Tag="Xbox" Style="{StaticResource Chip}" Content="Xbox"/>
                 <Button x:Name="fManual" Tag="Manuale" Style="{StaticResource Chip}" Content="Aggiunti a mano"/>
               </WrapPanel>
-              <TextBlock x:Name="lblLibInfo" Text="" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,8"/>
+              <TextBlock x:Name="lblLibInfo" Grid.Column="1" Text="" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,14,8" MaxWidth="260" TextWrapping="Wrap" TextAlignment="Right"/>
             </Grid>
             <ScrollViewer x:Name="svLib" Grid.Row="2" VerticalScrollBarVisibility="Auto">
               <WrapPanel x:Name="wpGames" Margin="4,6,0,0"/>
@@ -1540,6 +1541,12 @@ $StellarXaml = @'
     </Border>
     <!-- BORDO LED: una luce viola percorre il contorno -->
     <Border x:Name="ledBorder" CornerRadius="22" BorderThickness="1.6" BorderBrush="#2A173F" IsHitTestVisible="False"/>
+    <Grid x:Name="ledLayer" IsHitTestVisible="False" Visibility="Collapsed">
+      <Grid x:Name="ledTop" Height="2" VerticalAlignment="Top" ClipToBounds="True"/>
+      <Grid x:Name="ledRight" Width="2" HorizontalAlignment="Right" ClipToBounds="True"/>
+      <Grid x:Name="ledBottom" Height="2" VerticalAlignment="Bottom" ClipToBounds="True"/>
+      <Grid x:Name="ledLeft" Width="2" HorizontalAlignment="Left" ClipToBounds="True"/>
+    </Grid>
   </Grid>
 </Window>
 '@

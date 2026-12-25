@@ -55,6 +55,13 @@ $rows = Measure-ProcessLoad $st
 $me = @($rows | Where-Object { $_.Id -eq $PID })
 Check "misura questo processo ($([math]::Round($me[0].Cpu, 1))%)" ($me.Count -eq 1 -and $me[0].Cpu -gt 1 -and $me[0].Mb -gt 10)
 Check 'raggruppa per nome' (@(Group-ProcessLoad $rows).Count -le $rows.Count)
+$gr = Group-ProcessLoad @(@{ Id = 1; Name = 'mio'; Cpu = 1.0; Mb = 1; Sess = 2 }, @{ Id = 2; Name = 'servizio'; Cpu = 1.0; Mb = 1; Sess = 0 }) 2
+Check 'i servizi di Windows sono riconosciuti' (@($gr | Where-Object { $_.User }).Count -eq 1 -and @($gr | Where-Object { -not $_.User })[0].Name -eq 'servizio')
+Check 'Defender e grafica Intel nella lista protetta' (@('mpdefendercoreservice', 'msmpeng', 'securityhealthsystray', 'igfxhk', 'igfxcuiservice' | Where-Object { $Protected -notcontains $_ }).Count -eq 0)
+if ($env:OS -eq 'Windows_NT') {
+    $gs = @{}; $t.Restart(); $g1 = Read-WindowsGpu $gs; Start-Sleep -Milliseconds 300; $g2 = Read-WindowsGpu $gs
+    "       scheda video: $(if ($g2) { "$([math]::Round($g2.Util, 1))%, $($gs.Count) contatori" } else { 'contatori non presenti su questo PC' }), due letture in $($t.ElapsedMilliseconds - 300) ms"
+}
 $t.Restart(); [void](Measure-ProcessLoad $st); "       una misura richiede $($t.ElapsedMilliseconds) ms"
 $fake = @(@{ Id = 10; Name = 'pesante'; Cpu = 40.0; Mb = 1; Sess = 1 }, @{ Id = 11; Name = 'Discord'; Cpu = 50.0; Mb = 1; Sess = 1 }, @{ Id = 12; Name = 'servizio'; Cpu = 50.0; Mb = 1; Sess = 0 }, @{ Id = 13; Name = 'leggero'; Cpu = 2.0; Mb = 1; Sess = 1 })
 $hits = @{}
@@ -106,6 +113,28 @@ Check 'Discord: stato del gioco inviato con gli accenti' ($f.Count -eq 3 -and (C
 Check 'Discord: risponde al ping' ($f.Count -eq 3 -and $f[2] -match '^4 ')
 Check 'Discord: il ciclo si chiude' $okC
 Check 'nome del gioco nascosto se richiesto' ((New-DiscordActivity 'Segreto' 1 $false).details -eq 'In partita')
+
+'Giochi Steam acquistati ma non installati'
+$sr = Join-Path $work 'steam'; $acc = '12345'; $sid = [string]([uint64]76561197960265728 + [uint64]$acc)
+foreach ($x in 'config', "userdata/$acc/config", "userdata/$acc/620", 'appcache/librarycache/570') { New-Item -ItemType Directory -Force -Path (Join-Path $sr $x) | Out-Null }
+[IO.File]::WriteAllText((Join-Path $sr 'config/loginusers.vdf'), ('"users" { "' + $sid + '" { "PersonaName" "Prova" "MostRecent" "1" } }'))
+[IO.File]::WriteAllText((Join-Path $sr "userdata/$acc/config/localconfig.vdf"), '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "730" { "LastPlayed" "1700000000" "Playtime" "90" } "440" { } } } } } }')
+[IO.File]::WriteAllText((Join-Path $sr 'appcache/librarycache/220_library_600x900.jpg'), 'x')
+Import-Native
+function Get-SteamRoot { return $sr }
+$ap = Read-SteamLocal
+Check "giochi del tuo account trovati ($(@($ap.Keys | Sort-Object) -join ', '))" ((@('220', '440', '570', '620', '730' | Where-Object { -not $ap.ContainsKey($_) }).Count -eq 0) -and $ap.Count -eq 5 -and $ap['730'].Playtime -eq 90)
+Remove-Item (Join-Path $sr "userdata/$acc/config/localconfig.vdf")
+Check 'Steam appena installato: i giochi mai avviati si trovano lo stesso' ((Read-SteamLocal).ContainsKey('570'))
+[IO.File]::AppendAllText((Join-Path $sr 'config/loginusers.vdf'), ' "76561197960299999" { "PersonaName" "Altro" }')
+Check 'con due account non mescolo i giochi dell''altro' (-not (Read-SteamLocal).ContainsKey('570') -and (Read-SteamLocal).ContainsKey('620'))
+$det = @{ '730' = @{ name = 'Uno'; type = 'game' }; '440' = @{ name = 'Colonna sonora'; type = 'music' }; '570' = @{ name = 'Due'; type = 'game' } }
+$o = Get-OwnedList $ap $det @([pscustomobject]@{ Id = 'steam:570' })
+Check 'elenco: solo giochi, senza quelli già installati' (@($o.List).Count -eq 1 -and $o.List[0].Id -eq 'steam:730' -and $o.List[0].Installed -eq $false -and (@($o.Todo) -join ',') -eq '220,620')
+$lib = Build-Library @([pscustomobject]@{ Id = 'steam:1'; Name = 'A'; Dir = 'x' }) @() $o.List
+Check 'libreria: Battlefield 6 da installare se non c''è' (@($lib).Count -eq 3 -and $lib[0].Id -eq $BuiltIn.Id -and $lib[0].Installed -eq $false)
+$lib = Build-Library @([pscustomobject]@{ Id = $BuiltIn.Id; Name = 'Battlefield 6'; Dir = 'D:\x' }) @() @()
+Check 'libreria: Battlefield 6 installato se la scansione lo trova' (@($lib).Count -eq 1 -and $lib[0].Dir -eq 'D:\x' -and -not $lib[0].PSObject.Properties['Installed'])
 
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 ''
