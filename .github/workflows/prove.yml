@@ -39,3 +39,19 @@ jobs:
           path: |
             ${{ runner.temp }}/prova/*.png
             ${{ runner.temp }}/prova/esito.txt
+  consumo:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Consumo
+        shell: cmd
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_consumo.ps1 -Out "%RUNNER_TEMP%\consumo"
+        timeout-minutes: 5
+      - name: Esito
+        if: always()
+        shell: powershell
+        run: |
+          $f = "$env:RUNNER_TEMP\consumo\consumo.txt"
+          Get-Content $f -Encoding UTF8
+          if (-not (Select-String -Path $f -Pattern '^FINE' -Quiet)) { exit 1 }
