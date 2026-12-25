@@ -629,7 +629,11 @@ function Get-SteamStoreDetails($id, $imgDir) {
                     $u = $d[$pair[0]]
                     if ($u) {
                         $dest = Join-Path $imgDir $pair[1]
-                        try { Invoke-WebRequest -Uri $u -OutFile $dest -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop; if ((Get-Item $dest).Length -lt 1024) { Remove-Item $dest -Force } } catch {}
+                        try {
+                            # prima in un file provvisorio: la finestra non deve mai leggere un'immagine a metà
+                            Invoke-WebRequest -Uri $u -OutFile ($dest + '.tmp') -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+                            if ((Get-Item ($dest + '.tmp')).Length -ge 1024) { Move-Item ($dest + '.tmp') $dest -Force -ErrorAction Stop } else { Remove-Item ($dest + '.tmp') -Force }
+                        } catch {}
                     }
                 }
             }

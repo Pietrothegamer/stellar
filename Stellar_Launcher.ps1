@@ -212,7 +212,7 @@ function Fmt-Ago($d) {
 function Fmt-GB($bytes) { return ("{0:N1} GB" -f ($bytes / 1GB)) }
 
 # Animazione di un valore numerico (opacità, spostamento, scala). Con le animazioni spente il valore cambia subito.
-function Anim($target, $dp, $to, $ms, $from, $delay) {
+function Anim($target, $dp, $to, $ms, $from, $delay, $fpsCap) {
     if (-not $script:cfg.anim -or -not $ms) {
         $target.BeginAnimation($dp, $null)
         $target.SetValue($dp, [double]$to)
@@ -225,6 +225,7 @@ function Anim($target, $dp, $to, $ms, $from, $delay) {
     if ($delay) { $a.BeginTime = ([TimeSpan]::FromMilliseconds($delay)) }
     $ease = New-Object Windows.Media.Animation.CubicEase; $ease.EasingMode = 'EaseOut'
     $a.EasingFunction = $ease
+    if ($fpsCap) { $a.SetValue([Windows.Media.Animation.Timeline]::DesiredFrameRateProperty, [object][int]$fpsCap) }
     $target.BeginAnimation($dp, $a)
 }
 # Animazione infinita leggera (pulsazioni, rotazioni) con pochi fotogrammi al secondo
@@ -564,7 +565,7 @@ function Start-LedMoves {
             [void]$a.KeyFrames.Add((New-Object Windows.Media.Animation.LinearDoubleKeyFrame -ArgumentList ([double]$k[0]), ([Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromSeconds([double]$k[1])))))
         }
         $a.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
-        $a.SetValue([Windows.Media.Animation.Timeline]::DesiredFrameRateProperty, [object][int]30)
+        $a.SetValue([Windows.Media.Animation.Timeline]::DesiredFrameRateProperty, [object][int]20)
         $m.Move.BeginAnimation($(if ($m.Vert) { $TyDP } else { $TxDP }), $a)
         $t = $t2
     }
@@ -980,7 +981,7 @@ function Draw-Spark($cv, $line, $fill, $hist, $max) {
     if ($script:cfg.anim -and $win.IsActive) {
         foreach ($el in @($line, $fill)) {
             if (-not ($el.RenderTransform -is [Windows.Media.TranslateTransform])) { $el.RenderTransform = New-Object Windows.Media.TranslateTransform }
-            Anim $el.RenderTransform $TxDP 0 450 $step
+            Anim $el.RenderTransform $TxDP 0 450 $step 0 15
         }
     }
 }

@@ -15,7 +15,8 @@ function T-Case($name, [scriptblock]$prep) { $script:tSteps.Enqueue(@{ Wait = 0;
 $script:tSteps.Enqueue(@{ Wait = 14; Do = { [void]$script:tLines.Add("grafica: livello $([Windows.Media.RenderCapability]::Tier -shr 16), finestra $([int]$win.ActualWidth)x$([int]$win.ActualHeight), attiva $($win.IsActive), core $([Environment]::ProcessorCount)") } })
 T-Case 'Prestazioni, in primo piano' { Show-Page 'Perf' }
 T-Case 'Home, in primo piano' { Show-Page 'Home' }
-T-Case 'Impostazioni, in primo piano' { Show-Page 'Set' }
+T-Case 'Home, senza bordo luminoso' { $script:cfg.led = $false; Update-Led }
+T-Case 'Impostazioni, in primo piano' { $script:cfg.led = $true; Update-Led; Show-Page 'Set' }
 T-Case 'Impostazioni, senza bordo luminoso' { $script:cfg.led = $false; Update-Led }
 T-Case 'Impostazioni, senza nessuna animazione' { $statusDot.BeginAnimation($OpacityDP, $null) }
 T-Case 'Prestazioni, senza animazioni' { Show-Page 'Perf'; $statusDot.BeginAnimation($OpacityDP, $null) }
@@ -31,7 +32,10 @@ $tTimer.Add_Tick({
     if (-not $script:tDue) { $script:tDue = (Get-Date).AddSeconds($st.Wait) }
     if ((Get-Date) -lt $script:tDue) { return }
     $script:tDue = $null; [void]$script:tSteps.Dequeue()
-    if ($st.Name) { [void]$script:tLines.Add(("{0,-42} {1,6:N1}% di un core" -f $st.Name, (100.0 * ((T-Cpu) - $script:tMs) / $script:tW.ElapsedMilliseconds))) }
+    if ($st.Name) {
+        $v = 100.0 * ((T-Cpu) - $script:tMs) / $script:tW.ElapsedMilliseconds
+        [void]$script:tLines.Add(("{0,-42} {1,6:N1}% di un core{2}" -f $st.Name, $v, $(if ($v -gt 120) { '  TROPPO' } else { '' })))
+    }
     try { & $st.Do } catch { [void]$script:tLines.Add("ERRORE $_") }
 })
 $tTimer.Start()
