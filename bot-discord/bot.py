@@ -106,6 +106,7 @@ def giochi_steam(dati, adesso):
     for gioco in dati if isinstance(dati, list) else []:
         # Le chiavi distribuite da altri siti finiscono in fretta e chiedono iscrizioni.
         if gioco.get("status") != "Active" or "key" in gioco["title"].lower():
+            print(f"GamerPower, scartato: {gioco['title']}")
             continue
         fine = None
         if gioco.get("end_date") not in (None, "", "N/A"):
