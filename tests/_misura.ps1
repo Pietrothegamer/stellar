@@ -23,11 +23,7 @@ T-Case 'titolo Y 30' { $script:cfg.led = $false; Update-Led; X-Loop $heroTitleY 
 T-Case 'titolo opacita 30' { X-Off; X-Loop $heroTitle $OpacityDP 0.0 1.0 30 }
 T-Case 'riga X 30' { X-Off; X-Loop $tickX $TxDP 0.0 70.0 30 }
 T-Case 'titolo Y 30 con cache' { X-Off; $heroTitle.CacheMode = New-Object Windows.Media.BitmapCache; X-Loop $heroTitleY $TyDP 0.0 -14.0 30 }
-T-Case 'titolo Y 30 cache senza ombra pulsante' { $script:xb = $btnStart.Template.FindName('bd', $btnStart); $script:xb.Effect = $null }
-T-Case 'idem, sfondi in cache' { foreach ($k in 0..4) { $hero.Children[$k].CacheMode = New-Object Windows.Media.BitmapCache } }
-T-Case 'idem, senza sfondi' { foreach ($k in 0..4) { $hero.Children[$k].Visibility = 'Collapsed' } }
-T-Case 'idem, Y a 15' { X-Loop $heroTitleY $TyDP 0.0 -14.0 15 }
-T-Case 'idem, finestra senza ombra' { X-Loop $heroTitleY $TyDP 0.0 -14.0 30; $script:xe = @(); $q = New-Object System.Collections.Queue; $q.Enqueue($win.Content); while ($q.Count) { $v = $q.Dequeue(); if ($v.Effect) { $script:xe += "$($v.Name)[$($v.Effect.GetType().Name) $([int]$v.ActualWidth)x$([int]$v.ActualHeight)]"; $v.Effect = $null }; for ($i = 0; $i -lt [Windows.Media.VisualTreeHelper]::GetChildrenCount($v); $i++) { $q.Enqueue([Windows.Media.VisualTreeHelper]::GetChild($v, $i)) } }; [void]$script:tLines.Add("effetti: $($script:xe -join ', ')") }
+T-Case 'idem, nessun effetto' { X-Loop $heroTitleY $TyDP 0.0 -14.0 30; $script:xe = @(); $q = New-Object System.Collections.Queue; $q.Enqueue($win.Content); while ($q.Count) { $v = $q.Dequeue(); if ($v.Effect) { $script:xe += "$($v.Name)[$($v.Effect.GetType().Name) $([int]$v.ActualWidth)x$([int]$v.ActualHeight)]"; $v.Effect = $null }; for ($i = 0; $i -lt [Windows.Media.VisualTreeHelper]::GetChildrenCount($v); $i++) { $q.Enqueue([Windows.Media.VisualTreeHelper]::GetChild($v, $i)) } }; [void]$script:tLines.Add("effetti: $($script:xe -join ', ')") }
 $script:tSteps.Enqueue(@{ Wait = 0; Do = { [IO.File]::WriteAllText($tRes, (($script:tLines -join "`r`n") + "`r`nFINE`r`n"), (New-Object Text.UTF8Encoding $true)); Remove-FakeSteam; $script:skipCloseAsk = $true; $win.Close() } })
 Add-Type -AssemblyName PresentationFramework, WindowsBase
 $tTimer = New-Object Windows.Threading.DispatcherTimer

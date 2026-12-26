@@ -821,8 +821,8 @@ function New-CoverGrid($g, $w, $h, $radius) {
 function Select-Game($g, $noSave) {
     if (-not $g) { return }
     $script:selected = $g
-    if (Is-Installed $g) { $script:cfg.selectedId = $g.Id }
-    if (-not $noSave) { Save-Soon }
+    # solo una scelta dell'utente viene ricordata: quella automatica resta "l'ultimo giocato"
+    if (-not $noSave) { if (Is-Installed $g) { $script:cfg.selectedId = $g.Id }; Save-Soon }
     Update-Hero
     Update-HomeStats
     Render-Recent
@@ -1527,7 +1527,7 @@ function Remove-Manual($g) {
         $script:lib.manual = @(@($script:lib.manual) | Where-Object { $_ -and $_.Id -ne $gg.Id })
         if ($gg.PSObject.Properties['Extra']) { Write-Event 'Il gioco viene da una cartella extra: toglila nelle Impostazioni se non vuoi che torni' 'warn' }
         Save-Library; Rebuild-Library
-        if ($script:selected.Id -eq $gg.Id) { Sync-Selection; Select-Game $script:selected }
+        if ($script:selected.Id -eq $gg.Id) { Sync-Selection; Select-Game $script:selected $true }
         Close-Detail
         Render-Library; Render-Recent
         Toast 'Gioco rimosso' $gg.Name 'ok' 'ok'

@@ -578,9 +578,13 @@ $StellarXaml = @'
 
   <Grid x:Name="rootGrid" Margin="12">
     <Grid.RenderTransform><TranslateTransform x:Name="rootShift" Y="0"/></Grid.RenderTransform>
-    <Border x:Name="glow" CornerRadius="22" Background="#080611">
-      <Border.Effect><DropShadowEffect Color="#7A00FF" BlurRadius="26" ShadowDepth="0" Opacity="@GLOW@"/></Border.Effect>
-    </Border>
+    <!-- alone attorno alla finestra: tenuto in cache, altrimenti Windows ricalcola la sfocatura di tutta la finestra a ogni fotogramma di qualsiasi animazione -->
+    <Grid IsHitTestVisible="False">
+      <Grid.CacheMode><BitmapCache/></Grid.CacheMode>
+      <Border x:Name="glow" CornerRadius="22" Background="#080611">
+        <Border.Effect><DropShadowEffect Color="#7A00FF" BlurRadius="26" ShadowDepth="0" Opacity="@GLOW@"/></Border.Effect>
+      </Border>
+    </Grid>
     <Border x:Name="frame" CornerRadius="22" Background="#080611">
       <Grid x:Name="shell">
         <Grid.ColumnDefinitions>
