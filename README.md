@@ -8,11 +8,13 @@ Libreria giochi per Windows 10 e 11 (Steam, Epic, GOG, Xbox, EA, Ubisoft e gioch
 
 - **Home nuova**: titoli grandi che si alternano con dissolvenza e movimento, una riga di notizie vere sul tuo PC, immagine del gioco in evidenza. I titoli si disattivano in Impostazioni.
 - **AVVIA GIOCO**: apre una finestra con i giochi installati. Scegli il gioco, vedi le sue informazioni, poi **AVVIA OTTIMIZZATO** o **AVVIA NORMALE**. Finché non scegli non parte niente. Le ore si contano in tutti e due i casi.
-- **Libreria con solo giochi installati davvero**: Stellar controlla cartella ed eseguibile di ogni gioco. Chi viene disinstallato sparisce da solo, i doppioni tra negozi diventano una voce sola. Si aggiungono **EA** e **Ubisoft**. Il filtro "Da installare" della 3.5 non c'è più.
+- **Libreria sui giochi installati davvero**: Stellar controlla cartella ed eseguibile di ogni gioco. Chi viene disinstallato sparisce da solo, i doppioni tra negozi diventano una voce sola. Si aggiungono **EA** e **Ubisoft**.
+- **Da installare**: i giochi Steam acquistati e non installati restano in un filtro a parte, con il pulsante per installarli da Steam. Se sul PC non c'è nessun gioco, la Libreria lo dice e porta lì.
 - **Ricerca dei giochi più leggera**: vengono riletti solo i negozi cambiati e le copertine non si riscaricano a ogni avvio. Puoi scegliere tu la copertina di ogni gioco.
 - **Animazioni** leggere su barra laterale, pulsanti, copertine e finestre. L'avanzamento mostrato è quello vero.
 - **Tema nero e ciano** in Impostazioni. Il tema principale resta viola e nero.
-- **Meno memoria** quando Stellar è ridotto a icona, meno lavoro quando nessuno usa il PC.
+- **Touchpad, tastiera, mouse e audio protetti**: i loro programmi (Synaptics, Elan, Logitech, Razer, Realtek, Nahimic e altri) non vengono mai rallentati.
+- **Più leggero**: l'alone della finestra non viene più ricalcolato a ogni fotogramma, le copertine si caricano mentre scorri, la memoria si libera quando Stellar è ridotto a icona.
 
 ## Novità della 3.5
 
@@ -65,7 +67,7 @@ Lo stesso file contiene le novità (`news`) mostrate nella pagina Discord. Le mo
 
 ### Prove
 
-`tests\prova_motore.ps1` controlla il motore, `tests\prova_finestra.ps1` apre Stellar, visita le pagine e simula una partita. GitHub le esegue su Windows a ogni modifica.
+`tests\prova_motore.ps1` controlla il motore, `tests\prova_finestra.ps1` apre Stellar, visita le pagine e simula due partite, `tests\prova_consumo.ps1` misura il processore e `tests\prova_memoria.ps1` la memoria. GitHub le esegue su Windows a ogni modifica.
 
 ## File del programma
 

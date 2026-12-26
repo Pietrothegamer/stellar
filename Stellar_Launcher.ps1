@@ -443,13 +443,16 @@ $script:pool = [RunspaceFactory]::CreateRunspacePool(1, 6, $iss, $Host)
 $script:pool.CleanupInterval = [Threading.Timeout]::InfiniteTimeSpan   # chiuderli mentre la finestra lavora poteva bloccarla
 $script:pool.Open()
 
+# Ogni lavoro contemporaneo vuole il suo spazio di memoria: quelli senza fretta vanno al massimo due alla volta, gli altri aspettano il turno
+$LazyJobs = @('steamlocal', 'scan', 'hw', 'counters', 'snapshot', 'integrity', 'autobackup', 'upd', 'upd-man', 'online', 'widget')
+function Test-LazyFull { return (@($script:jobs | Where-Object { $_.H -and $LazyJobs -contains $_.Name }).Count -ge 2) }
 function Start-Bg($name, [scriptblock]$work, $argList, [scriptblock]$done) {
     try {
         $ps = [PowerShell]::Create()
         $ps.RunspacePool = $script:pool
         [void]$ps.AddScript("& {`n" + $work.ToString() + "`n} @args")
         foreach ($a in @($argList)) { [void]$ps.AddArgument($a) }
-        $h = $ps.BeginInvoke()
+        $h = $(if ($LazyJobs -contains $name -and (Test-LazyFull)) { $null } else { $ps.BeginInvoke() })
         [void]$script:jobs.Add(@{ Name = $name; PS = $ps; H = $h; Done = $done; Start = (Get-Date) })
         $script:pump.Start()
     } catch { Write-Log "Lavoro $name non avviato: $_" 'err' }
@@ -464,6 +467,7 @@ $script:pump.Add_Tick({
     $n = 0
     while ($n -lt 40 -and $script:EvQ.TryDequeue([ref]$ev)) { $n++; try { Add-LogEntry $ev } catch {} }
     foreach ($j in @($script:jobs)) {
+        if (-not $j.H) { if (-not (Test-LazyFull)) { $j.H = $j.PS.BeginInvoke() }; continue }
         if ($j.H.IsCompleted) {
             [void]$script:jobs.Remove($j)
             $res = $null
@@ -1255,7 +1259,7 @@ function Free-Memory($all) {
     $script:imgCache = @{}
     if ($all -and $script:page -ne 'Lib') { $script:artQueue.Clear(); $script:libQueue.Clear(); $wpGames.Children.Clear(); $script:libDirty = $true }
     if ($all -and $launchLayer.Visibility -ne 'Visible') { $wpLaunch.Children.Clear() }
-    [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
+    [GC]::Collect()   # senza aspettare i finalizzatori: farlo dal filo della finestra può bloccarla
     if ($all) { try { [void][Stellar.Native]::EmptyWorkingSet([Diagnostics.Process]::GetCurrentProcess().Handle) } catch {} }
 }
 
