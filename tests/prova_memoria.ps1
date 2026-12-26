@@ -1,12 +1,13 @@
 ﻿# Misura la memoria di Stellar a riposo e con tanti giochi. Uso: powershell -STA -File tests\prova_memoria.ps1 -Out cartella -Games 95
-param([string]$Out = (Join-Path $env:TEMP 'stellar_memoria'), [string]$Root = (Split-Path $PSScriptRoot), [int]$Games = 95)
+param([string]$Out = (Join-Path $env:TEMP 'stellar_memoria'), [string]$Root = (Split-Path $PSScriptRoot), [int]$Games = 95, [int]$Owned = 0)
 $tRoot = $Root
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $env:APPDATA = Join-Path $Out 'appdata'
 New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'StellarLauncher') | Out-Null
 $tRes = Join-Path $Out 'memoria.txt'
 . (Join-Path $PSScriptRoot 'finto_steam.ps1')
-[void](New-FakeSteam (Join-Path $Out 'steam') $Games)
+[void](New-FakeSteam (Join-Path $Out 'steam') $Games $Owned (Join-Path $env:APPDATA 'StellarLauncher\steam_names.json'))
+[IO.File]::WriteAllText((Join-Path $env:APPDATA 'StellarLauncher\settings.json'), '{ "steamLinked": true }')
 [IO.File]::WriteAllText($tRes, "incompleto`r`n")
 $script:tLines = New-Object System.Collections.ArrayList
 $script:tSteps = New-Object System.Collections.Queue
@@ -14,11 +15,13 @@ $script:tSteps = New-Object System.Collections.Queue
 function T-Read($name) {
     $p = [Diagnostics.Process]::GetCurrentProcess()
     $rs = 0; try { $rs = $script:pool.GetMaxRunspaces() - $script:pool.GetAvailableRunspaces() } catch {}
-    [void]$script:tLines.Add(("{0,-46} in uso {1,4:N0} MB   privati {2,4:N0} MB   oggetti {3,4:N0} MB   lavori {4}  giochi {5}" -f $name, ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), ([GC]::GetTotalMemory($false) / 1MB), $rs, @($script:Library).Count))
+    [void]$script:tLines.Add(("{0,-46} in uso {1,4:N0} MB   privati {2,4:N0} MB   oggetti {3,4:N0} MB   schede {6}  lavori {4}  giochi {5}" -f $name, ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), ([GC]::GetTotalMemory($false) / 1MB), $rs, @($script:Library).Count, $wpGames.Children.Count))
 }
 function T-Case($name, $wait, [scriptblock]$prep) { $script:tSteps.Enqueue(@{ Wait = 0; Do = $prep }); $script:tSteps.Enqueue(@{ Wait = $wait; Do = [scriptblock]::Create("T-Read '$name'") }) }
 T-Case 'Home, appena aperta' 12 { }
-T-Case 'Libreria con tutti i giochi' 6 { Show-Page 'Lib' }
+T-Case 'Libreria' 6 { Show-Page 'Lib' }
+T-Case 'Libreria, da installare' 6 { if ($Owned) { $script:cfg.filter = 'todo'; $script:tW = [Diagnostics.Stopwatch]::StartNew(); Render-Library; [void]$script:tLines.Add("pagina disegnata in $($script:tW.ElapsedMilliseconds) ms") } }
+T-Case 'Libreria, scorsa fino in fondo' 5 { for ($i = 0; $i -lt 12; $i++) { $svLib.ScrollToEnd(); $win.UpdateLayout(); [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{ }, 'Background') } }
 T-Case 'Prestazioni' 8 { Show-Page 'Perf' }
 T-Case 'Home, dopo il giro delle pagine' 4 { Show-Page 'Home' }
 T-Case 'Home, a riposo da 30 secondi' 30 { }

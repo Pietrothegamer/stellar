@@ -57,6 +57,7 @@ Check "misura questo processo ($([math]::Round($me[0].Cpu, 1))%)" ($me.Count -eq
 Check 'raggruppa per nome' (@(Group-ProcessLoad $rows).Count -le $rows.Count)
 $gr = Group-ProcessLoad @(@{ Id = 1; Name = 'mio'; Cpu = 1.0; Mb = 1; Sess = 2 }, @{ Id = 2; Name = 'servizio'; Cpu = 1.0; Mb = 1; Sess = 0 }) 2
 Check 'i servizi di Windows sono riconosciuti' (@($gr | Where-Object { $_.User }).Count -eq 1 -and @($gr | Where-Object { -not $_.User })[0].Name -eq 'servizio')
+Check 'touchpad, tastiera e audio nella lista protetta' (@('SynTPEnh', 'ETDCtrl', 'LGHUB', 'Razer Synapse Service', 'RtkAudUService64', 'NahimicService' | Where-Object { $Protected -notcontains $_ }).Count -eq 0)
 Check 'Defender e grafica Intel nella lista protetta' (@('mpdefendercoreservice', 'msmpeng', 'securityhealthsystray', 'igfxhk', 'igfxcuiservice' | Where-Object { $Protected -notcontains $_ }).Count -eq 0)
 if ($env:OS -eq 'Windows_NT') {
     $gs = @{}; $t.Restart(); $g1 = Read-WindowsGpu $gs; Start-Sleep -Milliseconds 300; $g2 = Read-WindowsGpu $gs
@@ -175,10 +176,18 @@ Check 'installato due volte: lo segnalo' ($tw.Count -eq 2 -and $tw['steam:2'][0]
 $e0 = Build-Library @() @()
 Check 'libreria vuota senza Battlefield 6 finto' ($(@($e0).Count) -eq 0)
 
+'Giochi acquistati e non installati'
+$det = @{ '730' = @{ name = 'Uno'; type = 'game' }; '440' = @{ name = 'Colonna sonora'; type = 'music' }; '570' = @{ name = 'Due'; type = 'game' } }
+$ap = @{ '730' = @{ Playtime = 90; LastPlayed = 0 }; '440' = @{ Playtime = 0; LastPlayed = 0 }; '570' = @{ Playtime = 0; LastPlayed = 0 }; '220' = @{ Playtime = 0; LastPlayed = 0 } }
+$o = Get-OwnedList $ap $det @([pscustomobject]@{ Id = 'steam:570' })
+Check 'elenco: solo giochi, senza quelli già installati' (@($o.List).Count -eq 1 -and $o.List[0].Id -eq 'steam:730' -and $o.List[0].Installed -eq $false -and (@($o.Todo) -join ',') -eq '220')
+$script:lib = @{ scanned = @(); manual = @(); owned = @($o.List); sigs = @{}; scannedAt = '' }; Save-Library
+Check 'elenco conservato e fuori dai giochi installati' (@((Load-LibraryFile).owned).Count -eq 1 -and @((Load-LibraryFile).owned)[0].Installed -eq $false -and $(@(Build-Library @() @()).Count) -eq 0)
+
 'Temi e impostazioni vecchie'
 Check 'colori del tema' ((Convert-SkinColor '#080611' $Themes.ciano) -eq '#05090C' -and (Convert-SkinColor '#B3080611' $Themes.ciano) -eq '#B305090C' -and (Convert-SkinColor '#080611' $Themes.viola) -eq '#080611')
 $script:cfg = Load-Config; $script:cfg.filter = 'todo'; $script:cfg.covers['steam:1'] = 'x.jpg'; Save-Config; $k = Load-Config
-Check 'filtro tolto riportato a Tutti, copertine scelte conservate' ($k.filter -eq 'all' -and $k.covers['steam:1'] -eq 'x.jpg')
+Check 'la Libreria si riapre sui giochi installati, copertine scelte conservate' ($k.filter -eq 'all' -and $k.covers['steam:1'] -eq 'x.jpg')
 
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 ''

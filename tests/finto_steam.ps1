@@ -12,11 +12,21 @@ function New-FakeImage($file, $w, $h, $text, $seed) {
     if ($text) { $g.DrawString($text, (New-Object Drawing.Font 'Arial', ([single]($w / 13)), ([Drawing.FontStyle]::Bold)), [Drawing.Brushes]::White, (New-Object Drawing.RectangleF 20, ($h * 0.7), ($w - 40), ($h * 0.3))) }
     $b.Save($file, [Drawing.Imaging.ImageFormat]::Jpeg); $g.Dispose(); $b.Dispose()
 }
-function New-FakeSteam($sr, $n) {
+# $owned: giochi acquistati e mai installati (uno su tre ha solo l'immagine orizzontale); $names è il file con i nomi già scaricati
+function New-FakeSteam($sr, $n, $owned, $names) {
     $sa = Join-Path $sr 'steamapps'
     New-Item -ItemType Directory -Force -Path (Join-Path $sr 'config'), (Join-Path $sr 'userdata\12345\config'), (Join-Path $sa 'common') | Out-Null
     [IO.File]::WriteAllText((Join-Path $sr 'config\loginusers.vdf'), '"users" { "76561197960278073" { "PersonaName" "Prova" "MostRecent" "1" } }')
-    [IO.File]::WriteAllText((Join-Path $sr 'userdata\12345\config\localconfig.vdf'), '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "9002" { "Playtime" "90" } } } } } }')
+    $apps = '"9002" { "Playtime" "90" }'; $det = @{}
+    for ($i = 0; $i -lt [int]$owned; $i++) {
+        $id = [string](20000 + $i); $nm = "Gioco acquistato $($i + 1)"; $c = Join-Path $sr "appcache\librarycache\$id"
+        New-Item -ItemType Directory -Force -Path $c | Out-Null
+        if ($i % 3) { New-FakeImage (Join-Path $c 'library_600x900.jpg') 600 900 $nm $i } else { New-FakeImage (Join-Path $c 'header.jpg') 460 215 $nm $i }
+        $apps += " `"$id`" { `"Playtime`" `"$($i * 7)`" `"LastPlayed`" `"$(if ($i) { 1700000000 + $i * 9000 } else { 0 })`" }"
+        $det[$id] = @{ name = $nm; type = 'game'; desc = ''; at = (Get-Date).ToUniversalTime().ToString('o') }
+    }
+    if ($names) { [IO.File]::WriteAllText($names, (ConvertTo-Json $det -Depth 3)) }
+    [IO.File]::WriteAllText((Join-Path $sr 'userdata\12345\config\localconfig.vdf'), ('"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { ' + $apps + ' } } } } }'))
     for ($i = 0; $i -lt $n; $i++) {
         $id = $(if ($i -eq 0) { '2807960' } else { [string](9000 + $i) }); $nm = $(if ($i -lt $FakeNames.Count) { $FakeNames[$i] } else { "Gioco numero $i" })
         $d = Join-Path $sa "common\$nm"; $c = Join-Path $sr "appcache\librarycache\$id"

@@ -75,7 +75,18 @@ $Protected = @('explorer', 'dwm', 'csrss', 'winlogon', 'wininit', 'lsass', 'serv
                'mpdefendercoreservice', 'mpcmdrun', 'smartscreen', 'securityhealthsystray', 'sgrmbroker', 'lsaiso', 'wudfhost', 'dllhost',
                'searchindexer', 'searchapp', 'searchprotocolhost', 'searchfilterhost', 'textinputhost', 'applicationframehost', 'lockapp',
                'logonui', 'userinit', 'unsecapp', 'wmiprvse', 'dashost', 'tiworker', 'trustedinstaller', 'wuauclt', 'mousocoreworker',
-               'memory compression', 'secure system', 'igfxem', 'igfxhk', 'igfxtray', 'igfxcuiservice')
+               'memory compression', 'secure system', 'igfxem', 'igfxhk', 'igfxtray', 'igfxcuiservice') + @(
+               # touchpad: Synaptics, Elan, Alps, Asus
+               'syntpenh', 'syntphelper', 'syntpenhservice', 'syntplpr', 'etdctrl', 'etdctrlhelper', 'etdservice', 'etdtouch', 'etdgesture',
+               'apoint', 'apntex', 'apmsgfwd', 'hidfind', 'hidmonitorsvc', 'asustpcenter', 'asustploader', 'asustphelper', 'asusptpservice',
+               # tastiera, mouse e tasti funzione: Logitech, Razer, Corsair, SteelSeries, Lenovo, HP
+               'lcore', 'lghub', 'lghub_agent', 'lghub_system_tray', 'lghub_updater', 'logioptions', 'logioptionsmgr', 'logioptionsplus', 'logioptionsplus_agent',
+               'razer synapse service', 'razer synapse service process', 'rzsdkservice', 'razercentralservice', 'razer synapse 3', 'razerappengine', 'icue', 'corsair.service',
+               'steelseriesengine', 'steelseriesgg', 'tposd', 'tphkload', 'tphkmgr', 'tpnumlkd', 'shtctky', 'hotkeyserviceuwp', 'lenovoutilityservice',
+               # audio: Realtek, Nahimic, Waves, Dolby, Conexant, Sonar, Voicemeeter
+               'rtkngui64', 'ravcpl64', 'ravbg64', 'rthdvcpl', 'rtkauduservice64', 'rtkaudioservice64', 'rtkbtmanserv', 'nahimicservice', 'nahimicsvc32', 'nahimicsvc64', 'nahimic3',
+               'wavessvc64', 'wavessyssvc64', 'maxxaudiopro', 'dolbydax2api', 'dolbydax2desktopui', 'dax3api', 'cxaudmsg64', 'cxutilsvc', 'smartaudio3', 'sa3',
+               'steelseriessonar', 'voicemeeter', 'voicemeeterpro', 'voicemeeter8')
 $AntiCheat = @('easyanticheat', 'easyanticheat_eos', 'beservice', 'bedaisy', 'vgc', 'vgtray', 'javelin', 'faceit', 'eac_launcher')
 
 $BuiltIn = [pscustomobject]@{ Id = 'steam:2807960'; Name = 'Battlefield 6'; Source = 'Steam'
@@ -305,7 +316,7 @@ function Load-Config {
     if (-not ($cfg.gameProfiles -is [hashtable])) { $cfg.gameProfiles = @{} }
     if (-not ($cfg.covers -is [hashtable])) { $cfg.covers = @{} }
     $cfg.covers.Remove('')
-    if ($cfg.filter -in @('todo', 'inst')) { $cfg.filter = 'all' }   # filtri della 3.5 iniziale: ora la libreria contiene solo giochi installati
+    if ($cfg.filter -in @('todo', 'inst')) { $cfg.filter = 'all' }   # la Libreria si apre sempre sui giochi installati
     return $cfg
 }
 function Save-Config { [void](Write-Json $SettingsFile $script:cfg 6) }
@@ -640,18 +651,19 @@ function Invoke-LibraryScan($extraDirs, $old, $sigs, $force, $SP) {
 }
 
 function Load-LibraryFile {
-    $r = @{ scanned = @(); manual = @(); sigs = @{}; scannedAt = '' }
+    $r = @{ scanned = @(); manual = @(); owned = @(); sigs = @{}; scannedAt = '' }
     $j = Read-Json $LibFile
     if ($j) {
         $r.scanned = @(@($j.scanned) | Where-Object { $_ -and $_.Id })
         $r.manual  = @(@($j.manual)  | Where-Object { $_ -and $_.Id })
+        $r.owned   = @(@($j.owned)   | Where-Object { $_ -and $_.Id -and $_.Name })
         if ($j.sigs) { $r.sigs = ConvertTo-Hash $j.sigs }
         if ($j.scannedAt) { $r.scannedAt = [string]$j.scannedAt }
     }
     return $r
 }
 function Save-Library {
-    [void](Write-Json $LibFile @{ scanned = @($script:lib.scanned); manual = @($script:lib.manual)
+    [void](Write-Json $LibFile @{ scanned = @($script:lib.scanned); manual = @($script:lib.manual); owned = @($script:lib.owned)
                                   sigs = $script:lib.sigs; scannedAt = $script:lib.scannedAt } 5)
 }
 # Unisce le fonti senza doppioni: stesso Id, stessa cartella vista da due negozi, gioco manuale dentro la cartella di un gioco trovato
@@ -689,6 +701,35 @@ function Get-TwinStores($library) {
 
 # ---------------------------------------------------------------- Dati di Steam sul PC
 # Ore giocate e ultima partita secondo Steam
+# Giochi del tuo account che Steam conosce su questo PC, anche se non installati e mai avviati
+function Get-SteamKnownIds($root, $acc) {
+    $ids = @{}
+    foreach ($d in @(Get-ChildItem (Join-Path $root "userdata/$acc") -Directory -ErrorAction SilentlyContinue)) { if ($d.Name -match '^\d{2,}$') { $ids[$d.Name] = $true } }
+    # le immagini della libreria sono comuni a tutti gli account del PC: le uso solo se ce n'è uno
+    $lu = Join-Path $root 'config/loginusers.vdf'
+    $n = 0; if (Test-Path $lu) { $n = [regex]::Matches([IO.File]::ReadAllText($lu), '"\d{17}"\s*\{').Count }
+    if ($n -eq 1) {
+        foreach ($i in @(Get-ChildItem (Join-Path $root 'appcache/librarycache') -ErrorAction SilentlyContinue)) {
+            if ($i.PSIsContainer) { if ($i.Name -match '^\d{2,}$') { $ids[$i.Name] = $true } }
+            elseif ($i.Name -match '^(\d{2,})_library') { $ids[$Matches[1]] = $true }
+        }
+    }
+    return @($ids.Keys)
+}
+# Dai dati già scaricati ricava i giochi non installati e gli identificativi ancora da controllare
+function Get-OwnedList($apps, $details, $scanned) {
+    $inst = @{}; foreach ($g in @($scanned)) { if ($g) { $inst[$g.Id] = $true } }
+    $list = New-Object System.Collections.Generic.List[object]; $todo = New-Object System.Collections.Generic.List[string]
+    # prima i giochi più giocati, poi gli altri
+    foreach ($id in @($apps.Keys | Sort-Object { -[int]$apps[$_].Playtime }, { [long]$_ })) {
+        if ($inst.ContainsKey("steam:$id")) { continue }
+        if (-not $details.ContainsKey($id)) { $todo.Add($id); continue }
+        $d = $details[$id]
+        if ($d.type -ne 'game' -or -not $d.name) { continue }
+        $list.Add([pscustomobject]@{ Id = "steam:$id"; Name = $d.name; Source = 'Steam'; Launch = "steam://rungameid/$id"; Process = ''; Dir = ''; Installed = $false })
+    }
+    return @{ List = $list.ToArray(); Todo = $todo.ToArray() }
+}
 function Read-SteamLocal {
     $out = @{}
     $root = Get-SteamRoot
@@ -697,6 +738,8 @@ function Read-SteamLocal {
     if (-not $u) { return $out }
     try {
         $acc = [string](([uint64]$u.Id) - [uint64]76561197960265728)
+        # giochi acquistati ma mai avviati qui: Steam non li scrive nelle ore, però ne tiene la cartella o le immagini
+        foreach ($k in (Get-SteamKnownIds $root $acc)) { $out[$k] = @{ Playtime = 0; LastPlayed = [long]0 } }
         $f = Join-Path $root "userdata/$acc/config/localconfig.vdf"
         if (-not (Test-Path $f)) { return $out }
         $d = [Stellar.Vdf]::Parse([IO.File]::ReadAllText($f))
@@ -745,7 +788,7 @@ function Load-Names {
     return $h
 }
 # Dati di un gioco dal negozio Steam (nome, tipo, descrizione, immagini) + immagini salvate in cache
-function Get-SteamStoreDetails($id, $imgDir) {
+function Get-SteamStoreDetails($id, $imgDir, $light) {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $r = Invoke-RestMethod -Uri "https://store.steampowered.com/api/appdetails?appids=$id&l=italian" -TimeoutSec 8 -ErrorAction Stop
@@ -758,6 +801,7 @@ function Get-SteamStoreDetails($id, $imgDir) {
             if ($imgDir) {
                 if (-not (Test-Path $imgDir)) { New-Item -ItemType Directory -Force -Path $imgDir | Out-Null }
                 foreach ($pair in @(@('header', "${id}_header.jpg"), @('bg', "${id}_bg.jpg"))) {
+                    if ($light -and $pair[0] -eq 'bg') { continue }   # giochi da installare: basta la copertina
                     $u = $d[$pair[0]]
                     if ($u) {
                         $dest = Join-Path $imgDir $pair[1]
@@ -775,11 +819,11 @@ function Get-SteamStoreDetails($id, $imgDir) {
         return @{ name = ''; type = 'none'; header = ''; bg = ''; desc = ''; at = (Get-Date).ToUniversalTime().ToString('o') }
     } catch { return $null }
 }
-function Get-SteamDetailsBatch($ids, $imgDir, $max) {
+function Get-SteamDetailsBatch($ids, $imgDir, $max, $light) {
     $out = @{}; $n = 0; $offline = $false
     foreach ($id in @($ids)) {
         if ($n -ge $max) { break }
-        $d = Get-SteamStoreDetails $id $imgDir
+        $d = Get-SteamStoreDetails $id $imgDir (@($light) -contains $id)
         if ($null -eq $d) { $offline = $true; break }
         $out[[string]$id] = $d; $n++
     }

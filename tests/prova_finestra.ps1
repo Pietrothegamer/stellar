@@ -15,7 +15,7 @@ Add-Type -TypeDefinition 'public class H { public static void Main() { var t = S
 $tHog = $null
 # Steam finto con 9 giochi installati e uno mai finito di scaricare; due giochi a mano, di cui uno senza più il file
 . (Join-Path $PSScriptRoot 'finto_steam.ps1')
-$tSteam = New-FakeSteam (Join-Path $Out 'steam') 9
+$tSteam = New-FakeSteam (Join-Path $Out 'steam') 9 133 (Join-Path $tData 'steam_names.json')
 $tExe = Join-Path $tGame 'giocofinto.exe'
 $tNow = (Get-Date).ToUniversalTime()
 [IO.File]::WriteAllText((Join-Path $tData 'settings.json'), (ConvertTo-Json @{ opt = @{ close = $false; ram = $false; dvr = $false; power = $false }; profile = 'custom'; theme = $Theme; minimizeOnGame = $false; favs = @('steam:9003', 'steam:9005'); steamLinked = $true } -Depth 5))
@@ -121,6 +121,19 @@ T-Add 8 {
 T-Add 1 { Apply-WindowMode 'compact'; Show-Page 'Home' }
 T-Add 2 { T-Shot '13_compatta_home'; Show-Page 'Perf' }
 T-Add 3 { T-Check 'la barra laterale entra nella finestra compatta' ($navPanel.ActualHeight + $profileBox.ActualHeight -le $sideBody.ActualHeight); T-Shot '13_compatta' }
+# PC senza giochi installati ma con 133 giochi Steam acquistati
+T-Add 1 { Apply-WindowMode 'normal'; $script:lib.scanned = @(); $script:lib.manual = @(); Rebuild-Library; Sync-Selection; $script:cfg.filter = 'all'; Show-Page 'Lib'; Render-Library }
+T-Add 2 { T-Shot '14_vuota'; $script:tBtn = @($wpGames.Children[0].Children | Where-Object { $_ -is [Windows.Controls.StackPanel] })[0].Children[0]
+    T-Check "nessun installato: messaggio e pulsante '$($script:tBtn.Content)'" ($wpGames.Children.Count -eq 1 -and $script:tBtn.Content -eq 'Vedi i giochi da installare')
+    $w = @($wpFilters.Children[0].TranslatePoint((New-Object Windows.Point 0, 0), $pgLib).Y, $btnSteamLink.TranslatePoint((New-Object Windows.Point 0, 0), $pgLib).Y, $sName.TranslatePoint((New-Object Windows.Point 0, 0), $pgLib).Y)
+    T-Check 'barra in alto su una riga sola' ([math]::Abs($w[1] - $w[2]) -lt 2 -and $w[0] -gt $w[1] -and $btnSteamLink.TranslatePoint((New-Object Windows.Point $btnSteamLink.ActualWidth, 0), $pgLib).X -le $pgLib.ActualWidth + 1)
+    T-Click $script:tBtn }
+T-Add 3 { T-Check "da installare: 133 giochi, schede create poche alla volta ($($wpGames.Children.Count))" ($script:cfg.filter -eq 'todo' -and @($script:Owned).Count -eq 133 -and $script:libShown -eq 133 -and $wpGames.Children.Count -lt 80); T-Shot '14_da_installare'
+    for ($i = 0; $i -lt 12; $i++) { $svLib.ScrollToEnd(); $win.UpdateLayout(); [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{ }, 'Background') }
+    T-Check "scorrendo compaiono tutti ($($wpGames.Children.Count))" ($wpGames.Children.Count -eq 133); Open-Detail $script:Owned[0] }
+T-Add 2 { T-Check 'dettaglio: si installa, non si avvia' ($btnDInstall.Visibility -eq 'Visible' -and $btnDStart.Visibility -ne 'Visible' -and $btnDPlain.Visibility -ne 'Visible'); T-Shot '14_dettaglio_da_installare'
+    Close-Detail; Start-Game $script:Owned[0] $false; T-Check 'un gioco non installato non parte' ($script:state -eq 'ready'); Open-Launch $null }
+T-Add 2 { T-Check 'AVVIA GIOCO: solo installati, quindi vuota' ($wpLaunch.Children.Count -eq 0 -and $launchEmpty.Visibility -eq 'Visible'); T-Shot '14_scelta_vuota'; Close-Launch }
 T-Add 1 {
     $f = New-ErrorReport $AppVersion @($env:USERNAME, $env:COMPUTERNAME)
     T-Check 'rapporto errori senza nome utente' (-not ([IO.File]::ReadAllText($f)).Contains($env:USERPROFILE))

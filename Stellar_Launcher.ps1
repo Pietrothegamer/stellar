@@ -108,6 +108,8 @@ $script:t0         = Get-Date
 $script:prioDone   = $false
 $script:lastCheckpoint = Get-Date
 $script:steamApps  = @{}
+$script:Owned      = @()      # giochi Steam acquistati e non installati
+$script:ownedLeft  = 0; $script:ownedTell = $false; $script:ownedWait = $false
 $script:gone       = @{}          # giochi salvati ma non più sul disco (Id): non compaiono da nessuna parte
 $script:twins      = @{}
 $script:lastScan   = [datetime]::MinValue
@@ -160,7 +162,7 @@ $script:svcState   = $null
 $script:stats      = @{ total = 0.0; games = @{}; last = @{} }
 $script:sessions   = New-Object System.Collections.ArrayList
 $script:Library    = @()
-$script:lib        = @{ scanned = @(); manual = @(); sigs = @{}; scannedAt = '' }
+$script:lib        = @{ scanned = @(); manual = @(); owned = @(); sigs = @{}; scannedAt = '' }
 $script:opened     = $false
 $script:skipCloseAsk = $false
 $script:noSaveOnClose = $false
@@ -417,7 +419,7 @@ function Render-NotifPanel {
 # ---------------------------------------------------------------- Lavori in background (la finestra non si blocca mai)
 $CoreFunctions = @('Write-Log', 'Write-Event', 'ConvertTo-Hash', 'Read-Json', 'Write-Json', 'Get-RegValue', 'Set-RegDword',
     'Get-SteamRoot', 'Get-SteamUser', 'Get-SteamLibDirs', 'Get-SteamGames', 'Get-EpicGames', 'Get-GogGames', 'Get-XboxGames', 'Get-EaGames', 'Get-UbisoftGames', 'Get-ExtraDirGames',
-    'Find-GameExe', 'Test-NetPath', 'Test-GameInstalled', 'Get-StoreSignature', 'Invoke-LibraryScan', 'Read-SteamLocal', 'Get-SteamArtIndex', 'Get-SteamStoreDetails', 'Get-SteamDetailsBatch',
+    'Find-GameExe', 'Test-NetPath', 'Test-GameInstalled', 'Get-StoreSignature', 'Invoke-LibraryScan', 'Read-SteamLocal', 'Get-SteamKnownIds', 'Get-SteamArtIndex', 'Get-SteamStoreDetails', 'Get-SteamDetailsBatch',
     'Get-ActivePlan', 'Get-PlanList', 'Find-PerfPlan', 'Invoke-Optimize', 'Invoke-TrimRam', 'Get-NvidiaSmi', 'Read-NvidiaGpu', 'Read-WindowsGpu',
     'Get-StaticHwInfo', 'Get-GameServicesState', 'Get-TopProcesses', 'Invoke-CleanFolder', 'Test-PingHost', 'Get-Gateway',
     'Get-RemoteManifest', 'Get-FileSha256', 'Test-UpdateFile', 'Invoke-DownloadUpdate', 'Expand-DownloadUpdate',
@@ -435,7 +437,10 @@ foreach ($vn in @('EvQ', 'LogFile', 'DataDir', 'CacheDir', 'ImgCacheDir', 'AppDi
     $val = $(if ($vn -eq 'EvQ') { $script:EvQ } else { Get-Variable -Name $vn -ValueOnly })
     $iss.Variables.Add((New-Object Management.Automation.Runspaces.SessionStateVariableEntry($vn, $val, '')))
 }
+# i lavori in background non stampano niente a schermo: senza le tabelle di formattazione ogni spazio di lavoro pesa molto meno
+$iss.Formats.Clear()
 $script:pool = [RunspaceFactory]::CreateRunspacePool(1, 6, $iss, $Host)
+$script:pool.CleanupInterval = [TimeSpan]::FromSeconds(45)   # quelli fermi si chiudono e la memoria torna libera
 $script:pool.Open()
 
 function Start-Bg($name, [scriptblock]$work, $argList, [scriptblock]$done) {
@@ -662,8 +667,8 @@ function Set-State($s) {
 }
 
 # ---------------------------------------------------------------- Giochi: informazioni, copertine
-# In libreria entrano solo giochi installati: l'unico che non lo è è il segnaposto usato quando la libreria è vuota
-function Is-Installed($g) { return ($g -and $g.Id -ne $NoGame.Id) }
+# $Library contiene solo giochi installati; quelli acquistati e non installati stanno in $Owned e si vedono solo con il filtro "Da installare"
+function Is-Installed($g) { return ($g -and $g.Id -ne $NoGame.Id -and -not ($g.PSObject.Properties['Installed'] -and $g.Installed -eq $false)) }
 function Get-SteamAppId($g) { if ($g -and ([string]$g.Id) -like 'steam:*') { return ([string]$g.Id).Substring(6) }; return $null }
 function Find-Game($id) { foreach ($g in $script:Library) { if ($g.Id -eq $id) { return $g } }; return $null }
 function Get-GameInfo($g) {
@@ -687,12 +692,12 @@ function Update-SessionIndex {
     foreach ($s in $script:sessions) { if ($s.id) { if ($script:sessCount.ContainsKey($s.id)) { $script:sessCount[$s.id]++ } else { $script:sessCount[$s.id] = 1 } } }
 }
 function Get-GameDesc($g) {
-    if (-not (Is-Installed $g)) { return 'Installa un gioco oppure aggiungi un file .exe dalla Libreria: comparirà qui.' }
+    if (-not $g -or $g.Id -eq $NoGame.Id) { return 'Installa un gioco oppure aggiungi un file .exe dalla Libreria: comparirà qui.' }
     if ($g.Id -eq $BuiltIn.Id) { return $BuiltInDesc }
     $id = Get-SteamAppId $g
     if ($id -and $script:details.ContainsKey($id) -and $script:details[$id].desc) { return $script:details[$id].desc }
     $what = switch ($g.Source) { 'Manuale' { 'Gioco aggiunto a mano' } default { "Gioco $($g.Source)" } }
-    return $what + ' installato su questo PC.'
+    return $what + $(if (Is-Installed $g) { ' installato su questo PC.' } else { ' del tuo account, non installato su questo PC.' })
 }
 # Copertina scelta a mano (vale per qualsiasi negozio)
 function Get-CustomCover($g) {
@@ -762,14 +767,17 @@ function Add-CoverLayers($grid, $bmp, $kind, $radius) {
         [void]$grid.Children.Insert(1, $cv)
         return
     }
-    # immagine orizzontale: sfondo sfumato + immagine intera al centro
+    # immagine orizzontale intera al centro; dietro gli stessi colori sfocati (l'immagine ridotta a pochi punti e ingrandita: niente scritte doppie, niente RAM)
     $bg = New-Object Windows.Controls.Border
     $bg.CornerRadius = $radius
-    $ib = New-Object Windows.Media.ImageBrush -ArgumentList $bmp; $ib.Stretch = 'UniformToFill'
-    $bg.Background = $ib; $bg.Opacity = 0.45
+    $tiny = New-Object Windows.Media.Imaging.TransformedBitmap $bmp, (New-Object Windows.Media.ScaleTransform (7.0 / $bmp.PixelWidth), (4.0 / $bmp.PixelHeight))
+    $tiny.Freeze()
+    $ib = New-Object Windows.Media.ImageBrush -ArgumentList $tiny; $ib.Stretch = 'Fill'
+    [Windows.Media.RenderOptions]::SetBitmapScalingMode($bg, 'HighQuality')
+    $bg.Background = $ib
     [void]$grid.Children.Insert(1, $bg)
     $dk = New-Object Windows.Controls.Border
-    $dk.CornerRadius = $radius; $dk.Background = Brush '#9909060F'
+    $dk.CornerRadius = $radius; $dk.Background = Brush '#4009060F'
     [void]$grid.Children.Insert(2, $dk)
     $im = New-Object Windows.Controls.Image
     $im.Source = $bmp; $im.Stretch = 'Uniform'; $im.VerticalAlignment = 'Center'
@@ -1245,7 +1253,7 @@ $idleTimer.Add_Tick({
 # Restituisce a Windows la memoria che non serve: finestra ridotta a icona o gioco in corso
 function Free-Memory($all) {
     $script:imgCache = @{}
-    if ($all -and $script:page -ne 'Lib') { $script:artQueue.Clear(); $wpGames.Children.Clear(); $script:libDirty = $true }
+    if ($all -and $script:page -ne 'Lib') { $script:artQueue.Clear(); $script:libQueue.Clear(); $wpGames.Children.Clear(); $script:libDirty = $true }
     if ($all -and $launchLayer.Visibility -ne 'Visible') { $wpLaunch.Children.Clear() }
     [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
     if ($all) { try { [void][Stellar.Native]::EmptyWorkingSet([Diagnostics.Process]::GetCurrentProcess().Handle) } catch {} }
@@ -1256,6 +1264,8 @@ function Rebuild-Library {
     $ok = { param($l) @(@($l) | Where-Object { $_ -and -not $script:gone.ContainsKey([string]$_.Id) }) }
     $script:Library = Build-Library (& $ok $script:lib.scanned) (& $ok $script:lib.manual)
     $script:twins = Get-TwinStores $script:Library
+    $ids = @{}; foreach ($g in $script:Library) { $ids[[string]$g.Id] = $true }
+    $script:Owned = @(@($script:lib.owned) | Where-Object { $_ -and -not $ids.ContainsKey([string]$_.Id) })
     $script:libDirty = $true
 }
 # In evidenza il gioco scelto dall'utente; se non c'è (o è stato disinstallato) l'ultimo giocato, altrimenti il primo
@@ -1273,6 +1283,7 @@ function New-LibItem($g) {
 }
 function Render-Library {
     $script:libDirty = $false
+    $shown = $(if ($script:libEnter) { 0 } else { $wpGames.Children.Count })   # aggiornando la pagina non perdo il punto in cui ero
     $wpGames.Children.Clear()
     $script:artQueue.Clear()
     $q = $txtSearch.Text.Trim()
@@ -1283,9 +1294,11 @@ function Render-Library {
         $c[0].Visibility = $(if ($has) { 'Visible' } else { 'Collapsed' })
         if (-not $has -and $script:cfg.filter -eq $c[1]) { $script:cfg.filter = 'all' }
     }
+    # "Da installare" resta sempre a disposizione: porta ai giochi Steam o, se manca il collegamento, spiega come averli
     $f = [string]$script:cfg.filter
-    $items = @($script:Library | Where-Object { -not $q -or $_.Name.IndexOf($q, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { New-LibItem $_ } | Where-Object {
-        $x = $_; switch ($f) { 'fav' { $x.Fav } 'recent' { $x.Last -ne [datetime]::MinValue } 'all' { $true } default { $x.G.Source -eq $f } }
+    $src = $(if ($f -eq 'todo') { $script:Owned } else { $script:Library })
+    $items = @($src | Where-Object { -not $q -or $_.Name.IndexOf($q, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { New-LibItem $_ } | Where-Object {
+        $x = $_; switch ($f) { 'fav' { $x.Fav } 'recent' { $x.Last -ne [datetime]::MinValue } 'all' { $true } 'todo' { $true } default { $x.G.Source -eq $f } }
     })
     $order = switch ([string]$script:cfg.sort) {
         'recent' { @{ Expression = 'Last'; Descending = $true } }
@@ -1294,7 +1307,7 @@ function Render-Library {
     }
     if ($f -eq 'recent' -and $script:cfg.sort -eq 'name') { $order = @{ Expression = 'Last'; Descending = $true } }
     $items = @($items | Sort-Object -Property $order, @{ Expression = 'Name'; Descending = $false })
-    $script:libPos = 0
+    $script:libPos = 0; $script:libQueue.Clear()
     # vista principale: prima i recenti e i preferiti, poi tutti in ordine alfabetico
     if ($f -eq 'all' -and -not $q -and $script:cfg.sort -eq 'name' -and $items.Count -ge 5) {
         $rec = @($items | Where-Object { $_.Last -ne [datetime]::MinValue } | Sort-Object Last -Descending | Select-Object -First 6)
@@ -1303,38 +1316,80 @@ function Render-Library {
         if ($fav.Count) { Add-LibSection 'Preferiti' $fav }
         Add-LibSection $(if ($rec.Count + $fav.Count) { 'Tutti i giochi' } else { '' }) $items
     } else { Add-LibSection '' $items }
-    if ($items.Count -eq 0) {
-        $msg = $(if ($q) { "Nessun gioco installato si chiama ""$q""." } elseif ($f -eq 'fav') { 'Nessun preferito. Apri un gioco e premi Aggiungi ai preferiti.' } elseif ($f -eq 'recent') { 'Nessuna partita ancora. I giochi che avvii compaiono qui.' }
-                 elseif ($script:scanning) { 'Cerco i giochi installati...' } else { 'Nessun gioco installato trovato. Installane uno, poi premi Aggiorna, oppure aggiungi un file .exe.' })
-        $t = New-Text $msg 14 '#AFA3C7'
-        $t.Margin = '4,20,0,0'
-        [void]$wpGames.Children.Add($t)
-    }
+    if ($items.Count -eq 0) { Show-LibEmpty $q $f }
+    Add-LibMore ([math]::Max(30, $shown))
     $script:libEnter = $false
     $script:libShown = $items.Count
     Update-LibInfo
-    foreach ($fb in @($fAll, $fFav, $fRecent) + @($chips | ForEach-Object { $_[0] })) { Set-Chip $fb ($fb.Tag -eq $f) }
+    foreach ($fb in @($fAll, $fTodo, $fFav, $fRecent) + @($chips | ForEach-Object { $_[0] })) { Set-Chip $fb ($fb.Tag -eq $f) }
     foreach ($sb in @($sName, $sHours, $sRecent)) { Set-Chip $sb ($sb.Tag -eq $script:cfg.sort) }
     foreach ($vb in @($vGrid, $vList)) { Set-Chip $vb ($vb.Tag -eq $script:cfg.view) }
     $lblSearchHint.Visibility = $(if ($txtSearch.Text) { 'Collapsed' } else { 'Visible' })
 }
+$script:libQueue = New-Object System.Collections.Queue
 function Add-LibSection($title, $items) {
-    if ($title) {
-        $h = New-Text $title 17 '#FFFFFF' 'SemiBold'
-        $h.FontFamily = $win.Resources['Disp']; $h.Margin = '2,4,0,12'; $h.Width = [math]::Max(600, $svLib.ActualWidth - 40)
-        [void]$wpGames.Children.Add($h)
-    }
-    foreach ($it in $items) {
+    if ($title) { $script:libQueue.Enqueue($title) }
+    foreach ($it in $items) { $script:libQueue.Enqueue($it) }
+}
+# Le schede si creano un po' alla volta, mentre si scorre: con centinaia di giochi la pagina si apre subito e usa meno RAM
+function Add-LibMore($n) {
+    while ($n -gt 0 -and $script:libQueue.Count) {
+        $it = $script:libQueue.Dequeue()
+        if ($it -is [string]) {
+            $h = New-Text $it 17 '#FFFFFF' 'SemiBold'
+            $h.FontFamily = $win.Resources['Disp']; $h.Margin = '-2,0,0,14'; $h.Width = [math]::Max(600, $svLib.ActualWidth - 40)
+            [void]$wpGames.Children.Add($h); continue
+        }
         $c = $(if ($script:cfg.view -eq 'list') { New-GameRow $it.G $it.Info } else { New-GameCard $it.G $it.Info })
         if ($script:libEnter) { Enter-Stagger $c $script:libPos }
-        $script:libPos++
+        $script:libPos++; $n--
         [void]$wpGames.Children.Add($c)
     }
 }
+# Niente da mostrare: dico perché e propongo il passo successivo
+function Show-LibEmpty($q, $f) {
+    $n = @($script:Owned).Count; $sub = ''; $acts = @()
+    $seeTodo = @('Vedi i giochi da installare', { $script:cfg.filter = 'todo'; $script:libEnter = $true; Render-Library })
+    $link = @('Collega Steam', { Connect-Steam }); $add = @('Aggiungi un file .exe', { Add-ManualGame })
+    if ($q) { $t = "Nessun gioco si chiama ""$q"""; $sub = 'Prova con una parte del nome.' }
+    elseif ($f -eq 'fav') { $t = 'Nessun preferito'; $sub = 'Apri un gioco e premi Aggiungi ai preferiti.' }
+    elseif ($f -eq 'recent') { $t = 'Nessuna partita ancora'; $sub = 'I giochi installati che avvii compaiono qui.' }
+    elseif ($f -eq 'todo') {
+        if ($script:ownedLeft -gt 0) { $t = 'Sto leggendo i tuoi giochi Steam'; $sub = "Ancora $($script:ownedLeft) da controllare: compaiono qui un po' alla volta." }
+        elseif ($script:cfg.steamLinked -and $script:steamApps.Count) { $t = 'Niente da installare'; $sub = 'Tutti i giochi Steam trovati su questo PC sono già installati.' }
+        else { $t = 'Collega Steam per vedere i tuoi giochi'; $sub = 'Apri Steam con il tuo account, poi premi il pulsante.'; $acts = @(, $link) }
+    }
+    elseif ($script:scanning) { $t = 'Cerco i giochi installati'; $sub = 'Un attimo.' }
+    else {
+        $t = 'Nessun gioco installato'
+        if ($n) { $sub = $(if ($n -eq 1) { 'Hai un gioco Steam da installare.' } else { "Hai $n giochi Steam da installare." }); $acts = @($seeTodo, $add) }
+        else { $sub = 'Installane uno da Steam, Epic, GOG, Xbox, EA o Ubisoft, oppure indica tu il file .exe.'; $acts = @($link, $add) }
+    }
+    $box = New-Object Windows.Controls.StackPanel
+    $box.Width = [math]::Max(420, $svLib.ActualWidth - 40); $box.Margin = '0,60,0,0'
+    $ic = New-Icon 0xE7FC 34 $script:T.Acl; $ic.HorizontalAlignment = 'Center'; [void]$box.Children.Add($ic)
+    $h = New-Text $t 21 '#FFFFFF' 'SemiBold'; $h.FontFamily = $win.Resources['Disp']; $h.HorizontalAlignment = 'Center'; $h.Margin = '0,14,0,6'; [void]$box.Children.Add($h)
+    if ($sub) { $x = New-Text $sub 13 '#AFA3C7'; $x.HorizontalAlignment = 'Center'; $x.TextAlignment = 'Center'; $x.TextWrapping = 'Wrap'; [void]$box.Children.Add($x) }
+    if ($acts.Count) {
+        $row = New-Object Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.HorizontalAlignment = 'Center'; $row.Margin = '0,18,0,0'
+        $k = 0
+        foreach ($a in $acts) {
+            $b = New-Object Windows.Controls.Button; $b.Style = $win.Resources[$(if ($k) { 'BtnSmall' } else { 'BtnSmallAcc' })]; $b.Height = 40; $b.Content = $a[0]; $b.Margin = '4,0,4,0'
+            $b.Add_Click($a[1]); [void]$row.Children.Add($b); $k++
+        }
+        [void]$box.Children.Add($row)
+    }
+    [void]$wpGames.Children.Add($box)
+}
 function Update-LibInfo {
     if ($script:scanning) { Update-ScanLine; return }
+    if ($script:cfg.filter -eq 'todo') {
+        $n = @($script:Owned).Count
+        $lblLibInfo.Text = $(if ($script:libShown -eq $n) { "$n da installare" } else { "$($script:libShown) di $n da installare" }) + $(if ($script:ownedLeft -gt 0) { ", ancora $($script:ownedLeft) da controllare" } else { '' })
+        return
+    }
     $n = @($script:Library).Count
-    $lblLibInfo.Text = $(if ($script:libShown -eq $n) { if ($n -eq 1) { '1 gioco installato' } else { "$n giochi installati" } } else { "$($script:libShown) di $n giochi installati" })
+    $lblLibInfo.Text = $(if ($script:libShown -eq $n) { if ($n -eq 1) { '1 gioco installato' } elseif ($n -eq 0) { '' } else { "$n giochi installati" } } else { "$($script:libShown) di $n giochi installati" })
 }
 # Barra e icona mentre cerco i giochi: mostrano il negozio che sto leggendo davvero
 function Update-ScanLine {
@@ -1373,6 +1428,13 @@ function New-GameCard($g, $info) {
         $st = New-Icon 0xE735 14 '#FDE68A'; $st.HorizontalAlignment = 'Right'; $st.VerticalAlignment = 'Top'; $st.Margin = '0,8,10,0'
         [void]$cg.Children.Add($st)
     }
+    $inst = Is-Installed $g
+    if (-not $inst) {
+        $tag = New-Object Windows.Controls.Border
+        $tag.CornerRadius = 6; $tag.Padding = '7,2'; $tag.HorizontalAlignment = 'Left'; $tag.VerticalAlignment = 'Top'; $tag.Margin = '8'
+        $tag.Background = Brush '#D909060F'; $tag.Child = (New-Text 'da installare' 10 '#E9DDFF' 'SemiBold')
+        [void]$cg.Children.Add($tag)
+    }
     # informazioni che compaiono piano passando sopra con il mouse
     $ov = New-Object Windows.Controls.Border
     $ov.CornerRadius = '0,0,14,14'; $ov.VerticalAlignment = 'Bottom'; $ov.Padding = '10,26,10,10'; $ov.Opacity = 0; $ov.IsHitTestVisible = $false
@@ -1380,7 +1442,7 @@ function New-GameCard($g, $info) {
     $gb.GradientStops[1].Offset = 0.55; $ov.Background = $gb
     $op = New-Object Windows.Controls.StackPanel
     $pr = Resolve-GameProfile $g; if ($pr -eq 'global') { $pr = [string]$script:cfg.profile }
-    foreach ($x in @($(if ($info.Sessions -eq 1) { '1 sessione' } else { "$($info.Sessions) sessioni" }), ('ultima: ' + (Fmt-Ago $info.Last)), (Get-ProfileLabel $pr))) { $ot = New-Text $x 11 '#F3EEFF'; $ot.TextTrimming = 'CharacterEllipsis'; [void]$op.Children.Add($ot) }
+    foreach ($x in @($(if ($info.Sessions -eq 1) { '1 sessione' } else { "$($info.Sessions) sessioni" }), ('ultima: ' + (Fmt-Ago $info.Last)), $(if ($inst) { Get-ProfileLabel $pr } else { 'non installato' }))) { $ot = New-Text $x 11 '#F3EEFF'; $ot.TextTrimming = 'CharacterEllipsis'; [void]$op.Children.Add($ot) }
     $ov.Child = $op
     [void]$cg.Children.Add($ov); $cg.Tag = $ov
     [void]$sp.Children.Add($cg)
@@ -1398,7 +1460,7 @@ function New-GameCard($g, $info) {
     $b.Add_MouseEnter({ param($s, $e) Anim $s.Content.Children[0].Tag $OpacityDP 1 220 })
     $b.Add_MouseLeave({ param($s, $e) Anim $s.Content.Children[0].Tag $OpacityDP 0 220 })
     $b.Add_Click({ param($s, $e) Open-Detail $s.Tag })
-    $b.Add_MouseDoubleClick({ param($s, $e) $e.Handled = $true; Close-Detail; Open-Launch $s.Tag })
+    $b.Add_MouseDoubleClick({ param($s, $e) $e.Handled = $true; if (Is-Installed $s.Tag) { Close-Detail; Open-Launch $s.Tag } })
     return $b
 }
 function New-GameRow($g, $info) {
@@ -1424,14 +1486,19 @@ function New-GameRow($g, $info) {
     [void]$gr.Children.Add((Set-Col $l 3))
     $pb = New-Object Windows.Controls.Button
     $pb.Style = $win.Resources['BtnSmallAcc']
-    $pb.Content = 'Avvia'
+    $pb.Content = $(if (Is-Installed $g) { 'Avvia' } else { 'Installa' })
     $pb.Tag = $g; $pb.Margin = '0'
-    $pb.Add_Click({ param($s, $e) $e.Handled = $true; Open-Launch $s.Tag })
+    $pb.Add_Click({ param($s, $e) $e.Handled = $true; if (Is-Installed $s.Tag) { Open-Launch $s.Tag } else { Install-Game $s.Tag } })
     [void]$gr.Children.Add((Set-Col $pb 4))
     $b.Content = $gr
     $b.Tag = $g
     $b.Add_Click({ param($s, $e) Open-Detail $s.Tag })
     return $b
+}
+# L'installazione la fa Steam con la sua finestra: Stellar apre solo la richiesta. A fine scaricamento il gioco entra da solo tra gli installati.
+function Install-Game($g) {
+    $id = Get-SteamAppId $g
+    if ($id) { Open-Uri "steam://install/$id" 'Steam' "https://store.steampowered.com/app/$id"; Write-Event "Chiesta a Steam l'installazione di $($g.Name)" 'act' }
 }
 function Open-Detail($g) {
     if (-not $g) { return }
@@ -1451,6 +1518,11 @@ function Fill-Detail($g) {
     $id = Get-SteamAppId $g
     $lblDName.Text = $g.Name
     $lblDStore.Text = $g.Source
+    $inst = Is-Installed $g
+    $lblDInst.Text = $(if ($inst) { 'installato' } else { 'da installare' }); $lblDInst.Foreground = Brush $(if ($inst) { '#00D26A' } else { '#FFB547' })
+    $dInstBadge.Background = Brush $(if ($inst) { '#1A00D26A' } else { '#1AFFB547' })
+    foreach ($x in @($lblDProfile, $wpDProfile, $btnDStart, $btnDPlain, $btnDSelect, $btnDFav, $btnDUninstall)) { $x.Visibility = $(if ($inst) { 'Visible' } else { 'Collapsed' }) }
+    $btnDInstall.Visibility = $(if ($inst) { 'Collapsed' } else { 'Visible' })
     $tw = $script:twins[[string]$g.Id]
     $lblDTwin.Text = $(if ($tw) { "Installato anche da $($tw -join ' e '): occupa spazio due volte." } else { '' })
     $lblDTwin.Visibility = $(if ($tw) { 'Visible' } else { 'Collapsed' })
@@ -1481,7 +1553,7 @@ function Fill-Detail($g) {
     $btnDCover.Content = $(if (Get-CustomCover $g) { 'Togli copertina' } else { 'Scegli copertina' })
     $btnDFav.Content = $(if ($script:favs.Contains($g.Id)) { 'Togli dai preferiti' } else { 'Aggiungi ai preferiti' })
     $btnDFolder.Visibility = $(if ($g.Dir) { 'Visible' } else { 'Collapsed' })
-    $btnDVerify.Visibility = $(if ($id) { 'Visible' } else { 'Collapsed' })
+    $btnDVerify.Visibility = $(if ($id -and $inst) { 'Visible' } else { 'Collapsed' })
     $btnDStore.Visibility = $(if ($id) { 'Visible' } else { 'Collapsed' })
     $btnDUninstall.Content = $(if ($g.Source -eq 'Manuale') { 'Rimuovi da Stellar' } else { 'Disinstalla' })
     $lblDPath.Text = $(if ($g.Dir) { [string]$g.Dir } elseif ($g.Launch -and $g.Source -eq 'Manuale') { [string]$g.Launch } else { '' })
@@ -1608,6 +1680,7 @@ function Start-Scan($force) {
         if ($changed -or $script:scanTell) { Write-Event ("Libreria aggiornata: {0}, {1:N1} s" -f $txt, ($r.Ms / 1000)) 'ok' }
         else { Write-Log ("Libreria controllata in {0} ms, riletti: {1}" -f $r.Ms, $(if (@($r.Read).Count) { $r.Read -join ', ' } else { 'nessuno' })) 'info' }
         if ($script:scanTell -and $script:opened) { Toast 'Libreria aggiornata' $txt 'ok' 'ok' }
+        if ($changed) { Sync-Owned }
         Ensure-Art
     }
 }
@@ -1624,10 +1697,24 @@ function Ensure-Art {
         if ($d -and $d.at) { $at = Parse-Date $d.at; if ($at -and ((Get-Date) - $at).TotalDays -lt 14) { continue } }
         $ids.Add($id)
     }
+    # poi le copertine mancanti dei giochi da installare, quando i nomi sono finiti
+    $light = New-Object System.Collections.Generic.List[string]
+    if ($script:ownedLeft -eq 0) {
+        foreach ($g in @($script:Owned)) {
+            $id = Get-SteamAppId $g
+            if (-not $id -or (Get-CoverArt $g)) { continue }
+            $d = $script:details[$id]
+            if ($d -and $d.img) { $at = Parse-Date $d.img; if ($at -and ((Get-Date) - $at).TotalDays -lt 14) { continue } }
+            $ids.Add($id); $light.Add($id)
+        }
+    }
     if ($ids.Count -eq 0) { return }
-    Start-Bg 'art' { param($ids, $dir) Get-SteamDetailsBatch $ids $dir 20 } @(([string[]]$ids.ToArray()), $ImgCacheDir) {
+    $script:artMore = ($ids.Count -gt 20)
+    Start-Bg 'art' { param($ids, $dir, $light) Get-SteamDetailsBatch $ids $dir 20 $light } @(([string[]]$ids.ToArray()), $ImgCacheDir, ([string[]]$light.ToArray())) {
         param($r)
         if (-not $r) { return }
+        foreach ($k in @($r.Details.Keys)) { $r.Details[$k].img = $r.Details[$k].at }
+        if ($script:artMore -and -not $r.Offline) { After 60000 { Ensure-Art } }
         $n = 0
         foreach ($k in @($r.Details.Keys)) { $script:details[$k] = $r.Details[$k]; $n++ }
         if ($n -gt 0) {
@@ -1673,8 +1760,9 @@ function Connect-Steam {
     $script:cfg.steamName = $(if ($u.Name) { $u.Name } else { $u.Id })
     Save-Config; Update-Online
     Start-Scan $true
+    $script:ownedTell = $true
     Load-SteamData
-    Toast 'Steam collegato' ("Account {0}: leggo ore giocate, copertine e giochi installati." -f $script:cfg.steamName) 'ok' 'ok'
+    Toast 'Steam collegato' ("Account {0}: leggo ore, copertine e giochi, anche quelli da installare. Può volerci qualche minuto." -f $script:cfg.steamName) 'ok' 'ok'
 }
 function Load-SteamData {
     Start-Bg 'steamlocal' { @{ Apps = (Read-SteamLocal); Art = (Get-SteamArtIndex) } } @() {
@@ -1685,6 +1773,46 @@ function Load-SteamData {
         Update-Hero; Render-Recent; Update-HomeStats
         $script:libDirty = $true
         if ($script:page -eq 'Lib') { Render-Library }
+        Sync-Owned
+        Ensure-Art
+    }
+}
+# Aggiorna i giochi acquistati ma non installati. I nomi arrivano dal negozio Steam, pochi alla volta, da soli.
+function Sync-Owned {
+    if (-not $script:cfg.steamLinked) { return }
+    $o = Get-OwnedList $script:steamApps $script:details $script:lib.scanned
+    $old = (@($script:lib.owned | ForEach-Object { "$($_.Id) $($_.Name)" }) -join '|')
+    $script:ownedLeft = @($o.Todo).Count
+    # Steam chiuso o dati non leggibili: tengo l'elenco che avevo
+    if ($script:steamApps.Count -gt 0 -and $old -ne (@($o.List | ForEach-Object { "$($_.Id) $($_.Name)" }) -join '|')) {
+        $script:lib.owned = @($o.List)
+        Save-Library; Rebuild-Library
+        if ($script:page -eq 'Lib' -and ($script:cfg.filter -eq 'todo' -or @($script:Library).Count -eq 0)) { Render-Library }
+    }
+    if ($script:ownedLeft -eq 0) {
+        if ($script:ownedTell) {
+            $script:ownedTell = $false
+            $n = @($script:Owned).Count
+            if ($n) { Toast 'Giochi Steam pronti' $(if ($n -eq 1) { 'Un gioco del tuo account è da installare.' } else { "$n giochi del tuo account sono da installare." }) 'ok' 'ok' }
+            elseif (@($script:lib.scanned | Where-Object { $_.Source -eq 'Steam' }).Count -eq 0) { Toast 'Nessun gioco Steam trovato' 'Apri la Libreria dentro Steam, scorri tutti i giochi, poi premi di nuovo Collega Steam.' 'warn' }
+            Write-Event "Giochi Steam da installare: $n" 'ok'
+        }
+        return
+    }
+    if ((Test-Job 'owned') -or $script:ownedWait) { return }
+    if ($script:state -ne 'ready') { $script:ownedWait = $true; After 75000 { $script:ownedWait = $false; Sync-Owned }; return }   # durante il gioco niente richieste
+    if ($script:page -eq 'Lib') { Update-LibInfo }
+    Start-Bg 'owned' { param($ids) Get-SteamDetailsBatch $ids $null 40 } @(, [string[]]$o.Todo) {
+        param($r)
+        if (-not $r) { return }
+        foreach ($k in @($r.Details.Keys)) { $script:details[$k] = $r.Details[$k] }
+        if ($r.Details.Count) { [void](Write-Json $NamesFile $script:details 3) }
+        # Steam accetta circa 200 richieste ogni 5 minuti: tra un gruppo e l'altro aspetto
+        $script:ownedWait = $true
+        if ($r.Offline) { Write-Log 'Il negozio Steam non risponde: riprovo tra 5 minuti' 'warn' }
+        After $(if ($r.Offline) { 300000 } else { 75000 }) { $script:ownedWait = $false; Sync-Owned }
+        Sync-Owned
+        if ($script:page -eq 'Lib') { Update-LibInfo }
         Ensure-Art
     }
 }
@@ -3680,13 +3808,15 @@ $btnLaunchHide.Add_Click({ Hide-LaunchOverlay })
 $txtSearch.Add_TextChanged({ $lblSearchHint.Visibility = $(if ($txtSearch.Text) { 'Collapsed' } else { 'Visible' }); $script:searchDue = Get-Date; After 220 { if (((Get-Date) - $script:searchDue).TotalMilliseconds -ge 200) { Render-Library } } })
 foreach ($b in @($sName, $sHours, $sRecent)) { $b.Add_Click({ param($s, $e) $script:cfg.sort = $s.Tag; Save-Soon; Render-Library }) }
 foreach ($b in @($vGrid, $vList)) { $b.Add_Click({ param($s, $e) $script:cfg.view = $s.Tag; Save-Soon; $script:libEnter = $true; Render-Library }) }
-foreach ($b in @($fAll, $fFav, $fRecent, $fSteam, $fEpic, $fGog, $fXbox, $fEa, $fUbi, $fManual)) { $b.Add_Click({ param($s, $e) $script:cfg.filter = $s.Tag; Save-Soon; $script:libEnter = $true; Render-Library }) }
+foreach ($b in @($fAll, $fTodo, $fFav, $fRecent, $fSteam, $fEpic, $fGog, $fXbox, $fEa, $fUbi, $fManual)) { $b.Add_Click({ param($s, $e) $script:cfg.filter = $s.Tag; Save-Soon; $script:libEnter = $true; $svLib.ScrollToTop(); Render-Library }) }
+$svLib.Add_ScrollChanged({ if ($script:libQueue.Count -and $svLib.VerticalOffset + $svLib.ViewportHeight -gt $svLib.ExtentHeight - 700) { Add-LibMore 18 } })
 $btnScan.Add_Click({ Start-Scan $true })
 $btnAddGame.Add_Click({ Add-ManualGame })
 $btnSteamLink.Add_Click({ Connect-Steam })
 $btnDetailClose.Add_Click({ Close-Detail })
 $detailScrim.Add_MouseLeftButtonDown({ Close-Detail })
 $btnDStart.Add_Click({ $g = $script:libSel; Close-Detail; Start-Game $g $true })
+$btnDInstall.Add_Click({ Install-Game $script:libSel })
 $btnDPlain.Add_Click({ $g = $script:libSel; Close-Detail; Start-Game $g $false })
 $btnDSelect.Add_Click({ Select-Game $script:libSel; Close-Detail; Show-Page 'Home' })
 $btnDFav.Add_Click({ Toggle-Fav $script:libSel; Fill-Detail $script:libSel })

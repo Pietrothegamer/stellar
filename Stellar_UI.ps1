@@ -983,30 +983,30 @@ $StellarXaml = @'
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
             <Grid Margin="0,0,0,12">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <Border CornerRadius="12" Background="#0C0A14" BorderBrush="#2A173F" BorderThickness="1" Width="300" Height="40" Margin="0,0,14,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Border CornerRadius="12" Background="#0C0A14" BorderBrush="#2A173F" BorderThickness="1" Height="40" Margin="0,0,14,0">
                 <Grid>
                   <TextBlock Text="&#xE721;" FontFamily="{StaticResource Ico}" Foreground="#AFA3C7" FontSize="13" VerticalAlignment="Center" Margin="14,0,0,0"/>
                   <TextBox x:Name="txtSearch" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="2,0" FontSize="13" VerticalContentAlignment="Center" Margin="36,0,10,0"/>
                   <TextBlock x:Name="lblSearchHint" Text="Cerca un gioco" Foreground="#6E6290" FontSize="13" VerticalAlignment="Center" Margin="40,0,0,0" IsHitTestVisible="False"/>
                 </Grid>
               </Border>
-              <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <TextBlock Text="ordina" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="0,0,8,8"/>
-                <Button x:Name="sName" Tag="name" Style="{StaticResource Chip}" Content="A-Z"/>
-                <Button x:Name="sHours" Tag="hours" Style="{StaticResource Chip}" Content="Ore giocate"/>
-                <Button x:Name="sRecent" Tag="recent" Style="{StaticResource Chip}" Content="Ultima sessione" Margin="0,0,16,8"/>
-                <Button x:Name="vGrid" Tag="grid" Style="{StaticResource Chip}" ToolTip="Copertine" Padding="10,0"><TextBlock Text="&#xE8A9;" FontFamily="{StaticResource Ico}"/></Button>
-                <Button x:Name="vList" Tag="list" Style="{StaticResource Chip}" ToolTip="Elenco" Padding="10,0" Margin="0,0,16,8"><TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Ico}"/></Button>
-                <Button x:Name="btnScan" Style="{StaticResource Chip}" ToolTip="Cerca di nuovo i giochi installati"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Ico}" x:Name="icoScan" RenderTransformOrigin="0.5,0.5" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiorna" VerticalAlignment="Center"/></StackPanel></Button>
-                <Button x:Name="btnAddGame" Style="{StaticResource Chip}" ToolTip="Aggiungi un gioco scegliendo il file .exe"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="{StaticResource Ico}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiungi .exe" VerticalAlignment="Center"/></StackPanel></Button>
-                <Button x:Name="btnSteamLink" Style="{StaticResource Chip}" Content="Collega Steam"/>
-              </WrapPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-8,0">
+                <Button x:Name="sName" Tag="name" Style="{StaticResource Chip}" Content="A-Z" ToolTip="Ordine alfabetico" Margin="0,0,6,0" Padding="12,0"/>
+                <Button x:Name="sHours" Tag="hours" Style="{StaticResource Chip}" Content="Ore giocate" ToolTip="Prima i più giocati" Margin="0,0,6,0" Padding="12,0"/>
+                <Button x:Name="sRecent" Tag="recent" Style="{StaticResource Chip}" Content="Ultima sessione" ToolTip="Prima quelli giocati di recente" Margin="0,0,14,0" Padding="12,0"/>
+                <Button x:Name="vGrid" Tag="grid" Style="{StaticResource Chip}" ToolTip="Copertine" Padding="9,0" Margin="0,0,6,0"><TextBlock Text="&#xE8A9;" FontFamily="{StaticResource Ico}"/></Button>
+                <Button x:Name="vList" Tag="list" Style="{StaticResource Chip}" ToolTip="Elenco" Padding="9,0" Margin="0,0,14,0"><TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Ico}"/></Button>
+                <Button x:Name="btnScan" Style="{StaticResource Chip}" ToolTip="Cerca di nuovo i giochi installati" Padding="9,0" Margin="0,0,6,0"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Ico}" x:Name="icoScan" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"/></Button>
+                <Button x:Name="btnAddGame" Style="{StaticResource Chip}" ToolTip="Aggiungi un gioco scegliendo il file .exe" Padding="12,0" Margin="0,0,6,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="{StaticResource Ico}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiungi" VerticalAlignment="Center"/></StackPanel></Button>
+                <Button x:Name="btnSteamLink" Style="{StaticResource Chip}" Content="Collega Steam" ToolTip="Legge ore, copertine e giochi del tuo account Steam" Padding="12,0" Margin="0,0,8,0"/>
+              </StackPanel>
             </Grid>
             <Grid Grid.Row="1" Margin="0,0,0,8">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <WrapPanel x:Name="wpFilters">
-                <Button x:Name="fAll" Tag="all" Style="{StaticResource Chip}" Content="Tutti"/>
+                <Button x:Name="fAll" Tag="all" Style="{StaticResource Chip}" Content="Installati"/>
+                <Button x:Name="fTodo" Tag="todo" Style="{StaticResource Chip}" Content="Da installare" ToolTip="I giochi del tuo account Steam non ancora installati su questo PC"/>
                 <Button x:Name="fFav" Tag="fav" Style="{StaticResource Chip}" Content="Preferiti"/>
                 <Button x:Name="fRecent" Tag="recent" Style="{StaticResource Chip}" Content="Recenti"/>
                 <Button x:Name="fSteam" Tag="Steam" Style="{StaticResource Chip}" Content="Steam"/>
@@ -1025,7 +1025,7 @@ $StellarXaml = @'
               <Border x:Name="scanBar" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Background="{StaticResource AccGrad}"/>
             </Grid>
             <ScrollViewer x:Name="svLib" Grid.Row="2" VerticalScrollBarVisibility="Auto">
-              <WrapPanel x:Name="wpGames" Margin="4,6,0,0"/>
+              <WrapPanel x:Name="wpGames" Margin="8,22,0,0"/>
             </ScrollViewer>
 
             <!-- pannello informazioni del gioco -->
@@ -1057,8 +1057,9 @@ $StellarXaml = @'
                       <StackPanel><TextBlock x:Name="lblDLast" Text="mai" Style="{StaticResource Big}" FontSize="20" TextTrimming="CharacterEllipsis"/><TextBlock Text="ultima sessione" Style="{StaticResource Small}"/></StackPanel>
                       <StackPanel><TextBlock x:Name="lblDSess" Text="0" Style="{StaticResource Big}" FontSize="20"/><TextBlock Text="sessioni" Style="{StaticResource Small}"/></StackPanel>
                     </UniformGrid>
-                    <TextBlock Text="Profilo di ottimizzazione per questo gioco" Style="{StaticResource CardHead}" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="lblDProfile" Text="Profilo di ottimizzazione per questo gioco" Style="{StaticResource CardHead}" Margin="0,0,0,8"/>
                     <WrapPanel x:Name="wpDProfile" Margin="0,0,0,12"/>
+                    <Button x:Name="btnDInstall" Style="{StaticResource BtnPrimary}" Content="Installa con Steam" Height="46" Margin="0,0,0,14" Visibility="Collapsed"/>
                     <Button x:Name="btnDStart" Style="{StaticResource BtnPrimary}" Height="46" Margin="0,0,0,10" HorizontalAlignment="Stretch">
                       <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE768;" FontFamily="{StaticResource Ico}" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock x:Name="lblDStart" Text="AVVIA OTTIMIZZATO" VerticalAlignment="Center"/></StackPanel>
                     </Button>
@@ -1631,7 +1632,7 @@ $StellarXaml = @'
                   </Grid>
                 </Border>
               </Grid>
-              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,14,0"><WrapPanel x:Name="wpLaunch" Margin="6,8,0,0"/></ScrollViewer>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,14,0"><WrapPanel x:Name="wpLaunch" Margin="8,22,0,0"/></ScrollViewer>
               <StackPanel x:Name="launchEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Visibility="Collapsed">
                 <TextBlock x:Name="lblLaunchEmpty" Text="" Style="{StaticResource H1}" FontSize="19" TextWrapping="Wrap" TextAlignment="Center"/>
                 <TextBlock x:Name="lblLaunchEmptySub" Text="" Style="{StaticResource Small}" TextAlignment="Center" Margin="0,8,0,16"/>
