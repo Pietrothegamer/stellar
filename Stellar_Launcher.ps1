@@ -440,7 +440,7 @@ foreach ($vn in @('EvQ', 'LogFile', 'DataDir', 'CacheDir', 'ImgCacheDir', 'AppDi
 # i lavori in background non stampano niente a schermo: senza le tabelle di formattazione ogni spazio di lavoro pesa molto meno
 $iss.Formats.Clear()
 $script:pool = [RunspaceFactory]::CreateRunspacePool(1, 6, $iss, $Host)
-$script:pool.CleanupInterval = [TimeSpan]::FromSeconds(45)   # quelli fermi si chiudono e la memoria torna libera
+$script:pool.CleanupInterval = [Threading.Timeout]::InfiniteTimeSpan   # chiuderli mentre la finestra lavora poteva bloccarla
 $script:pool.Open()
 
 function Start-Bg($name, [scriptblock]$work, $argList, [scriptblock]$done) {

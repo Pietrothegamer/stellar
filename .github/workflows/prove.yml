@@ -33,6 +33,7 @@ jobs:
         run: |
           $o = Join-Path $env:RUNNER_TEMP 'prova'
           Get-Content "$o\esito.txt" -Encoding UTF8
+          if (Select-String -Path "$o\esito.txt" -Pattern '^incompleto' -Quiet) { 'ultimo passo: ' + (Get-Content "$o\passo.txt" -Raw -Encoding UTF8) }
           '--- registro ---'
           Get-Content "$o\appdata\StellarLauncher\stellar.log" -Encoding UTF8
           if (-not (Select-String -Path "$o\esito.txt" -Pattern '^SUPERATA' -Quiet)) { exit 1 }
@@ -98,8 +99,26 @@ jobs:
         run: |
           powershell -NoProfile -STA -Command "Add-Type -A PresentationFramework; `$w = New-Object Windows.Window; `$w.Show(); `$p = [Diagnostics.Process]::GetCurrentProcess(); 'finestra vuota: in uso ' + [int](`$p.WorkingSet64/1MB) + ' MB, privati ' + [int](`$p.PrivateMemorySize64/1MB) + ' MB'"
           $g = '${{ matrix.giochi }}'.Split(' ')
-          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_memoria.ps1 -Out "$env:RUNNER_TEMP\memoria" -Games $g[0] -Owned $g[1] -Root "$PWD\${{ matrix.versione }}"
+          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_memoria.ps1 -Out "$env:RUNNER_TEMP\memoria" -Inst $g[0] -Todo $g[1] -Root "$PWD\${{ matrix.versione }}"
         timeout-minutes: 5
       - if: always()
         shell: powershell
         run: Get-Content "$env:RUNNER_TEMP\memoria\memoria.txt" -Encoding UTF8
+  stallo:
+    runs-on: windows-latest
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix: { variante: [5, 45, inf], giro: [1, 2, 3, 4] }
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          if ('${{ matrix.variante }}' -ne 'inf') { $f = "$PWD\Stellar_Launcher.ps1"; $t = [IO.File]::ReadAllText($f); [IO.File]::WriteAllText($f, $t.Replace('[Threading.Timeout]::InfiniteTimeSpan', '[TimeSpan]::FromSeconds(${{ matrix.variante }})'), (New-Object Text.UTF8Encoding $true)) }
+          $o = "$env:RUNNER_TEMP\prova"
+          $p = Start-Process powershell -PassThru -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_finestra.ps1 -Out $o"
+          if ($p.WaitForExit(330000)) { 'STALLO no'; Get-Content "$o\esito.txt" -Encoding UTF8 | Select-String 'ERRORE|SUPERATA'; exit 0 }
+          'STALLO SI, passo: ' + (Get-Content "$o\passo.txt" -Raw)
+          $c = @(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue)
+          if ($c) { & $c[0].FullName -p $p.Id -c '.loadby sos clr;~*e !clrstack;qd' | Select-Object -First 700 } else { 'cdb non presente' }
+          exit 1

@@ -158,6 +158,7 @@ $tTimer.Add_Tick({
     if ($script:tLeft -gt 0) { return }
     $script:tLeft = -1
     $st = $script:tSteps.Dequeue()
+    [IO.File]::WriteAllText((Join-Path $Out 'passo.txt'), ([string]$st.Do).Trim())   # se la finestra si blocca si vede dove
     try { & $st.Do } catch { [void]$script:tErr.Add("$_ $($_.ScriptStackTrace)") }
 })
 $tTimer.Start()

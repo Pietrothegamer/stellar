@@ -1,12 +1,12 @@
-﻿# Misura la memoria di Stellar a riposo e con tanti giochi. Uso: powershell -STA -File tests\prova_memoria.ps1 -Out cartella -Games 95
-param([string]$Out = (Join-Path $env:TEMP 'stellar_memoria'), [string]$Root = (Split-Path $PSScriptRoot), [int]$Games = 95, [int]$Owned = 0)
+﻿# Misura la memoria di Stellar a riposo e con tanti giochi. Uso: powershell -STA -File tests\prova_memoria.ps1 -Out cartella -Inst 95 -Todo 0
+param([string]$Out = (Join-Path $env:TEMP 'stellar_memoria'), [string]$Root = (Split-Path $PSScriptRoot), [int]$Inst = 95, [int]$Todo = 0)
 $tRoot = $Root
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $env:APPDATA = Join-Path $Out 'appdata'
 New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'StellarLauncher') | Out-Null
 $tRes = Join-Path $Out 'memoria.txt'
 . (Join-Path $PSScriptRoot 'finto_steam.ps1')
-[void](New-FakeSteam (Join-Path $Out 'steam') $Games $Owned (Join-Path $env:APPDATA 'StellarLauncher\steam_names.json'))
+[void](New-FakeSteam (Join-Path $Out 'steam') $Inst $Todo (Join-Path $env:APPDATA 'StellarLauncher\steam_names.json'))
 [IO.File]::WriteAllText((Join-Path $env:APPDATA 'StellarLauncher\settings.json'), '{ "steamLinked": true }')
 [IO.File]::WriteAllText($tRes, "incompleto`r`n")
 $script:tLines = New-Object System.Collections.ArrayList
@@ -20,7 +20,7 @@ function T-Read($name) {
 function T-Case($name, $wait, [scriptblock]$prep) { $script:tSteps.Enqueue(@{ Wait = 0; Do = $prep }); $script:tSteps.Enqueue(@{ Wait = $wait; Do = [scriptblock]::Create("T-Read '$name'") }) }
 T-Case 'Home, appena aperta' 12 { }
 T-Case 'Libreria' 6 { Show-Page 'Lib' }
-T-Case 'Libreria, da installare' 6 { if ($Owned) { $script:cfg.filter = 'todo'; $script:tW = [Diagnostics.Stopwatch]::StartNew(); Render-Library; [void]$script:tLines.Add("pagina disegnata in $($script:tW.ElapsedMilliseconds) ms") } }
+T-Case 'Libreria, da installare' 6 { if ($Todo) { $script:cfg.filter = 'todo'; $script:tW = [Diagnostics.Stopwatch]::StartNew(); Render-Library; [void]$script:tLines.Add("pagina disegnata in $($script:tW.ElapsedMilliseconds) ms") } }
 T-Case 'Libreria, scorsa fino in fondo' 5 { for ($i = 0; $i -lt 12; $i++) { $svLib.ScrollToEnd(); $win.UpdateLayout(); [Windows.Threading.Dispatcher]::CurrentDispatcher.Invoke([Action]{ }, 'Background') } }
 T-Case 'Prestazioni' 8 { Show-Page 'Perf' }
 T-Case 'Home, dopo il giro delle pagine' 4 { Show-Page 'Home' }

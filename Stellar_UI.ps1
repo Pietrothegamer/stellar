@@ -754,10 +754,10 @@ $StellarXaml = @'
                 </Border>
                 <Canvas x:Name="heroStars" IsHitTestVisible="False" ClipToBounds="True"/>
                 <Border CornerRadius="20" BorderThickness="1" BorderBrush="#402A173F" IsHitTestVisible="False"/>
-                <Grid Margin="38,34,24,24">
+                <Grid Margin="38,26,24,24">
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="heroGameCol" Width="318"/></Grid.ColumnDefinitions>
-                  <Grid x:Name="heroTitleBox" Grid.ColumnSpan="2" Height="132" MaxWidth="740" HorizontalAlignment="Left">
+                  <Grid x:Name="heroTitleBox" Grid.ColumnSpan="2" Height="126" MaxWidth="740" HorizontalAlignment="Left">
                     <WrapPanel x:Name="heroTitle" VerticalAlignment="Bottom">
                       <WrapPanel.RenderTransform><TranslateTransform x:Name="heroTitleY" Y="0"/></WrapPanel.RenderTransform>
                     </WrapPanel>
