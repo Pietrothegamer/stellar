@@ -1,6 +1,6 @@
 {
-  "version": "3.5",
-  "notes": "Stellar 3.5: pagina Prestazioni con i programmi più pesanti e la modalità prestazioni elevate, controllo automatico dei programmi che disturbano il gioco, pagina Discord, backup automatico ogni giorno anche sul server di casa, controllo e riparazione dei file, recupero delle impostazioni rovinate.",
+  "version": "3.6",
+  "notes": "Stellar 3.6: Home nuova con titoli animati, finestra AVVIA GIOCO con scelta tra avvio ottimizzato e normale, libreria con solo i giochi installati davvero (anche EA e Ubisoft), copertine a scelta, tema nero e ciano, meno memoria usata.",
   "files": [
     "Stellar_Launcher.ps1",
     "Stellar_Core.ps1",
@@ -10,9 +10,9 @@
     "Avvia_Stellar.vbs"
   ],
   "sha256": {
-    "Stellar_Launcher.ps1": "6dbeb608e1502b52cf4f4a497c885c5a1749b5a71cef58f4efb94270e5e8db19",
-    "Stellar_Core.ps1": "f13bd260021f319aa2ecf9d0cdb1de48c958fef669ebfc9c572ba1e12eea415a",
-    "Stellar_UI.ps1": "124f90bcf1bfac6e7398155dc19e13495a70c6fd522ca39625378fccc806197b",
+    "Stellar_Launcher.ps1": "57afa7c0d11228b97633fe98d3e19e4460de8a8543f938360a3ae0b26fb422d5",
+    "Stellar_Core.ps1": "27f9de006b2fcc26b17e99d6c1584a3166dfaa46f8590c758303e430bc5ad98a",
+    "Stellar_UI.ps1": "659a72f90d2e7e4e38c2e4eca26a231fe2573c25efcb663199267c27984fcac3",
     "Stellar_Logo.png": "5400917cfbd6df71630d07b8a23d8a88f3c2f6829e1abeb890ed324227a18159",
     "Stellar.ico": "2d5d8843a858faed9b1725ab0a14bda75664c89b53f29c02554d31420e452798",
     "Avvia_Stellar.vbs": "7baca9a4be951c8bb28ce301133412a3f2be49622e213dc419ecb69042e9f001"

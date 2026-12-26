@@ -1,9 +1,9 @@
-﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica (versione 3.5)
+﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica (versione 3.6)
 # File principale: collega l'interfaccia (Stellar_UI.ps1) al motore (Stellar_Core.ps1).
 param([switch]$Minimized, [switch]$Restart)
 
 $script:swStart = [Diagnostics.Stopwatch]::StartNew()
-$AppVersion = "3.5"
+$AppVersion = "3.6"
 $AppDir     = $PSScriptRoot
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing, Microsoft.VisualBasic
@@ -111,8 +111,8 @@ $script:steamApps  = @{}
 $script:gone       = @{}          # giochi salvati ma non più sul disco (Id): non compaiono da nessuna parte
 $script:twins      = @{}
 $script:lastScan   = [datetime]::MinValue
-$script:SP         = [hashtable]::Synchronized(@{ Store = ''; Done = 0; Total = 0 })   # avanzamento della ricerca
-$script:OP         = [hashtable]::Synchronized(@{ Text = ''; Done = 0; Total = 0 })    # avanzamento delle ottimizzazioni
+$script:scanProg         = [hashtable]::Synchronized(@{ Store = ''; Done = 0; Total = 0 })   # avanzamento della ricerca
+$script:optProg         = [hashtable]::Synchronized(@{ Text = ''; Done = 0; Total = 0 })    # avanzamento delle ottimizzazioni
 $script:idle       = $false       # nessuno tocca il PC da qualche minuto
 $script:libEnter   = $false
 $script:launchSel  = $null
@@ -696,7 +696,7 @@ function Get-GameDesc($g) {
 }
 # Copertina scelta a mano (vale per qualsiasi negozio)
 function Get-CustomCover($g) {
-    if (-not $g -or -not $script:cfg.covers.ContainsKey([string]$g.Id)) { return $null }
+    if (-not $g -or -not $g.Id -or -not $script:cfg.covers.ContainsKey([string]$g.Id)) { return $null }
     $p = Join-Path $CoversDir ([string]$script:cfg.covers[[string]$g.Id])
     if (Test-Path -LiteralPath $p) { return $p }
     return $null
@@ -879,8 +879,8 @@ function Set-HeroTitle($text, $enter) {
         [void]$heroTitle.Children.Add($t)
         if ($enter) {
             $tt = New-Object Windows.Media.TranslateTransform; $t.RenderTransform = $tt; $t.Opacity = 0
-            Anim $t $OpacityDP 1 520 0 ($n * 90) 40
-            Anim $tt $TyDP 0 620 20 ($n * 90) 40
+            Anim $t $OpacityDP 1 520 0 ($n * 70) 30
+            Anim $tt $TyDP 0 620 20 ($n * 70) 30
         }
         $n++
     }
@@ -888,14 +888,25 @@ function Set-HeroTitle($text, $enter) {
 function Step-HeroTitle {
     $script:titleIx = ($script:titleIx + 1) % $HeroTitles.Count
     $script:titleSeq++; $script:titleWait = $script:titleSeq
-    Anim $heroTitle $OpacityDP 0 420
-    Anim $heroTitleY $TyDP -14 420
-    After 460 { if ($script:titleWait -eq $script:titleSeq) { Set-HeroTitle $HeroTitles[$script:titleIx] $true } }
+    Anim $heroTitle $OpacityDP 0 420 $null 0 30
+    Anim $heroTitleY $TyDP -14 420 $null 0 30
+    # la riga sotto cambia nello stesso momento: un ridisegno solo invece di due
+    Anim $tickRow $OpacityDP 0 420 $null 0 30
+    Anim $tickX $TxDP -36 420 $null 0 30
+    After 460 {
+        if ($script:titleWait -eq $script:titleSeq) {
+            Set-HeroTitle $HeroTitles[$script:titleIx] $true
+            $script:tickIx++; Show-TickerLine
+            Anim $tickRow $OpacityDP 1 900 0 0 30
+            Anim $tickX $TxDP 0 1100 70 0 30
+        }
+    }
 }
 $titleTimer = New-Object Windows.Threading.DispatcherTimer
 $titleTimer.Interval = [TimeSpan]::FromMilliseconds(7500)
 $titleTimer.Add_Tick({ Step-HeroTitle })
-# --- Riga che scorre piano sotto il titolo: solo dati veri di questo PC
+# --- Riga sotto il titolo: una frase alla volta che scorre da destra, solo dati veri di questo PC.
+# Uno scorrimento continuo ridisegnava la finestra di continuo e teneva occupato quasi un core.
 function Get-TickerLines {
     $l = New-Object System.Collections.Generic.List[string]
     $n = @($script:Library).Count
@@ -913,22 +924,19 @@ function Get-TickerLines {
     $l.Add('A fine partita Stellar rimette il PC com''era')
     return $l.ToArray()
 }
+$script:tickLines = @(); $script:tickIx = 0; $script:tickKey = ''
+function Show-TickerLine {
+    $tickRow.Children.Clear()
+    if ($script:tickLines.Count -eq 0) { return }
+    $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 5; $dot.Height = 5; $dot.Fill = Brush $script:T.Acl; $dot.VerticalAlignment = 'Center'; $dot.Margin = '0,1,12,0'
+    $tx = New-Text $script:tickLines[$script:tickIx % $script:tickLines.Count] 14 '#D6CDEB'; $tx.VerticalAlignment = 'Center'
+    [void]$tickRow.Children.Add($dot); [void]$tickRow.Children.Add($tx)
+}
 function Build-Ticker {
     $lines = @(Get-TickerLines); $key = $lines -join '|'
     if ($key -eq $script:tickKey) { return }
-    $script:tickKey = $key
-    $tickX.BeginAnimation($TxDP, $null); $tickX.X = 0; $script:tickOn = $false
-    $tickRow.Children.Clear(); $w = 0.0
-    # due copie di fila: quando la prima è uscita si riparte senza salti
-    foreach ($copy in 1, 2) {
-        foreach ($t in $lines) {
-            $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 5; $dot.Height = 5; $dot.Fill = Brush $script:T.Acl; $dot.VerticalAlignment = 'Center'; $dot.Margin = '0,1,12,0'
-            $tx = New-Text $t 14 '#D6CDEB'; $tx.VerticalAlignment = 'Center'; $tx.Margin = '0,0,44,0'
-            [void]$tickRow.Children.Add($dot); [void]$tickRow.Children.Add($tx)
-        }
-        if ($copy -eq 1) { $tickRow.Measure((New-Object Windows.Size ([double]::PositiveInfinity), 24)); $w = $tickRow.DesiredSize.Width }
-    }
-    $script:tickW = $w
+    $script:tickKey = $key; $script:tickLines = $lines; $script:tickIx = 0
+    Show-TickerLine
 }
 # Titoli, riga che scorre e bordo si muovono solo quando qualcuno li guarda: Home aperta, finestra davanti, niente gioco in corso
 function Update-Motion {
@@ -937,14 +945,7 @@ function Update-Motion {
     if ($heroTitle.Children.Count -eq 0) { Set-HeroTitle $HeroTitles[$script:titleIx] $run }
     if ($run) {
         if (-not $titleTimer.IsEnabled) { $titleTimer.Start() }
-        if (-not $script:tickOn -and $script:tickW -gt 0 -and -not $script:softRender) {
-            $script:tickOn = $true
-            Loop-Anim $tickX $TxDP 0 (-$script:tickW) ($script:tickW / 26.0 * 1000) $false 20
-        }
-    } else {
-        $titleTimer.Stop()
-        if ($script:tickOn) { $script:tickOn = $false; $tickX.BeginAnimation($TxDP, $null) }
-    }
+    } else { $titleTimer.Stop() }
 }
 function Resolve-GameProfile($g) {
     if ($g -and $script:cfg.gameProfiles.ContainsKey($g.Id)) { return [string]$script:cfg.gameProfiles[$g.Id] }
@@ -1338,10 +1339,10 @@ function Update-LibInfo {
 # Barra e icona mentre cerco i giochi: mostrano il negozio che sto leggendo davvero
 function Update-ScanLine {
     if (-not $script:scanning) { return }
-    $tot = [math]::Max(1, [int]$script:SP.Total)
+    $tot = [math]::Max(1, [int]$script:scanProg.Total)
     $scanLine.Visibility = 'Visible'
-    $scanBar.Width = [math]::Max(0.0, $scanLine.ActualWidth * [int]$script:SP.Done / $tot)
-    $lblLibInfo.Text = $(if ($script:SP.Store) { "Controllo $(if ($script:SP.Store -eq 'Extra') { 'le tue cartelle' } else { $script:SP.Store }), $([math]::Min($tot, [int]$script:SP.Done + 1)) di $tot" } else { 'Cerco i giochi installati...' })
+    $scanBar.Width = [math]::Max(0.0, $scanLine.ActualWidth * [int]$script:scanProg.Done / $tot)
+    $lblLibInfo.Text = $(if ($script:scanProg.Store) { "Controllo $(if ($script:scanProg.Store -eq 'Extra') { 'le tue cartelle' } else { $script:scanProg.Store }), $([math]::Min($tot, [int]$script:scanProg.Done + 1)) di $tot" } else { 'Cerco i giochi installati...' })
 }
 function Set-ScanBusy($on) {
     if ($on) { $icoScan.RenderTransform = New-Object Windows.Media.RotateTransform; Loop-Anim $icoScan.RenderTransform ([Windows.Media.RotateTransform]::AngleProperty) 0 360 900 $false 30 }
@@ -1567,7 +1568,7 @@ function Start-Scan($force) {
     if ($script:scanning) { if ($force) { $script:scanAgain = $true }; return }
     if ($script:state -ne 'ready' -and -not $force) { return }   # durante il gioco niente lavori sul disco
     $script:scanning = $true; $script:scanTell = [bool]$force; $script:lastScan = Get-Date
-    $script:SP.Store = ''; $script:SP.Done = 0; $script:SP.Total = 0
+    $script:scanProg.Store = ''; $script:scanProg.Done = 0; $script:scanProg.Total = 0
     Set-ScanBusy $true
     if ($script:page -eq 'Lib') { Update-ScanLine }
     $man = @($script:lib.manual | Where-Object { -not $_.PSObject.Properties['Extra'] })
@@ -1577,7 +1578,7 @@ function Start-Scan($force) {
         $r = Invoke-LibraryScan $extra $old $sigs $force $SP
         $r.ManGone = @(@($man) | Where-Object { $_ -and -not (Test-GameInstalled $_ $false) } | ForEach-Object { [string]$_.Id })
         $r
-    } @(@($script:cfg.extraDirs), $old, $man, $script:lib.sigs, [bool]$force, $script:SP) {
+    } @(@($script:cfg.extraDirs), $old, $man, $script:lib.sigs, [bool]$force, $script:scanProg) {
         param($r)
         $script:scanning = $false
         Set-ScanBusy $false
@@ -1654,6 +1655,7 @@ function Pick-Cover($g) {
     if ($detailLayer.Visibility -eq 'Visible') { Fill-Detail $g }
 }
 function Save-Cover($g, $file) {
+    if (-not $g -or -not $g.Id) { return }
     $bi = New-Object Windows.Media.Imaging.BitmapImage
     $bi.BeginInit(); $bi.UriSource = New-Object Uri $file; $bi.CacheOption = 'OnLoad'; $bi.DecodePixelWidth = 900; $bi.EndInit()
     [void](New-Item -ItemType Directory -Force -Path $CoversDir)
@@ -1872,10 +1874,10 @@ function Set-LaunchProgress($pct, $text) {
 }
 # La barra segue i passi veri: ogni ottimizzazione finita, l'apertura del gioco e il suo riconoscimento
 function Update-LaunchBar($extra) {
-    $tot = [int]$script:OP.Total + 2
-    $done = [math]::Min($tot, [int]$script:OP.Done + [int]$extra)
+    $tot = [int]$script:optProg.Total + 2
+    $done = [math]::Min($tot, [int]$script:optProg.Done + [int]$extra)
     if ($script:state -eq 'launch' -and -not $extra) {
-        if ($script:OP.Text -and $script:OP.Total -gt 0) { Set-LaunchProgress (100.0 * $done / $tot) ("{0} (passo {1} di {2})" -f $script:OP.Text, [math]::Min($tot, $done + 1), $tot) }
+        if ($script:optProg.Text -and $script:optProg.Total -gt 0) { Set-LaunchProgress (100.0 * $done / $tot) ("{0} (passo {1} di {2})" -f $script:optProg.Text, [math]::Min($tot, $done + 1), $tot) }
         return
     }
     return (100.0 * $done / $tot)
@@ -1913,7 +1915,7 @@ function Start-Game($g, $optimize) {
     $script:cfg.usage.launches = [int]$script:cfg.usage.launches + 1; Save-Soon
     Close-Detail
     Show-Page 'Home'
-    $script:OP.Done = 0; $script:OP.Total = 0; $script:OP.Text = ''; $script:launchPct = -1
+    $script:optProg.Done = 0; $script:optProg.Total = 0; $script:optProg.Text = ''; $script:launchPct = -1
     Set-State 'launch'
     Show-LaunchOverlay $g
     if ($script:optimized) {
@@ -1923,7 +1925,7 @@ function Start-Game($g, $optimize) {
         Start-Bg 'optimize' {
             param($o, $progs, $gp, $pp, $prot, $OP)
             Invoke-Optimize $o $progs $gp $pp $prot $OP
-        } @($script:curOpts, @($script:cfg.programs), [string]$g.Process, [string]$script:cfg.perfPlan, $Protected, $script:OP) { param($r) Continue-Launch $r }
+        } @($script:curOpts, @($script:cfg.programs), [string]$g.Process, [string]$script:cfg.perfPlan, $Protected, $script:optProg) { param($r) Continue-Launch $r }
     } else {
         Write-Event "Avvio senza ottimizzazioni: $($g.Name)" 'info'
         Continue-Launch $null
@@ -1940,7 +1942,7 @@ function Continue-Launch($r) {
         $lvl = $(if ($r.failed -gt 0) { 'warn' } else { 'ok' })
         Write-Event ("Ottimizzazione completata in {0:N1} s: {1} operazioni riuscite, {2} non riuscite" -f $secs, $r.done, $r.failed) $lvl
     }
-    $script:OP.Done = $script:OP.Total; $script:OP.Text = ''
+    $script:optProg.Done = $script:optProg.Total; $script:optProg.Text = ''
     Set-LaunchProgress (Update-LaunchBar 0.0001) 'Apro il gioco'
     if (-not (Invoke-GameLaunch $g)) { Finish-Game 'Il gioco non si è avviato.'; return }
     Write-Event "Gioco avviato: $($g.Name)" 'act'
@@ -3099,7 +3101,7 @@ function Set-Compact($on) {
     $profileBox.Padding = $(if ($on) { '5,10' } else { '12,10' })
     foreach ($k in $PageKeys) { try { $sp = $Navs[$k].Content; if ($sp.Children.Count -gt 1) { $sp.Children[1].Visibility = $vis } } catch {} }
     $homeRightCol.Visibility = $vis
-    $heroGameCol.Width = New-Object Windows.GridLength $(if ($on) { 290 } else { 344 })
+    $heroGameCol.Width = New-Object Windows.GridLength $(if ($on) { 290 } else { 330 })
     $btnLibHome.Visibility = $vis
     if ($heroTitle.Children.Count) { Set-HeroTitle $HeroTitles[$script:titleIx] $false }
     $win.MinWidth = $(if ($on) { 860 } else { 1080 })

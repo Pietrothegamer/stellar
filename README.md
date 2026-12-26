@@ -2,7 +2,17 @@
 
 **Gioca. Ottimizza. Supera i limiti.**
 
-Libreria giochi per Windows 10 e 11 (Steam, Epic, GOG, Xbox e giochi aggiunti a mano) con ottimizzazione automatica e reversibile del PC prima di giocare.
+Libreria giochi per Windows 10 e 11 (Steam, Epic, GOG, Xbox, EA, Ubisoft e giochi aggiunti a mano) con ottimizzazione automatica e reversibile del PC prima di giocare.
+
+## Novità della 3.6
+
+- **Home nuova**: titoli grandi che si alternano con dissolvenza e movimento, una riga di notizie vere sul tuo PC, immagine del gioco in evidenza. I titoli si disattivano in Impostazioni.
+- **AVVIA GIOCO**: apre una finestra con i giochi installati. Scegli il gioco, vedi le sue informazioni, poi **AVVIA OTTIMIZZATO** o **AVVIA NORMALE**. Finché non scegli non parte niente. Le ore si contano in tutti e due i casi.
+- **Libreria con solo giochi installati davvero**: Stellar controlla cartella ed eseguibile di ogni gioco. Chi viene disinstallato sparisce da solo, i doppioni tra negozi diventano una voce sola. Si aggiungono **EA** e **Ubisoft**. Il filtro "Da installare" della 3.5 non c'è più.
+- **Ricerca dei giochi più leggera**: vengono riletti solo i negozi cambiati e le copertine non si riscaricano a ogni avvio. Puoi scegliere tu la copertina di ogni gioco.
+- **Animazioni** leggere su barra laterale, pulsanti, copertine e finestre. L'avanzamento mostrato è quello vero.
+- **Tema nero e ciano** in Impostazioni. Il tema principale resta viola e nero.
+- **Meno memoria** quando Stellar è ridotto a icona, meno lavoro quando nessuno usa il PC.
 
 ## Novità della 3.5
 
@@ -10,7 +20,6 @@ Libreria giochi per Windows 10 e 11 (Steam, Epic, GOG, Xbox e giochi aggiunti a 
 - **Discord**: stato "sta giocando a" sul tuo profilo, collegamento dell'account dal sito ufficiale di Discord, server della comunità, novità di Stellar. Stellar non vede la password e non conserva nessun codice di accesso.
 - **Backup automatico**: una copia al giorno in una cartella a scelta, anche su un server di casa. Se il server è spento Stellar funziona lo stesso e riprova più tardi.
 - **Sicurezza**: controllo dei file del programma con pulsante **Ripara**, aggiornamenti accettati solo con l'impronta SHA-256, impostazioni rovinate recuperate da una copia giornaliera, rapporto errori da creare a mano con i dati personali nascosti.
-- **Steam**: dopo **Collega Steam** compaiono da soli anche i giochi acquistati e non installati (filtro **Da installare**).
 - **Consumo molto più basso** a finestra aperta: il bordo luminoso e i grafici non fanno più ridisegnare tutta la finestra.
 - **Più leggero in gioco**: i controlli interni di Stellar rallentano durante la partita.
 

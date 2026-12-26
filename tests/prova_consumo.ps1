@@ -18,8 +18,8 @@ $script:tSteps.Enqueue(@{ Wait = 14; Do = { [void]$script:tLines.Add("grafica: l
 T-Case 'Prestazioni, in primo piano' { Show-Page 'Perf' }
 T-Case 'Home, in primo piano' { Show-Page 'Home' }
 if ($null -ne (Select-String -Path (Join-Path $tRoot 'Stellar_Launcher.ps1') -Pattern 'function Update-Motion' -Quiet)) {
-    T-Case 'Home, titoli e riga forzati (senza scheda video)' { $script:softRender = $false; $script:tickOn = $false; Update-Motion; if (-not $titleTimer.IsEnabled) { $titleTimer.Start(); Loop-Anim $tickX $TxDP 0 (-$script:tickW) ($script:tickW / 26.0 * 1000) $false 20 } }
-    T-Case 'Finestra AVVIA GIOCO aperta' { $script:softRender = $true; $titleTimer.Stop(); $tickX.BeginAnimation($TxDP, $null); Open-Launch $null }
+    T-Case 'Home, un cambio di titolo ogni 3 secondi' { $titleTimer.Interval = [TimeSpan]::FromSeconds(3); $titleTimer.Start() }
+    T-Case 'Finestra AVVIA GIOCO aperta' { $titleTimer.Interval = [TimeSpan]::FromMilliseconds(7500); Open-Launch $null }
     T-Case 'Home, a riposo (nessuno al PC)' { Close-Launch; $script:idle = $true; Update-Timers }
 }
 T-Case 'Libreria aperta' { $script:idle = $false; Show-Page 'Lib' }

@@ -1,4 +1,4 @@
-﻿# Stellar Launcher 3.5 - interfaccia grafica (XAML)
+﻿# Stellar Launcher 3.6 - interfaccia grafica (XAML)
 # Segnaposto sostituiti all'avvio: colori del tema (#7A00FF, #B66AFF, #2A173F e i fondi, vedi $Themes in Stellar_Core.ps1),
 # @ONACC@ (scritte sopra il colore principale), @GLOW@ / @GLOWB@ (bagliore), @D80@ @D150@ @D200@ @D300@ @D2400@ (durate
 # delle animazioni, 0 se sono spente), @LOOP@ (ripetizione, una volta sola se le animazioni sono spente).
@@ -759,20 +759,18 @@ $StellarXaml = @'
                     </WrapPanel>
                   </Grid>
                   <Grid x:Name="tickHost" Grid.Row="1" Grid.ColumnSpan="2" Height="24" MaxWidth="620" HorizontalAlignment="Left" Margin="2,14,0,0" ClipToBounds="True">
-                    <Canvas>
-                      <StackPanel x:Name="tickRow" Orientation="Horizontal">
-                        <StackPanel.RenderTransform><TranslateTransform x:Name="tickX" X="0"/></StackPanel.RenderTransform>
-                      </StackPanel>
-                    </Canvas>
+                    <StackPanel x:Name="tickRow" Orientation="Horizontal">
+                      <StackPanel.RenderTransform><TranslateTransform x:Name="tickX" X="0"/></StackPanel.RenderTransform>
+                    </StackPanel>
                   </Grid>
-                  <WrapPanel Grid.Row="2" VerticalAlignment="Bottom" Margin="0,0,16,0">
-                    <Button x:Name="btnStart" Style="{StaticResource BtnPrimary}" Height="62" MinWidth="224" FontSize="18" Margin="0,10,14,0">
+                  <WrapPanel Grid.Row="2" VerticalAlignment="Bottom" Margin="0,0,10,0">
+                    <Button x:Name="btnStart" Style="{StaticResource BtnPrimary}" Height="62" MinWidth="216" FontSize="18" Margin="0,10,12,0">
                       <StackPanel Orientation="Horizontal">
                         <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="15" Height="18" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,14,0" Data="M 0,0 L 15,9 L 0,18 Z"/>
                         <TextBlock x:Name="lblStartText" Text="AVVIA GIOCO" FontFamily="{StaticResource Disp}" FontWeight="Bold" VerticalAlignment="Center"/>
                       </StackPanel>
                     </Button>
-                    <Button x:Name="btnLibHome" Style="{StaticResource BtnGhost}" Height="62" MinWidth="150" FontSize="14" Content="Apri la libreria" Margin="0,10,0,0"/>
+                    <Button x:Name="btnLibHome" Style="{StaticResource BtnGhost}" Height="62" MinWidth="142" FontSize="14" Content="Apri la libreria" Margin="0,10,0,0"/>
                   </WrapPanel>
                   <!-- gioco in evidenza -->
                   <Border x:Name="heroGame" Grid.Row="2" Grid.Column="1" VerticalAlignment="Bottom" CornerRadius="16" Background="#C7080611" BorderBrush="#552A173F" BorderThickness="1" Padding="16,14">
@@ -1572,7 +1570,7 @@ $StellarXaml = @'
                     <Button x:Name="btnReport" Style="{StaticResource BtnSmall}" Content="Crea rapporto errori" Margin="0,0,8,8"/>
                     <Button x:Name="btnOpenData" Style="{StaticResource BtnSmall}" Content="Apri la cartella dei dati" Margin="0,0,8,8"/>
                   </WrapPanel>
-                  <TextBlock Text="Stellar Launcher 3.5. Gioca. Ottimizza. Supera i limiti." Style="{StaticResource Small}" Margin="0,8,0,0" Opacity="0.7"/>
+                  <TextBlock Text="Stellar Launcher 3.6. Gioca. Ottimizza. Supera i limiti." Style="{StaticResource Small}" Margin="0,8,0,0" Opacity="0.7"/>
                 </StackPanel>
               </Border>
             </StackPanel>

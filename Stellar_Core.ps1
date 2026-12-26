@@ -1,4 +1,4 @@
-﻿# Stellar Launcher 3.5 - motore
+﻿# Stellar Launcher 3.6 - motore
 # Dati (impostazioni, ore, libreria, sessioni), scansione dei giochi, ottimizzazioni reversibili,
 # lettura dell'hardware, strumenti, aggiornamenti e misura FPS.
 # Qui non c'e' interfaccia: gli eventi passano da Write-Event, che li mette in coda per la finestra.
@@ -304,6 +304,7 @@ function Load-Config {
     $cfg.extraDirs = @(@($cfg.extraDirs) | Where-Object { $_ })
     if (-not ($cfg.gameProfiles -is [hashtable])) { $cfg.gameProfiles = @{} }
     if (-not ($cfg.covers -is [hashtable])) { $cfg.covers = @{} }
+    $cfg.covers.Remove('')
     if ($cfg.filter -in @('todo', 'inst')) { $cfg.filter = 'all' }   # filtri della 3.5 iniziale: ora la libreria contiene solo giochi installati
     return $cfg
 }
@@ -604,7 +605,9 @@ function Get-StoreSignature($store, $extraDirs) {
         'Xbox'    { & $keys 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages' }
         'EA'      { & $keys 'HKLM:\SOFTWARE\WOW6432Node\EA Games'; & $keys 'HKLM:\SOFTWARE\EA Games' }
         'Ubisoft' { & $keys 'HKLM:\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs' }
-        'Extra'   { foreach ($d in @($extraDirs)) { if ($d) { $p.Add([string]$d); foreach ($x in @(Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue)) { $p.Add("$($x.Name) $($x.LastWriteTimeUtc.Ticks)") } } } }
+        'Extra'   { foreach ($d in @($extraDirs)) { if ($d) { $p.Add([string]$d); foreach ($x in @(Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue)) {
+                        # nomi e non date: Windows aggiorna in ritardo la data delle cartelle e sembrerebbero cambiate
+                        $p.Add($x.Name + ':' + (@(Get-ChildItem -LiteralPath $x.FullName -ErrorAction SilentlyContinue | ForEach-Object { $_.Name } | Sort-Object) -join '/')) } } } }
     }
     $sha = [Security.Cryptography.SHA256]::Create()
     try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($p -join '|')))).Replace('-', '').Substring(0, 16) } finally { $sha.Dispose() }
@@ -1598,7 +1601,7 @@ function New-ErrorReport($version, $names) {
 # ---------------------------------------------------------------- RETE: lettura di JSON e novità di Stellar
 function Get-WebJson($uri, $method, $body, $token) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $a = @{ Uri = $uri; UseBasicParsing = $true; TimeoutSec = 10; ErrorAction = 'Stop'; UserAgent = 'StellarLauncher (https://github.com/Pietrothegamer/stellar, 3.5)' }
+    $a = @{ Uri = $uri; UseBasicParsing = $true; TimeoutSec = 10; ErrorAction = 'Stop'; UserAgent = 'StellarLauncher (https://github.com/Pietrothegamer/stellar, 3.6)' }
     if ($method) { $a.Method = $method }
     if ($body) { $a.Body = $body; $a.ContentType = 'application/x-www-form-urlencoded' }
     if ($token) { $a.Headers = @{ Authorization = "Bearer $token" } }
