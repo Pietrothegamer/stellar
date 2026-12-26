@@ -82,3 +82,15 @@ jobs:
           $f = "$env:RUNNER_TEMP\consumo\consumo.txt"
           Get-Content $f -Encoding UTF8
           if (-not (Select-String -Path $f -Pattern '^FINE' -Quiet) -or (Select-String -Path $f -Pattern 'TROPPO|ERRORE' -Quiet)) { exit 1 }
+  misura:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy: { matrix: { giro: [1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\_misura.ps1 -Out "%RUNNER_TEMP%\consumo"
+        timeout-minutes: 5
+      - if: always()
+        shell: powershell
+        run: Get-Content "$env:RUNNER_TEMP\consumo\consumo.txt" -Encoding UTF8

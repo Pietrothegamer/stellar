@@ -1258,9 +1258,9 @@ function Rebuild-Library {
     $script:twins = Get-TwinStores $script:Library
     $script:libDirty = $true
 }
-# Se il gioco in evidenza non è più installato ne scelgo un altro: l'ultimo giocato, altrimenti il primo
+# In evidenza il gioco scelto dall'utente; se non c'è (o è stato disinstallato) l'ultimo giocato, altrimenti il primo
 function Sync-Selection {
-    $sel = Find-Game $script:selected.Id
+    $sel = $(if ($script:cfg.selectedId) { Find-Game ([string]$script:cfg.selectedId) } else { $null })
     if (-not $sel) {
         $best = @($script:Library | ForEach-Object { $i = Get-GameInfo $_; [pscustomobject]@{ G = $_; Last = $(if ($i.Last) { $i.Last } else { [datetime]::MinValue }) } } | Sort-Object Last -Descending | Select-Object -First 1)
         $sel = $(if ($best.Count) { $best[0].G } else { $NoGame })
@@ -1777,8 +1777,8 @@ function New-LaunchCard($g, $info) {
     $b = New-Object Windows.Controls.Button
     $b.Style = $win.Resources['CoverCard']; $b.Margin = '0,0,14,16'; $b.Tag = $g; $b.ToolTip = $g.Name
     $b.BorderBrush = Brush $(if ($script:launchSel -and $script:launchSel.Id -eq $g.Id) { $script:T.Acl } else { '#00000000' })
-    $sp = New-Object Windows.Controls.StackPanel; $sp.Width = 132
-    [void]$sp.Children.Add((New-CoverGrid $g 132 198 14))
+    $sp = New-Object Windows.Controls.StackPanel; $sp.Width = 158
+    [void]$sp.Children.Add((New-CoverGrid $g 158 237 14))
     $gr = New-Object Windows.Controls.Grid; $gr.Margin = '4,9,4,8'; Add-Cols $gr @('Auto', '*')
     $ic = Get-ExeIcon (Get-GameExe $g)
     if ($ic) { $im = New-Object Windows.Controls.Image; $im.Source = $ic; $im.Width = 18; $im.Height = 18; $im.Margin = '0,0,7,0'; [void]$gr.Children.Add($im) }
@@ -3101,7 +3101,7 @@ function Set-Compact($on) {
     $profileBox.Padding = $(if ($on) { '5,10' } else { '12,10' })
     foreach ($k in $PageKeys) { try { $sp = $Navs[$k].Content; if ($sp.Children.Count -gt 1) { $sp.Children[1].Visibility = $vis } } catch {} }
     $homeRightCol.Visibility = $vis
-    $heroGameCol.Width = New-Object Windows.GridLength $(if ($on) { 290 } else { 330 })
+    $heroGameCol.Width = New-Object Windows.GridLength $(if ($on) { 290 } else { 318 })
     $btnLibHome.Visibility = $vis
     if ($heroTitle.Children.Count) { Set-HeroTitle $HeroTitles[$script:titleIx] $false }
     $win.MinWidth = $(if ($on) { 860 } else { 1080 })
