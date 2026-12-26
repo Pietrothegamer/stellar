@@ -17,12 +17,16 @@ jobs:
   finestra:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tema: [viola, ciano]
     steps:
       - uses: actions/checkout@v4
       - name: Finestra
         shell: cmd
-        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_finestra.ps1 -Out "%RUNNER_TEMP%\prova"
-        timeout-minutes: 6
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_finestra.ps1 -Out "%RUNNER_TEMP%\prova" -Theme ${{ matrix.tema }}
+        timeout-minutes: 8
       - name: Esito
         if: always()
         shell: powershell
@@ -35,10 +39,33 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: immagini
+          name: immagini-${{ matrix.tema }}
           path: |
             ${{ runner.temp }}/prova/*.png
             ${{ runner.temp }}/prova/esito.txt
+      - name: Immagini nel registro
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem "$env:RUNNER_TEMP\prova\*.png") {
+            $i = [Drawing.Image]::FromFile($f.FullName)
+            $b = New-Object Drawing.Bitmap $i; $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
+            "IMG $($f.BaseName) " + [Convert]::ToBase64String($m.ToArray())
+          }
+  consumo-prima:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: claude/project-thread-0h43y1, path: prima }
+      - shell: cmd
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_consumo.ps1 -Out "%RUNNER_TEMP%\consumo" -Root "%CD%\prima"
+        timeout-minutes: 5
+      - if: always()
+        shell: powershell
+        run: Get-Content "$env:RUNNER_TEMP\consumo\consumo.txt" -Encoding UTF8
   consumo:
     runs-on: windows-latest
     timeout-minutes: 10

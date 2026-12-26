@@ -114,27 +114,71 @@ Check 'Discord: risponde al ping' ($f.Count -eq 3 -and $f[2] -match '^4 ')
 Check 'Discord: il ciclo si chiude' $okC
 Check 'nome del gioco nascosto se richiesto' ((New-DiscordActivity 'Segreto' 1 $false).details -eq 'In partita')
 
-'Giochi Steam acquistati ma non installati'
+'Ore di gioco da Steam'
 $sr = Join-Path $work 'steam'; $acc = '12345'; $sid = [string]([uint64]76561197960265728 + [uint64]$acc)
-foreach ($x in 'config', "userdata/$acc/config", "userdata/$acc/620", 'appcache/librarycache/570') { New-Item -ItemType Directory -Force -Path (Join-Path $sr $x) | Out-Null }
+foreach ($x in 'config', "userdata/$acc/config") { New-Item -ItemType Directory -Force -Path (Join-Path $sr $x) | Out-Null }
 [IO.File]::WriteAllText((Join-Path $sr 'config/loginusers.vdf'), ('"users" { "' + $sid + '" { "PersonaName" "Prova" "MostRecent" "1" } }'))
 [IO.File]::WriteAllText((Join-Path $sr "userdata/$acc/config/localconfig.vdf"), '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "730" { "LastPlayed" "1700000000" "Playtime" "90" } "440" { } } } } } }')
-[IO.File]::WriteAllText((Join-Path $sr 'appcache/librarycache/220_library_600x900.jpg'), 'x')
 Import-Native
 function Get-SteamRoot { return $sr }
 $ap = Read-SteamLocal
-Check "giochi del tuo account trovati ($(@($ap.Keys | Sort-Object) -join ', '))" ((@('220', '440', '570', '620', '730' | Where-Object { -not $ap.ContainsKey($_) }).Count -eq 0) -and $ap.Count -eq 5 -and $ap['730'].Playtime -eq 90)
-Remove-Item (Join-Path $sr "userdata/$acc/config/localconfig.vdf")
-Check 'Steam appena installato: i giochi mai avviati si trovano lo stesso' ((Read-SteamLocal).ContainsKey('570'))
-[IO.File]::AppendAllText((Join-Path $sr 'config/loginusers.vdf'), ' "76561197960299999" { "PersonaName" "Altro" }')
-Check 'con due account non mescolo i giochi dell''altro' (-not (Read-SteamLocal).ContainsKey('570') -and (Read-SteamLocal).ContainsKey('620'))
-$det = @{ '730' = @{ name = 'Uno'; type = 'game' }; '440' = @{ name = 'Colonna sonora'; type = 'music' }; '570' = @{ name = 'Due'; type = 'game' } }
-$o = Get-OwnedList $ap $det @([pscustomobject]@{ Id = 'steam:570' })
-Check 'elenco: solo giochi, senza quelli già installati' (@($o.List).Count -eq 1 -and $o.List[0].Id -eq 'steam:730' -and $o.List[0].Installed -eq $false -and (@($o.Todo) -join ',') -eq '220,620')
-$lib = Build-Library @([pscustomobject]@{ Id = 'steam:1'; Name = 'A'; Dir = 'x' }) @() $o.List
-Check 'libreria: Battlefield 6 da installare se non c''è' (@($lib).Count -eq 3 -and $lib[0].Id -eq $BuiltIn.Id -and $lib[0].Installed -eq $false)
-$lib = Build-Library @([pscustomobject]@{ Id = $BuiltIn.Id; Name = 'Battlefield 6'; Dir = 'D:\x' }) @() @()
-Check 'libreria: Battlefield 6 installato se la scansione lo trova' (@($lib).Count -eq 1 -and $lib[0].Dir -eq 'D:\x' -and -not $lib[0].PSObject.Properties['Installed'])
+Check 'ore e ultima partita lette' ($ap.Count -eq 2 -and $ap['730'].Playtime -eq 90 -and $ap['730'].LastPlayed -eq 1700000000)
+
+'Solo giochi installati'
+$sa = Join-Path $sr 'steamapps'
+function New-SteamApp($id, $name, $flags, $build, $files) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $sa 'common') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $sa "appmanifest_$id.acf"), "`"AppState`" { `"appid`" `"$id`" `"name`" `"$name`" `"StateFlags`" `"$flags`" `"installdir`" `"$name`" `"buildid`" `"$build`" }")
+    foreach ($f in @($files)) { $p = Join-Path (Join-Path $sa "common/$name") $f; New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null; [IO.File]::WriteAllText($p, ('x' * 50)) }
+}
+New-SteamApp 1 'Completo' 4 10 @('UnityCrashHandler64.exe', 'altro.exe', 'Completo.exe')
+New-SteamApp 2 'In aggiornamento' 1026 10 @('Game/Binaries/Win64/gioco.exe')
+New-SteamApp 3 'Mai finito' 1026 0 @('gioco.exe')
+New-SteamApp 4 'Senza cartella' 4 10 @()
+New-SteamApp 5 'Solo salvataggi' 1026 10 @('salvataggi/uno.sav')
+New-SteamApp 6 'Senza exe' 4 10 @('avvia.bat')
+$env:ProgramData = Join-Path $work 'pd'
+$em = Join-Path $env:ProgramData 'Epic/EpicGamesLauncher/Data/Manifests'; New-Item -ItemType Directory -Force -Path $em | Out-Null
+function New-EpicApp($app, $name, $dir, $exe, $inc) { [IO.File]::WriteAllText((Join-Path $em "$app.item"), (@{ DisplayName = $name; AppName = $app; MainGameAppName = $app; InstallLocation = $dir; LaunchExecutable = $exe; bIsIncompleteInstall = $inc; AppCategories = @('games') } | ConvertTo-Json)) }
+$ed = Join-Path $work 'epic'; foreach ($x in 'A', 'B', 'C') { New-Item -ItemType Directory -Force -Path (Join-Path $ed $x) | Out-Null }
+[IO.File]::WriteAllText((Join-Path $ed 'A/a.exe'), 'x'); [IO.File]::WriteAllText((Join-Path $ed 'C/c.exe'), 'x')
+New-EpicApp 'ea' 'Epic installato' (Join-Path $ed 'A') 'a.exe' $false
+New-EpicApp 'eb' 'Epic cancellato a mano' (Join-Path $ed 'B') 'b.exe' $false
+New-EpicApp 'ec' 'Epic a meta' (Join-Path $ed 'C') 'c.exe' $true
+New-EpicApp 'ed' 'Epic senza cartella' (Join-Path $ed 'D') 'd.exe' $false
+$xd = Join-Path $work 'miei'; New-Item -ItemType Directory -Force -Path (Join-Path $xd 'Indie/bin'), (Join-Path $xd 'Vuota') | Out-Null; [IO.File]::WriteAllText((Join-Path $xd 'Indie/bin/indie.exe'), 'x')
+$sp = [hashtable]::Synchronized(@{})
+$r = Invoke-LibraryScan @($xd) @() @{} $true $sp
+$names = @($r.Games | Where-Object { $_.Source -in @('Steam', 'Epic') -or $_.Extra } | ForEach-Object { $_.Name } | Sort-Object)
+Check "trovati solo i giochi installati ($($names -join ', '))" (($names -join '|') -eq 'Completo|Epic installato|In aggiornamento|Indie|Senza exe')
+$c1 = @($r.Games | Where-Object { $_.Id -eq 'steam:1' })[0]
+Check 'programma del gioco riconosciuto' ($c1.Exe -like '*Completo.exe' -and @($r.Games | Where-Object { $_.Id -eq 'steam:2' })[0].Exe -like '*gioco.exe')
+Check 'avanzamento reale, un passo per negozio' ($sp.Done -eq $Stores.Count -and $sp.Total -eq $Stores.Count)
+$old = $r.Games; $sg = $r.Sigs
+$r = Invoke-LibraryScan @($xd) $old $sg $false $null
+Check "niente riletture se non cambia niente ($($r.Read -join ', '))" (@($r.Read).Count -eq 0 -and @($r.Games).Count -eq @($old).Count)
+Remove-Item (Join-Path $sa 'appmanifest_1.acf')
+$r = Invoke-LibraryScan @($xd) $old $sg $false $null
+Check 'gioco disinstallato: rilegge solo Steam e lo toglie' (($r.Read -join ',') -eq 'Steam' -and ($r.Gone -join ',') -eq 'Completo')
+Remove-Item (Join-Path $ed 'A') -Recurse
+$r = Invoke-LibraryScan @($xd) $r.Games $r.Sigs $false $null
+Check 'cartella cancellata a mano: il gioco sparisce' (($r.Gone -join ',') -eq 'Epic installato')
+Check 'gioco aggiunto a mano senza file: non installato' (-not (Test-GameInstalled ([pscustomobject]@{ Id = 'manual:x'; Source = 'Manuale'; Launch = (Join-Path $work 'nonce.exe') })) -and (Test-GameInstalled ([pscustomobject]@{ Id = 'manual:y'; Source = 'Manuale'; Launch = (Join-Path $xd 'Indie/bin/indie.exe') })))
+Check 'server spento: la finestra non aspetta' (Test-GameInstalled ([pscustomobject]@{ Id = 'manual:z'; Source = 'Manuale'; Launch = '\\192.0.2.1\g\x.exe' }) $true)
+
+'Doppioni'
+$mk = { param($id, $src, $name, $dir, $launch) [pscustomobject]@{ Id = $id; Name = $name; Source = $src; Dir = $dir; Launch = $launch } }
+$lib = Build-Library @((& $mk 'ea:bf' 'EA' 'Battlefield 6' 'D:\Steam\BF6' ''), (& $mk 'steam:1' 'Steam' 'Battlefield 6' 'd:\steam\bf6\' ''), (& $mk 'steam:2' 'Steam' 'Uno' 'D:\S\HL' ''), (& $mk 'steam:3' 'Steam' 'Due' 'D:\S\HL' ''), (& $mk 'epic:u' 'Epic' 'UNO!' 'E:\Uno' '')) @((& $mk 'manual:a' 'Manuale' 'copia' '' 'E:\Uno\bin\uno.exe'), (& $mk 'manual:b' 'Manuale' 'mio' '' 'F:\mio.exe'))
+Check "stessa cartella in due negozi: un gioco solo ($(@($lib).Id -join ', '))" ((@($lib | ForEach-Object { $_.Id }) -join '|') -eq 'steam:1|steam:2|steam:3|epic:u|manual:b')
+$tw = Get-TwinStores $lib
+Check 'installato due volte: lo segnalo' ($tw.Count -eq 2 -and $tw['steam:2'][0] -eq 'Epic')
+$e0 = Build-Library @() @()
+Check 'libreria vuota senza Battlefield 6 finto' ($(@($e0).Count) -eq 0)
+
+'Temi e impostazioni vecchie'
+Check 'colori del tema' ((Convert-SkinColor '#080611' $Themes.ciano) -eq '#05090C' -and (Convert-SkinColor '#B3080611' $Themes.ciano) -eq '#B305090C' -and (Convert-SkinColor '#080611' $Themes.viola) -eq '#080611')
+$script:cfg = Load-Config; $script:cfg.filter = 'todo'; $script:cfg.covers['steam:1'] = 'x.jpg'; Save-Config; $k = Load-Config
+Check 'filtro tolto riportato a Tutti, copertine scelte conservate' ($k.filter -eq 'all' -and $k.covers['steam:1'] -eq 'x.jpg')
 
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 ''

@@ -1,6 +1,7 @@
 ﻿# Stellar Launcher 3.5 - interfaccia grafica (XAML)
-# Segnaposto sostituiti all'avvio: colori del tema (#7A00FF, #B66AFF, #2A173F), @GLOW@ / @GLOWB@ (bagliore),
-# @D150@ @D200@ @D300@ (durate animazioni, 0 se le animazioni sono spente).
+# Segnaposto sostituiti all'avvio: colori del tema (#7A00FF, #B66AFF, #2A173F e i fondi, vedi $Themes in Stellar_Core.ps1),
+# @ONACC@ (scritte sopra il colore principale), @GLOW@ / @GLOWB@ (bagliore), @D80@ @D150@ @D200@ @D300@ @D2400@ (durate
+# delle animazioni, 0 se sono spente), @LOOP@ (ripetizione, una volta sola se le animazioni sono spente).
 $StellarXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -36,6 +37,12 @@ $StellarXaml = @'
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="16"/>
       <Setter Property="Padding" Value="18"/>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Trigger.EnterActions><BeginStoryboard><Storyboard><ColorAnimation Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="#887A00FF" Duration="@D200@"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+          <Trigger.ExitActions><BeginStoryboard><Storyboard><ColorAnimation Storyboard.TargetProperty="(Border.BorderBrush).(SolidColorBrush.Color)" To="#1F1A2C" Duration="@D300@"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style x:Key="H1" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource Disp}"/>
@@ -86,7 +93,7 @@ $StellarXaml = @'
 
     <!-- Pulsante principale viola: bagliore, ingrandimento 3% al passaggio, onda al clic (in codice) -->
     <Style x:Key="BtnPrimary" TargetType="Button">
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="@ONACC@"/>
       <Setter Property="Background" Value="{StaticResource AccGrad}"/>
       <Setter Property="BorderBrush" Value="#B66AFF"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -100,18 +107,31 @@ $StellarXaml = @'
           <ControlTemplate TargetType="Button">
             <Grid x:Name="root" RenderTransformOrigin="0.5,0.5">
               <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+              <Grid x:Name="press" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
               <Border x:Name="bd" CornerRadius="12" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                 <Border.Effect><DropShadowEffect Color="#7A00FF" BlurRadius="@GLOWB@" ShadowDepth="0" Opacity="@GLOW@"/></Border.Effect>
               </Border>
               <Border x:Name="hl" CornerRadius="12" Background="#FFFFFF" Opacity="0" IsHitTestVisible="False"/>
               <Canvas x:Name="rip" ClipToBounds="True" IsHitTestVisible="False"/>
               <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Border x:Name="ring" CornerRadius="12" BorderThickness="1.8" Opacity="0" IsHitTestVisible="False">
+                <Border.BorderBrush>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <LinearGradientBrush.RelativeTransform><RotateTransform CenterX="0.5" CenterY="0.5" Angle="0"/></LinearGradientBrush.RelativeTransform>
+                    <GradientStop Color="#22B66AFF" Offset="0.15"/><GradientStop Color="#FFFFFF" Offset="0.5"/><GradientStop Color="#22B66AFF" Offset="0.85"/>
+                  </LinearGradientBrush>
+                </Border.BorderBrush>
+              </Border>
+              </Grid>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="Opacity" To="1" Duration="@D200@"/>
+                      <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(Border.BorderBrush).(Brush.RelativeTransform).(RotateTransform.Angle)" From="0" To="360" Duration="@D2400@" RepeatBehavior="@LOOP@"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.03" Duration="@D150@"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.03" Duration="@D150@"/>
                       <DoubleAnimation Storyboard.TargetName="hl" Storyboard.TargetProperty="Opacity" To="0.08" Duration="@D150@"/>
@@ -121,12 +141,24 @@ $StellarXaml = @'
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="Opacity" To="0" Duration="@D200@"/>
+                      <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(Border.BorderBrush).(Brush.RelativeTransform).(RotateTransform.Angle)" To="0" Duration="0:0:0"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="@D150@"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="@D150@"/>
                       <DoubleAnimation Storyboard.TargetName="hl" Storyboard.TargetProperty="Opacity" To="0" Duration="@D150@"/>
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="@D80@"/>
+                  <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="@D80@"/>
+                </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="@D150@"/>
+                  <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="@D150@"/>
+                </Storyboard></BeginStoryboard></Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="root" Property="Opacity" Value="0.45"/></Trigger>
             </ControlTemplate.Triggers>
@@ -145,18 +177,31 @@ $StellarXaml = @'
           <ControlTemplate TargetType="Button">
             <Grid x:Name="root" RenderTransformOrigin="0.5,0.5">
               <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+              <Grid x:Name="press" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
               <Border x:Name="bd" CornerRadius="12" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                 <Border.Effect><DropShadowEffect Color="#7A00FF" BlurRadius="14" ShadowDepth="0" Opacity="0"/></Border.Effect>
               </Border>
               <Border x:Name="hl" CornerRadius="12" Background="#7A00FF" Opacity="0" IsHitTestVisible="False"/>
               <Canvas x:Name="rip" ClipToBounds="True" IsHitTestVisible="False"/>
               <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Border x:Name="ring" CornerRadius="12" BorderThickness="1.8" Opacity="0" IsHitTestVisible="False">
+                <Border.BorderBrush>
+                  <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <LinearGradientBrush.RelativeTransform><RotateTransform CenterX="0.5" CenterY="0.5" Angle="0"/></LinearGradientBrush.RelativeTransform>
+                    <GradientStop Color="#22B66AFF" Offset="0.15"/><GradientStop Color="#FFFFFF" Offset="0.5"/><GradientStop Color="#22B66AFF" Offset="0.85"/>
+                  </LinearGradientBrush>
+                </Border.BorderBrush>
+              </Border>
+              </Grid>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="Opacity" To="1" Duration="@D200@"/>
+                      <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(Border.BorderBrush).(Brush.RelativeTransform).(RotateTransform.Angle)" From="0" To="360" Duration="@D2400@" RepeatBehavior="@LOOP@"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.03" Duration="@D150@"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.03" Duration="@D150@"/>
                       <DoubleAnimation Storyboard.TargetName="hl" Storyboard.TargetProperty="Opacity" To="0.16" Duration="@D150@"/>
@@ -167,6 +212,8 @@ $StellarXaml = @'
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="Opacity" To="0" Duration="@D200@"/>
+                      <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="(Border.BorderBrush).(Brush.RelativeTransform).(RotateTransform.Angle)" To="0" Duration="0:0:0"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="@D150@"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="@D150@"/>
                       <DoubleAnimation Storyboard.TargetName="hl" Storyboard.TargetProperty="Opacity" To="0" Duration="@D150@"/>
@@ -174,6 +221,16 @@ $StellarXaml = @'
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="@D80@"/>
+                  <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="@D80@"/>
+                </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="@D150@"/>
+                  <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="@D150@"/>
+                </Storyboard></BeginStoryboard></Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter TargetName="root" Property="Opacity" Value="0.45"/></Trigger>
             </ControlTemplate.Triggers>
@@ -360,6 +417,7 @@ $StellarXaml = @'
                 <TransformGroup>
                   <ScaleTransform ScaleX="1" ScaleY="1"/>
                   <SkewTransform AngleX="0" AngleY="0"/>
+                  <TranslateTransform Y="0"/>
                 </TransformGroup>
               </Grid.RenderTransform>
               <Border x:Name="sh" CornerRadius="14" Background="#080611" Margin="6,10,6,4" Opacity="0">
@@ -378,7 +436,8 @@ $StellarXaml = @'
                     <Storyboard>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)" To="1.05" Duration="@D200@"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)" To="1.05" Duration="@D200@"/>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(SkewTransform.AngleY)" To="-1.6" Duration="@D200@"/>
+                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[2].(TranslateTransform.Y)" To="-7" Duration="@D200@"/>
+                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(SkewTransform.AngleY)" To="-0.8" Duration="@D200@"/>
                       <DoubleAnimation Storyboard.TargetName="sh" Storyboard.TargetProperty="Opacity" To="1" Duration="@D200@"/>
                       <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="Opacity" To="1" Duration="@D200@"/>
                       <DoubleAnimation Storyboard.TargetName="shine" Storyboard.TargetProperty="Opacity" To="0.07" Duration="@D200@"/>
@@ -390,6 +449,7 @@ $StellarXaml = @'
                     <Storyboard>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)" To="1" Duration="@D200@"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)" To="1" Duration="@D200@"/>
+                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[2].(TranslateTransform.Y)" To="0" Duration="@D200@"/>
                       <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(SkewTransform.AngleY)" To="0" Duration="@D200@"/>
                       <DoubleAnimation Storyboard.TargetName="sh" Storyboard.TargetProperty="Opacity" To="0" Duration="@D200@"/>
                       <DoubleAnimation Storyboard.TargetName="ring" Storyboard.TargetProperty="Opacity" To="0" Duration="@D200@"/>
@@ -573,7 +633,16 @@ $StellarXaml = @'
               </Border.Background>
               <Grid>
                 <Border CornerRadius="12" BorderBrush="#447A00FF" BorderThickness="1"/>
-                <Border Width="3" Height="22" CornerRadius="2" Background="#B66AFF" HorizontalAlignment="Left" Margin="-1,0,0,0">
+                <Grid ClipToBounds="True">
+                  <Border Width="90" HorizontalAlignment="Left">
+                    <Border.RenderTransform><TranslateTransform x:Name="navSweepX" X="-100"/></Border.RenderTransform>
+                    <Border.Background>
+                      <LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00B66AFF" Offset="0"/><GradientStop Color="#66B66AFF" Offset="0.5"/><GradientStop Color="#00B66AFF" Offset="1"/></LinearGradientBrush>
+                    </Border.Background>
+                  </Border>
+                </Grid>
+                <Border Width="3" Height="24" CornerRadius="2" Background="#B66AFF" HorizontalAlignment="Left" Margin="-1,0,0,0" RenderTransformOrigin="0.5,0.5">
+                  <Border.RenderTransform><ScaleTransform x:Name="navLineS" ScaleY="1"/></Border.RenderTransform>
                   <Border.Effect><DropShadowEffect Color="#B66AFF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/></Border.Effect>
                 </Border>
               </Grid>
@@ -596,7 +665,7 @@ $StellarXaml = @'
             <StackPanel Orientation="Horizontal">
               <Grid Width="38" Height="38">
                 <Ellipse Fill="{StaticResource AccGrad}"/>
-                <TextBlock x:Name="lblAvatar" Text="?" Foreground="White" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock x:Name="lblAvatar" Text="?" Foreground="@ONACC@" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 <Ellipse x:Name="dotOnline" Width="11" Height="11" Fill="#00D26A" Stroke="#0E0B18" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
               </Grid>
               <StackPanel x:Name="profileText" Margin="10,0,0,0" VerticalAlignment="Center">
@@ -631,7 +700,7 @@ $StellarXaml = @'
             <Grid>
               <Button x:Name="btnBell" Style="{StaticResource BtnIcon}" Content="&#xEA8F;" ToolTip="Notifiche"/>
               <Border x:Name="bellBadge" Width="16" Height="16" CornerRadius="8" Background="#7A00FF" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,1,1,0" Visibility="Collapsed" IsHitTestVisible="False">
-                <TextBlock x:Name="lblBellCount" Text="0" FontSize="9" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock x:Name="lblBellCount" Text="0" FontSize="9" FontWeight="Bold" Foreground="@ONACC@" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
             </Grid>
             <Grid>
@@ -652,11 +721,6 @@ $StellarXaml = @'
           <!-- ===================== HOME ===================== -->
           <ScrollViewer x:Name="pgHome" VerticalScrollBarVisibility="Auto">
             <Grid x:Name="homeGrid" Margin="0,0,8,6">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition x:Name="homeGap" Width="18"/>
-                <ColumnDefinition x:Name="homeRight" Width="300"/>
-              </Grid.ColumnDefinitions>
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -664,44 +728,82 @@ $StellarXaml = @'
                 <RowDefinition Height="Auto"/>
               </Grid.RowDefinitions>
 
-              <Grid x:Name="hero" Grid.Row="0" Height="318">
+              <!-- PRESENTAZIONE: titoli che si alternano, gioco scelto sullo sfondo, un solo pulsante principale -->
+              <Grid x:Name="hero" Grid.Row="0" Height="424">
                 <Border x:Name="heroBg" CornerRadius="20" Background="#2A173F"/>
                 <Border CornerRadius="20">
                   <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                       <GradientStop Color="#F5080611" Offset="0"/>
-                      <GradientStop Color="#B8080611" Offset="0.42"/>
-                      <GradientStop Color="#10080611" Offset="1"/>
+                      <GradientStop Color="#C8080611" Offset="0.45"/>
+                      <GradientStop Color="#18080611" Offset="1"/>
                     </LinearGradientBrush>
                   </Border.Background>
                 </Border>
                 <Border CornerRadius="20">
                   <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                      <GradientStop Color="#00080611" Offset="0.45"/>
+                      <GradientStop Color="#00080611" Offset="0.4"/>
                       <GradientStop Color="#E0080611" Offset="1"/>
                     </LinearGradientBrush>
                   </Border.Background>
                 </Border>
                 <Canvas x:Name="heroStars" IsHitTestVisible="False" ClipToBounds="True"/>
                 <Border CornerRadius="20" BorderThickness="1" BorderBrush="#402A173F" IsHitTestVisible="False"/>
-                <Button x:Name="btnChange" Style="{StaticResource BtnSmall}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0" Background="#B312101B" BorderBrush="#557A00FF">
-                  <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8AB;" FontFamily="{StaticResource Ico}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Cambia gioco" VerticalAlignment="Center"/></StackPanel>
-                </Button>
-                <Button x:Name="heroPrev" Style="{StaticResource BtnRound}" Content="&#xE76B;" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                <Button x:Name="heroNext" Style="{StaticResource BtnRound}" Content="&#xE76C;" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                <StackPanel x:Name="heroText" VerticalAlignment="Bottom" Margin="64,0,64,40">
-                  <Border x:Name="storeBadge" CornerRadius="7" Padding="9,3" HorizontalAlignment="Left" Background="#CC12101B" BorderBrush="#7A00FF" BorderThickness="1" Margin="0,0,0,10">
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="&#xE719;" FontFamily="{StaticResource Ico}" FontSize="11" Foreground="#B66AFF" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                      <TextBlock x:Name="lblStore" Text="Steam" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                <Grid Margin="38,34,24,24">
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="heroGameCol" Width="344"/></Grid.ColumnDefinitions>
+                  <Grid x:Name="heroTitleBox" Grid.ColumnSpan="2" Height="132" MaxWidth="740" HorizontalAlignment="Left">
+                    <WrapPanel x:Name="heroTitle" VerticalAlignment="Bottom">
+                      <WrapPanel.RenderTransform><TranslateTransform x:Name="heroTitleY" Y="0"/></WrapPanel.RenderTransform>
+                    </WrapPanel>
+                  </Grid>
+                  <Grid x:Name="tickHost" Grid.Row="1" Grid.ColumnSpan="2" Height="24" MaxWidth="620" HorizontalAlignment="Left" Margin="2,14,0,0" ClipToBounds="True">
+                    <Canvas>
+                      <StackPanel x:Name="tickRow" Orientation="Horizontal">
+                        <StackPanel.RenderTransform><TranslateTransform x:Name="tickX" X="0"/></StackPanel.RenderTransform>
+                      </StackPanel>
+                    </Canvas>
+                  </Grid>
+                  <WrapPanel Grid.Row="2" VerticalAlignment="Bottom" Margin="0,0,16,0">
+                    <Button x:Name="btnStart" Style="{StaticResource BtnPrimary}" Height="62" MinWidth="224" FontSize="18" Margin="0,10,14,0">
+                      <StackPanel Orientation="Horizontal">
+                        <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="15" Height="18" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,14,0" Data="M 0,0 L 15,9 L 0,18 Z"/>
+                        <TextBlock x:Name="lblStartText" Text="AVVIA GIOCO" FontFamily="{StaticResource Disp}" FontWeight="Bold" VerticalAlignment="Center"/>
+                      </StackPanel>
+                    </Button>
+                    <Button x:Name="btnLibHome" Style="{StaticResource BtnGhost}" Height="62" MinWidth="150" FontSize="14" Content="Apri la libreria" Margin="0,10,0,0"/>
+                  </WrapPanel>
+                  <!-- gioco in evidenza -->
+                  <Border x:Name="heroGame" Grid.Row="2" Grid.Column="1" VerticalAlignment="Bottom" CornerRadius="16" Background="#C7080611" BorderBrush="#552A173F" BorderThickness="1" Padding="16,14">
+                    <StackPanel>
+                      <Grid Margin="0,0,0,8">
+                        <Border x:Name="storeBadge" CornerRadius="7" Padding="9,3" HorizontalAlignment="Left" VerticalAlignment="Center" Background="#CC12101B" BorderBrush="#7A00FF" BorderThickness="1">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE719;" FontFamily="{StaticResource Ico}" FontSize="11" Foreground="#B66AFF" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="lblStore" Text="Steam" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                          </StackPanel>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                          <Button x:Name="btnFav" Style="{StaticResource BtnIcon}" ToolTip="Preferito"><TextBlock x:Name="lblFav" Text="&#xE734;" FontFamily="{StaticResource Ico}" FontSize="16" Foreground="#FDE68A"/></Button>
+                          <Button x:Name="btnChange" Style="{StaticResource BtnIcon}" ToolTip="Cambia il gioco in evidenza" Content="&#xE8AB;"/>
+                        </StackPanel>
+                      </Grid>
+                      <StackPanel x:Name="heroText">
+                        <TextBlock x:Name="lblGameName" Text="" Style="{StaticResource H1}" FontSize="24" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="lblGameDesc" Text="" Foreground="#D6CDEB" FontSize="12" TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis" Margin="0,3,0,5"/>
+                        <TextBlock x:Name="lblGameHours" Text="" Foreground="#B66AFF" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                      <Grid x:Name="heroNav" Margin="0,10,0,0">
+                        <StackPanel x:Name="heroDots" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                          <Button x:Name="heroPrev" Style="{StaticResource BtnRound}" Width="32" Height="32" FontSize="11" Content="&#xE76B;" Margin="0,0,8,0" ToolTip="Gioco precedente"/>
+                          <Button x:Name="heroNext" Style="{StaticResource BtnRound}" Width="32" Height="32" FontSize="11" Content="&#xE76C;" ToolTip="Gioco successivo"/>
+                        </StackPanel>
+                      </Grid>
                     </StackPanel>
                   </Border>
-                  <TextBlock x:Name="lblGameName" Text="Battlefield 6" Style="{StaticResource H1}" FontWeight="Bold" FontSize="46" TextTrimming="CharacterEllipsis"/>
-                  <TextBlock x:Name="lblGameDesc" Text="" Foreground="#D6CDEB" FontSize="13" TextWrapping="Wrap" MaxWidth="540" MaxHeight="38" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" Margin="0,2,0,6"/>
-                  <TextBlock x:Name="lblGameHours" Text="" Foreground="#B66AFF" FontSize="12" FontWeight="SemiBold"/>
-                </StackPanel>
-                <StackPanel x:Name="heroDots" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16"/>
+                </Grid>
                 <!-- caricamento del gioco -->
                 <Grid x:Name="launchOv" Visibility="Collapsed">
                   <Border CornerRadius="20" Background="#E8080611"/>
@@ -730,34 +832,8 @@ $StellarXaml = @'
                 </Grid>
               </Grid>
 
-              <StackPanel Grid.Row="1" Margin="0,16,0,0">
-                <WrapPanel>
-                  <Button x:Name="btnStart" Style="{StaticResource BtnPrimary}" Height="56" MinWidth="280" FontSize="16" Margin="0,0,14,10">
-                    <StackPanel Orientation="Horizontal">
-                      <Path Fill="White" Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,12,0"
-                            Data="M14.5,1.5 C18.5,1.5 20.5,3.5 20.5,7.5 C20.5,11 18,14 14.5,16.5 L11,13 L7.5,9.5 C10,6 13,3.5 14.5,1.5 Z M15,5 A1.8,1.8 0 1 0 15,8.6 A1.8,1.8 0 1 0 15,5 Z M7,10.5 L3.5,11 L1.5,14 L5.5,13.5 Z M11.5,15 L11,18.5 L8,20.5 L8.5,16.5 Z M6,15 C5,16 4.5,18 4.5,19.5 C6,19.5 8,19 9,18 Z"/>
-                      <TextBlock x:Name="lblStartText" Text="Avvia ottimizzato" VerticalAlignment="Center"/>
-                      <TextBlock Text="&#xE72A;" FontFamily="{StaticResource Ico}" FontSize="13" Margin="14,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                  </Button>
-                  <Button x:Name="btnPlain" Style="{StaticResource BtnGhost}" Height="56" MinWidth="250" FontSize="14" Margin="0,0,14,10">
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="&#xE768;" FontFamily="{StaticResource Ico}" FontSize="14" Foreground="#B66AFF" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                      <TextBlock Text="Avvia senza ottimizzazioni" VerticalAlignment="Center"/>
-                    </StackPanel>
-                  </Button>
-                  <Button x:Name="btnFav" Style="{StaticResource BtnGhost}" Width="56" Height="56" Padding="0" Margin="0,0,0,10" ToolTip="Preferito">
-                    <TextBlock x:Name="lblFav" Text="&#xE734;" FontFamily="{StaticResource Ico}" FontSize="18" Foreground="#FDE68A"/>
-                  </Button>
-                </WrapPanel>
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="profilo di avvio" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="2,0,8,0"/>
-                  <Button x:Name="btnProfileHome" Style="{StaticResource BtnLink}" Content="Massime prestazioni" FontSize="13" VerticalAlignment="Center"/>
-                </StackPanel>
-              </StackPanel>
-
-              <StackPanel x:Name="homeRightCol" Grid.Column="2" Grid.Row="0" Grid.RowSpan="2">
-                <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,12">
+              <UniformGrid x:Name="homeRightCol" Grid.Row="1" Columns="3" Margin="0,16,0,0">
+                <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,12,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12">
                       <TextBlock Text="Giochi recenti" Style="{StaticResource CardHead}"/>
@@ -767,7 +843,7 @@ $StellarXaml = @'
                     <TextBlock x:Name="lblNoRecent" Text="Qui compariranno gli ultimi giochi aperti." Style="{StaticResource Small}" Visibility="Collapsed"/>
                   </StackPanel>
                 </Border>
-                <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,12">
+                <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,12,0">
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Grid Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Top">
@@ -792,14 +868,15 @@ $StellarXaml = @'
                       <TextBlock Text="Aggiornamenti" Style="{StaticResource Small}"/>
                       <TextBlock x:Name="lblUpdTitle" Text="Versione" Foreground="White" FontSize="14" FontWeight="SemiBold" Margin="0,2,0,2"/>
                       <TextBlock x:Name="lblUpdSub" Text="" Style="{StaticResource Small}"/>
+                      <StackPanel Orientation="Horizontal" Margin="0,8,0,0"><TextBlock Text="profilo di avvio" Style="{StaticResource Small}" Margin="0,0,8,0"/><Button x:Name="btnProfileHome" Style="{StaticResource BtnLink}" Content="Massime prestazioni"/></StackPanel>
                       <Button x:Name="btnUpdHome" Style="{StaticResource BtnSmallAcc}" Content="Installa" HorizontalAlignment="Left" Margin="0,10,0,0" Visibility="Collapsed"/>
                     </StackPanel>
                   </Grid>
                 </Border>
-              </StackPanel>
+              </UniformGrid>
 
               <!-- PRESTAZIONI -->
-              <UniformGrid x:Name="perfGrid" Grid.Row="2" Grid.ColumnSpan="3" Columns="4" Margin="0,18,0,0">
+              <UniformGrid x:Name="perfGrid" Grid.Row="2" Columns="4" Margin="0,16,0,0">
                 <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,14">
                   <StackPanel>
                     <Grid>
@@ -854,7 +931,7 @@ $StellarXaml = @'
               </UniformGrid>
 
               <!-- STATISTICHE + REGISTRO -->
-              <Grid Grid.Row="3" Grid.ColumnSpan="3" Margin="0,16,0,0">
+              <Grid Grid.Row="3" Margin="0,16,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Border Style="{StaticResource Card}">
                   <StackPanel>
@@ -919,7 +996,7 @@ $StellarXaml = @'
                 <Button x:Name="sRecent" Tag="recent" Style="{StaticResource Chip}" Content="Ultima sessione" Margin="0,0,16,8"/>
                 <Button x:Name="vGrid" Tag="grid" Style="{StaticResource Chip}" ToolTip="Copertine" Padding="10,0"><TextBlock Text="&#xE8A9;" FontFamily="{StaticResource Ico}"/></Button>
                 <Button x:Name="vList" Tag="list" Style="{StaticResource Chip}" ToolTip="Elenco" Padding="10,0" Margin="0,0,16,8"><TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Ico}"/></Button>
-                <Button x:Name="btnScan" Style="{StaticResource Chip}" ToolTip="Cerca di nuovo i giochi installati"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Ico}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiorna" VerticalAlignment="Center"/></StackPanel></Button>
+                <Button x:Name="btnScan" Style="{StaticResource Chip}" ToolTip="Cerca di nuovo i giochi installati"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Ico}" x:Name="icoScan" RenderTransformOrigin="0.5,0.5" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiorna" VerticalAlignment="Center"/></StackPanel></Button>
                 <Button x:Name="btnAddGame" Style="{StaticResource Chip}" ToolTip="Aggiungi un gioco scegliendo il file .exe"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="{StaticResource Ico}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiungi .exe" VerticalAlignment="Center"/></StackPanel></Button>
                 <Button x:Name="btnSteamLink" Style="{StaticResource Chip}" Content="Collega Steam"/>
               </WrapPanel>
@@ -929,15 +1006,21 @@ $StellarXaml = @'
               <WrapPanel x:Name="wpFilters">
                 <Button x:Name="fAll" Tag="all" Style="{StaticResource Chip}" Content="Tutti"/>
                 <Button x:Name="fFav" Tag="fav" Style="{StaticResource Chip}" Content="Preferiti"/>
-                <Button x:Name="fInst" Tag="inst" Style="{StaticResource Chip}" Content="Installati"/>
-                <Button x:Name="btnOwned" Tag="todo" Style="{StaticResource Chip}" Content="Da installare" ToolTip="I giochi del tuo account Steam non ancora installati"/>
+                <Button x:Name="fRecent" Tag="recent" Style="{StaticResource Chip}" Content="Recenti"/>
                 <Button x:Name="fSteam" Tag="Steam" Style="{StaticResource Chip}" Content="Steam"/>
                 <Button x:Name="fEpic" Tag="Epic" Style="{StaticResource Chip}" Content="Epic"/>
                 <Button x:Name="fGog" Tag="GOG" Style="{StaticResource Chip}" Content="GOG"/>
                 <Button x:Name="fXbox" Tag="Xbox" Style="{StaticResource Chip}" Content="Xbox"/>
+                <Button x:Name="fEa" Tag="EA" Style="{StaticResource Chip}" Content="EA"/>
+                <Button x:Name="fUbi" Tag="Ubisoft" Style="{StaticResource Chip}" Content="Ubisoft"/>
                 <Button x:Name="fManual" Tag="Manuale" Style="{StaticResource Chip}" Content="Aggiunti a mano"/>
               </WrapPanel>
               <TextBlock x:Name="lblLibInfo" Grid.Column="1" Text="" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,14,8" MaxWidth="260" TextWrapping="Wrap" TextAlignment="Right"/>
+            </Grid>
+            <!-- avanzamento vero della ricerca: un passo per ogni negozio -->
+            <Grid x:Name="scanLine" Grid.Row="1" Height="3" VerticalAlignment="Bottom" Margin="0,0,14,2" Visibility="Collapsed">
+              <Border CornerRadius="1.5" Background="#1D1828"/>
+              <Border x:Name="scanBar" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" Background="{StaticResource AccGrad}"/>
             </Grid>
             <ScrollViewer x:Name="svLib" Grid.Row="2" VerticalScrollBarVisibility="Auto">
               <WrapPanel x:Name="wpGames" Margin="4,6,0,0"/>
@@ -966,6 +1049,7 @@ $StellarXaml = @'
                       <Border x:Name="dInstBadge" CornerRadius="6" Padding="8,2" Background="#1A00D26A"><TextBlock x:Name="lblDInst" Text="Installato" Foreground="#00D26A" FontSize="11" FontWeight="SemiBold"/></Border>
                     </StackPanel>
                     <TextBlock x:Name="lblDDesc" Text="" Style="{StaticResource Small}" Margin="0,0,0,14"/>
+                    <TextBlock x:Name="lblDTwin" Text="" Style="{StaticResource Small}" Foreground="#FFB547" Margin="0,-6,0,14" Visibility="Collapsed"/>
                     <UniformGrid Columns="3" Margin="0,0,0,16">
                       <StackPanel><TextBlock x:Name="lblDHours" Text="0 h" Style="{StaticResource Big}" FontSize="20"/><TextBlock Text="tempo di gioco" Style="{StaticResource Small}"/></StackPanel>
                       <StackPanel><TextBlock x:Name="lblDLast" Text="mai" Style="{StaticResource Big}" FontSize="20" TextTrimming="CharacterEllipsis"/><TextBlock Text="ultima sessione" Style="{StaticResource Small}"/></StackPanel>
@@ -974,12 +1058,13 @@ $StellarXaml = @'
                     <TextBlock Text="Profilo di ottimizzazione per questo gioco" Style="{StaticResource CardHead}" Margin="0,0,0,8"/>
                     <WrapPanel x:Name="wpDProfile" Margin="0,0,0,12"/>
                     <Button x:Name="btnDStart" Style="{StaticResource BtnPrimary}" Height="46" Margin="0,0,0,10" HorizontalAlignment="Stretch">
-                      <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE768;" FontFamily="{StaticResource Ico}" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock x:Name="lblDStart" Text="Avvia ottimizzato" VerticalAlignment="Center"/></StackPanel>
+                      <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE768;" FontFamily="{StaticResource Ico}" Margin="0,0,10,0" VerticalAlignment="Center"/><TextBlock x:Name="lblDStart" Text="AVVIA OTTIMIZZATO" VerticalAlignment="Center"/></StackPanel>
                     </Button>
-                    <Button x:Name="btnDPlain" Style="{StaticResource BtnGhost}" Content="Avvia senza ottimizzazioni" Height="42" Margin="0,0,0,10"/>
+                    <Button x:Name="btnDPlain" Style="{StaticResource BtnGhost}" Content="AVVIA NORMALE" Height="42" Margin="0,0,0,10"/>
                     <Button x:Name="btnDSelect" Style="{StaticResource BtnGhost}" Content="Mostra nella Home" Height="42" Margin="0,0,0,14"/>
                     <WrapPanel>
                       <Button x:Name="btnDFav" Style="{StaticResource BtnSmall}" Content="Preferito" Margin="0,0,8,8"/>
+                      <Button x:Name="btnDCover" Style="{StaticResource BtnSmall}" Content="Scegli copertina" Margin="0,0,8,8"/>
                       <Button x:Name="btnDFolder" Style="{StaticResource BtnSmall}" Content="Apri cartella" Margin="0,0,8,8"/>
                       <Button x:Name="btnDVerify" Style="{StaticResource BtnSmall}" Content="Verifica file" Margin="0,0,8,8"/>
                       <Button x:Name="btnDStore" Style="{StaticResource BtnSmall}" Content="Pagina del negozio" Margin="0,0,8,8"/>
@@ -1001,7 +1086,7 @@ $StellarXaml = @'
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Grid Width="52" Height="52" VerticalAlignment="Top" Margin="0,0,16,0">
                       <Ellipse Fill="{StaticResource AccGrad}"/>
-                      <TextBlock Text="&#xE945;" FontFamily="{StaticResource Ico}" FontSize="22" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      <TextBlock Text="&#xE945;" FontFamily="{StaticResource Ico}" FontSize="22" Foreground="@ONACC@" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Grid>
                     <StackPanel Grid.Column="1">
                       <TextBlock Text="Massime prestazioni" Style="{StaticResource H1}" FontSize="19"/>
@@ -1027,7 +1112,7 @@ $StellarXaml = @'
               </UniformGrid>
               <TextBlock x:Name="lblProfState" Text="" Style="{StaticResource Small}" Margin="4,4,0,14"/>
 
-              <TextBlock Text="Cosa fa Avvia ottimizzato" Style="{StaticResource Sec}"/>
+              <TextBlock Text="Cosa fa l'avvio ottimizzato" Style="{StaticResource Sec}"/>
               <Border Style="{StaticResource Card}" Padding="6,4" Margin="0,0,0,18">
                 <StackPanel x:Name="spOptRows"/>
               </Border>
@@ -1040,7 +1125,7 @@ $StellarXaml = @'
               <TextBlock Text="Gestione programmi" Style="{StaticResource Sec}"/>
               <Border Style="{StaticResource Card}" Margin="0,0,0,18">
                 <StackPanel>
-                  <TextBlock Text="Scegli cosa fare con ogni programma quando premi Avvia ottimizzato. I programmi di sistema di Windows sono protetti e non si possono aggiungere." Style="{StaticResource Small}" Margin="0,0,0,12"/>
+                  <TextBlock Text="Scegli cosa fare con ogni programma quando scegli AVVIA OTTIMIZZATO. I programmi di sistema di Windows sono protetti e non si possono aggiungere." Style="{StaticResource Small}" Margin="0,0,0,12"/>
                   <Grid Margin="10,0,10,8">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="2*"/><ColumnDefinition Width="1.3*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="170"/>
@@ -1290,7 +1375,7 @@ $StellarXaml = @'
                     <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Top">
                       <Grid Width="46" Height="46" Margin="0,0,14,0" VerticalAlignment="Top">
                         <Ellipse Fill="{StaticResource AccGrad}"/>
-                        <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Ico}" FontSize="19" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <TextBlock Text="&#xE77B;" FontFamily="{StaticResource Ico}" FontSize="19" Foreground="@ONACC@" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         <Ellipse x:Name="discAvatar"/>
                       </Grid>
                       <StackPanel VerticalAlignment="Center">
@@ -1519,11 +1604,86 @@ $StellarXaml = @'
           </StackPanel>
         </Border>
 
+        <!-- FINESTRA "AVVIA GIOCO": a sinistra i giochi installati, a destra il gioco scelto e i due modi di avviarlo -->
+        <Grid x:Name="launchLayer" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed">
+          <Border x:Name="launchScrim" Background="#E0050309" CornerRadius="22"/>
+          <Border x:Name="launchCard" MaxWidth="1160" MaxHeight="740" Margin="34,30" CornerRadius="20" Background="#0E0C17" BorderBrush="#2A173F" BorderThickness="1" Padding="26,22,26,24">
+            <Border.RenderTransform><TranslateTransform x:Name="launchCardY" Y="0"/></Border.RenderTransform>
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="364"/></Grid.ColumnDefinitions>
+              <Grid Grid.ColumnSpan="2" Margin="0,0,0,18">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Button x:Name="btnLaunchBack" Style="{StaticResource BtnSmall}" Height="40" Margin="0,0,20,0">
+                  <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72B;" FontFamily="{StaticResource Ico}" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock Text="Torna alla Home" VerticalAlignment="Center"/></StackPanel>
+                </Button>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock x:Name="lblLaunchHead" Text="Scegli il gioco" Style="{StaticResource H1}" FontSize="25"/>
+                  <TextBlock x:Name="lblLaunchCount" Text="" Style="{StaticResource Small}" Margin="1,1,0,0"/>
+                </StackPanel>
+                <Border Grid.Column="2" CornerRadius="12" Background="#0C0A14" BorderBrush="#2A173F" BorderThickness="1" Width="260" Height="40">
+                  <Grid>
+                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource Ico}" Foreground="#AFA3C7" FontSize="13" VerticalAlignment="Center" Margin="14,0,0,0"/>
+                    <TextBox x:Name="txtLaunchSearch" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="2,0" FontSize="13" VerticalContentAlignment="Center" Margin="36,0,10,0"/>
+                    <TextBlock x:Name="lblLaunchHint" Text="Cerca un gioco" Foreground="#6E6290" FontSize="13" VerticalAlignment="Center" Margin="40,0,0,0" IsHitTestVisible="False"/>
+                  </Grid>
+                </Border>
+              </Grid>
+              <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,14,0"><WrapPanel x:Name="wpLaunch" Margin="6,8,0,0"/></ScrollViewer>
+              <StackPanel x:Name="launchEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="380" Visibility="Collapsed">
+                <TextBlock x:Name="lblLaunchEmpty" Text="" Style="{StaticResource H1}" FontSize="19" TextWrapping="Wrap" TextAlignment="Center"/>
+                <TextBlock x:Name="lblLaunchEmptySub" Text="" Style="{StaticResource Small}" TextAlignment="Center" Margin="0,8,0,16"/>
+                <WrapPanel x:Name="wpLaunchEmpty" HorizontalAlignment="Center">
+                  <Button x:Name="btnLaunchScan" Style="{StaticResource BtnSmallAcc}" Content="Cerca di nuovo" Height="38"/>
+                  <Button x:Name="btnLaunchAdd" Style="{StaticResource BtnSmall}" Content="Aggiungi un file .exe" Height="38"/>
+                </WrapPanel>
+              </StackPanel>
+              <Border Grid.Row="1" Grid.Column="1" CornerRadius="16" Background="#12101B" BorderBrush="#1F1A2C" BorderThickness="1">
+                <Grid>
+                  <StackPanel x:Name="launchHint" VerticalAlignment="Center" Margin="34,0">
+                    <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource Ico}" FontSize="38" Foreground="#B66AFF" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Seleziona un gioco" Style="{StaticResource H1}" FontSize="19" HorizontalAlignment="Center" Margin="0,14,0,6"/>
+                    <TextBlock Text="Qui vedrai le sue informazioni e sceglierai come avviarlo. Finché non scegli non parte niente." Style="{StaticResource Small}" TextAlignment="Center"/>
+                  </StackPanel>
+                  <Grid x:Name="launchInfo" Visibility="Collapsed">
+                    <Grid.RenderTransform><TranslateTransform x:Name="launchInfoY" Y="0"/></Grid.RenderTransform>
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                      <StackPanel Margin="16,16,16,6">
+                        <Border x:Name="lImg" Height="152" CornerRadius="12" Background="#2A173F"/>
+                        <Grid Margin="0,14,0,0">
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                          <Image x:Name="lIcon" Width="34" Height="34" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="lName" Text="" Style="{StaticResource H1}" FontSize="21" TextWrapping="Wrap" MaxHeight="54" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="lSource" Text="" Style="{StaticResource Small}"/>
+                          </StackPanel>
+                        </Grid>
+                        <UniformGrid Columns="3" Margin="0,14,0,14">
+                          <StackPanel><TextBlock x:Name="lHours" Text="0 h" Style="{StaticResource Big}" FontSize="18"/><TextBlock Text="giocate" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel><TextBlock x:Name="lLast" Text="mai" Style="{StaticResource Big}" FontSize="18" TextTrimming="CharacterEllipsis"/><TextBlock Text="ultima volta" Style="{StaticResource Small}"/></StackPanel>
+                          <StackPanel><TextBlock x:Name="lSess" Text="0" Style="{StaticResource Big}" FontSize="18"/><TextBlock Text="sessioni" Style="{StaticResource Small}"/></StackPanel>
+                        </UniformGrid>
+                        <Grid Margin="0,0,0,6"><TextBlock x:Name="lOptHead" Text="" Style="{StaticResource CardHead}" FontSize="13"/><Button x:Name="btnLaunchOpts" Style="{StaticResource BtnLink}" Content="Cambia"/></Grid>
+                        <StackPanel x:Name="spLaunchOpts"/>
+                      </StackPanel>
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="1" Margin="16,8,16,16">
+                      <Button x:Name="btnLOpt" Style="{StaticResource BtnPrimary}" Height="52" FontSize="15" Content="AVVIA OTTIMIZZATO" ToolTip="Prepara il PC con le ottimizzazioni qui sopra, avvia il gioco e a fine partita rimette tutto come prima"/>
+                      <Button x:Name="btnLPlain" Style="{StaticResource BtnGhost}" Height="46" FontSize="14" Margin="0,10,0,0" Content="AVVIA NORMALE" ToolTip="Avvia il gioco senza toccare niente. Le ore vengono contate lo stesso"/>
+                    </StackPanel>
+                  </Grid>
+                </Grid>
+              </Border>
+            </Grid>
+          </Border>
+        </Grid>
+
         <!-- FINESTRA DI DIALOGO (conferme, scelta del gioco, cronologia) -->
         <Grid x:Name="dlgLayer" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="Collapsed">
           <Border x:Name="dlgScrim" Background="#C2050309" CornerRadius="22"/>
           <Border x:Name="dlgCard" Width="460" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="18" Background="#100D19" BorderBrush="#2A173F" BorderThickness="1" Padding="24" RenderTransformOrigin="0.5,0.5">
-            <Border.RenderTransform><ScaleTransform x:Name="dlgScale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
+            <Border.RenderTransform><TransformGroup><ScaleTransform x:Name="dlgScale" ScaleX="1" ScaleY="1"/><TranslateTransform x:Name="dlgShift" Y="0"/></TransformGroup></Border.RenderTransform>
             <Border.Effect><DropShadowEffect Color="#7A00FF" BlurRadius="40" ShadowDepth="0" Opacity="0.35"/></Border.Effect>
             <Grid>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

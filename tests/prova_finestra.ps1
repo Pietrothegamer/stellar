@@ -1,6 +1,6 @@
 ﻿# Apre davvero Stellar su Windows, visita tutte le pagine, prova una partita finta e salva le immagini.
 # Uso: powershell -File tests\prova_finestra.ps1 -Out cartella
-param([string]$Out = (Join-Path $env:TEMP 'stellar_prova'))
+param([string]$Out = (Join-Path $env:TEMP 'stellar_prova'), [string]$Theme = 'viola')
 $tRoot = Split-Path $PSScriptRoot
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $env:APPDATA = Join-Path $Out 'appdata'
@@ -13,6 +13,17 @@ $tGame = Join-Path $Out 'gioco'; New-Item -ItemType Directory -Force -Path $tGam
 Add-Type -TypeDefinition 'public class G { public static void Main() { System.Threading.Thread.Sleep(600000); } }' -OutputAssembly (Join-Path $tGame 'giocofinto.exe') -OutputType ConsoleApplication
 Add-Type -TypeDefinition 'public class H { public static void Main() { var t = System.Diagnostics.Stopwatch.StartNew(); while (t.Elapsed.TotalMinutes < 5) { } } }' -OutputAssembly (Join-Path $Out 'disturbo.exe') -OutputType ConsoleApplication
 $tHog = $null
+# Steam finto con 9 giochi installati e uno mai finito di scaricare; due giochi a mano, di cui uno senza più il file
+. (Join-Path $PSScriptRoot 'finto_steam.ps1')
+$tSteam = New-FakeSteam (Join-Path $Out 'steam') 9
+$tExe = Join-Path $tGame 'giocofinto.exe'
+$tNow = (Get-Date).ToUniversalTime()
+[IO.File]::WriteAllText((Join-Path $tData 'settings.json'), (ConvertTo-Json @{ opt = @{ close = $false; ram = $false; dvr = $false; power = $false }; profile = 'custom'; theme = $Theme; minimizeOnGame = $false; favs = @('steam:9003', 'steam:9005'); steamLinked = $true } -Depth 5))
+[IO.File]::WriteAllText((Join-Path $tData 'library.json'), (ConvertTo-Json @{ scanned = @(@{ Id = 'steam:777'; Name = 'Gioco disinstallato'; Source = 'Steam'; Launch = 'steam://rungameid/777'; Process = ''; Dir = 'C:\non\esiste' })
+    manual = @(@{ Id = 'manual:prova'; Name = 'Gioco di prova'; Source = 'Manuale'; Launch = $tExe; Process = 'giocofinto'; Dir = $tGame; Exe = $tExe }, @{ Id = 'manual:sparito'; Name = 'Gioco sparito'; Source = 'Manuale'; Launch = 'C:\non\esiste\x.exe'; Process = 'x'; Dir = '' }) } -Depth 5))
+[IO.File]::WriteAllText((Join-Path $tData 'stats.json'), (ConvertTo-Json @{ total = 90000; games = @{ 'steam:2807960' = 60000; 'steam:9002' = 30000; 'steam:777' = 3600 }; last = @{ 'steam:2807960' = $tNow.AddHours(-20).ToString('o'); 'steam:9002' = $tNow.AddDays(-3).ToString('o') } }))
+function T-Click($b) { $b.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+function T-Title { return (@($heroTitle.Children | ForEach-Object { $_.Text }) -join ' ') }
 $script:tErr = New-Object System.Collections.ArrayList
 $script:tNote = New-Object System.Collections.ArrayList
 function T-Check($name, $ok) { [void]$script:tNote.Add($(if ($ok) { "ok      $name" } else { "ERRORE  $name" })); if (-not $ok) { [void]$script:tErr.Add($name) } }
@@ -27,7 +38,37 @@ function T-Shot($name) {
 }
 $script:tSteps = New-Object System.Collections.Queue
 function T-Add($wait, [scriptblock]$do) { $script:tSteps.Enqueue(@{ Wait = $wait; Do = $do }) }
-T-Add 9 { T-Check 'finestra aperta' $script:opened; T-Check 'nessuna parte fallita all''avvio' ($script:startErrors -eq 0); T-Shot '01_home' }
+T-Add 9 { T-Check 'finestra aperta' $script:opened; T-Check 'nessuna parte fallita all''avvio' ($script:startErrors -eq 0); T-Shot '01_home'
+    T-Check "pulsante principale AVVIA GIOCO ($($lblStartText.Text))" ($lblStartText.Text -eq 'AVVIA GIOCO' -and $btnStart.IsEnabled)
+    T-Check "in evidenza l'ultimo gioco giocato ($($script:selected.Name))" ($script:selected.Id -eq 'steam:2807960')
+    [void]$script:tNote.Add("        finestra attiva: $($win.IsActive), titoli in movimento: $($titleTimer.IsEnabled), scheda video: $(-not $script:softRender)")
+    $script:tT1 = T-Title; if (-not $titleTimer.IsEnabled) { Step-HeroTitle } }
+T-Add 8 { $t2 = T-Title; T-Check "titolo cambiato da solo: '$script:tT1' poi '$t2'" ($t2 -and $t2 -ne $script:tT1); T-Shot '01_home_titolo2'
+    $script:cfg.titles = $false; Update-Motion; T-Check 'titoli disattivabili' (-not $titleTimer.IsEnabled -and $heroTitle.Children.Count -gt 0); $script:cfg.titles = $true; Update-Motion
+    $ids = @($script:Library | ForEach-Object { $_.Id })
+    T-Check "libreria: solo installati ($($ids.Count))" ($ids.Count -eq 10 -and $ids -notcontains 'steam:777' -and $ids -notcontains 'steam:9999' -and $ids -notcontains 'manual:sparito')
+    $script:cfg.titles = $false; $script:cfg.titles = $true }
+# finestra di scelta: si apre, mostra solo i giochi installati e non avvia niente da sola
+T-Add 1 { T-Click $btnStart }
+T-Add 3 { T-Check 'la finestra AVVIA GIOCO è aperta e nessun gioco è partito' ($launchLayer.Visibility -eq 'Visible' -and $script:state -eq 'ready' -and -not (Get-Process giocofinto -ErrorAction SilentlyContinue))
+    T-Check "schede dei giochi installati ($($wpLaunch.Children.Count))" ($wpLaunch.Children.Count -eq 10); T-Check 'nessuna modalità prima della scelta' ($launchInfo.Visibility -ne 'Visible'); T-Shot '01_scelta'
+    T-Click (@($wpLaunch.Children | Where-Object { $_.Tag.Id -eq 'steam:2807960' })[0]) }
+T-Add 2 { T-Check 'informazioni del gioco e due modalità' ($launchInfo.Visibility -eq 'Visible' -and $lName.Text -eq 'Battlefield 6' -and $btnLOpt.IsEnabled -and $script:state -eq 'ready'); T-Shot '01_scelta_gioco'
+    $txtLaunchSearch.Text = 'prova' }
+T-Add 2 { T-Check 'ricerca nella finestra' ($wpLaunch.Children.Count -eq 1); T-Click $wpLaunch.Children[0]; T-Click $btnLPlain }
+T-Add 9 { T-Check 'avvio normale: partita in corso senza ottimizzazioni' ($script:state -eq 'game' -and -not $script:optimized -and -not $script:restore -and $launchLayer.Visibility -ne 'Visible'); T-Check 'cronometro della sessione' ($lblSession.Text -ne '00:00:00'); Get-Process giocofinto -ErrorAction SilentlyContinue | Stop-Process -Force }
+T-Add 7 { T-Check 'avvio normale: ore registrate' ($script:state -eq 'ready' -and @($script:sessions).Count -eq 1 -and -not $script:sessions[0].opt -and [double]$script:stats.games['manual:prova'] -gt 1) }
+# un gioco disinstallato mentre Stellar è aperto
+T-Add 1 { Show-Page 'Lib' }
+T-Add 2 { T-Shot '10_Lib'; $n = @($wpGames.Children | Where-Object { $_ -is [Windows.Controls.TextBlock] } | ForEach-Object { $_.Text }); T-Check "sezioni ($($n -join ', '))" (($n -join '|') -eq 'Recenti|Preferiti|Tutti i giochi')
+    Remove-FakeGame $tSteam 9004; Start-Scan $false }
+T-Add 4 { T-Check 'disinstallato: sparito dalla libreria' (-not (Find-Game 'steam:9004') -and @($script:Library).Count -eq 9 -and @($wpGames.Children | Where-Object { $_.Tag -and $_.Tag.Id -eq 'steam:9004' }).Count -eq 0)
+    $script:cfg.sort = 'hours'; Render-Library; T-Check 'ordine per ore giocate' ($wpGames.Children[0].Tag.Id -eq 'steam:2807960'); $script:cfg.sort = 'name'
+    $txtSearch.Text = 'cometa'; }
+T-Add 2 { T-Check 'ricerca in libreria' ($wpGames.Children.Count -eq 1); $txtSearch.Text = ''; $script:cfg.view = 'list'; Render-Library }
+T-Add 2 { T-Shot '10_Lib_elenco'; $script:cfg.view = 'grid'; Render-Library; Open-Detail (Find-Game 'steam:9002') }
+T-Add 2 { T-Shot '10_Lib_dettaglio'; Save-Cover $script:libSel (Join-Path $tSteam 'appcache\librarycache\9001\library_600x900.jpg'); T-Check 'copertina scelta a mano' ((Get-CoverArt $script:libSel).Src -like '*copertine*_v.jpg'); Close-Detail; Show-Dialog 'Uno' 'x' 'ok'; Close-Dialog; Show-Dialog 'Due' 'y' 'ok' }
+T-Add 1 { T-Check 'una finestra riaperta subito non si chiude' ($dlgLayer.Visibility -eq 'Visible' -and $dlgTitle.Text -eq 'Due'); Close-Dialog; T-Check 'dettaglio chiuso' ($detailLayer.Visibility -ne 'Visible') }
 T-Add 1 { Show-Page 'Perf' }
 T-Add 7 { T-Check 'elenco dei programmi pieno' (@($script:EN.List).Count -gt 5 -and $script:perfRows[0].Row.Visibility -eq 'Visible'); T-Check 'consumo di Stellar misurato' ($lblPerfOwn.Text -match 'MB'); T-Shot '02_prestazioni'
     $svc = @(Get-Process | Where-Object { $_.SessionId -ne $script:EN.Session } | ForEach-Object { $_.ProcessName })
@@ -52,33 +93,15 @@ T-Add 6 {
 T-Add 1 { T-Shot '07_impostazioni_backup'; $pgSet.ScrollToEnd() }
 T-Add 1 { T-Shot '08_impostazioni_fine'; Show-RestoreBackup }
 T-Add 1 { T-Check 'il backup automatico si può ripristinare' ($dlgBody.Children.Count -ge 2); T-Shot '09_ripristino'; Close-Dialog }
-# Steam finto: tre giochi acquistati e nessuno installato, il quarto va cercato davvero nel negozio
-$tKey = 'HKCU:\Software\Valve\Steam'; $tSteam = $false
-if (-not (Test-Path $tKey) -and -not (Test-Path "${env:ProgramFiles(x86)}\Steam")) {
-    $tSteam = $true; $sr = Join-Path $Out 'steam'
-    New-Item -ItemType Directory -Force -Path (Join-Path $sr 'config'), (Join-Path $sr 'userdata\12345\config') | Out-Null
-    [IO.File]::WriteAllText((Join-Path $sr 'config\loginusers.vdf'), '"users" { "76561197960278073" { "PersonaName" "Prova" "MostRecent" "1" } }')
-    [IO.File]::WriteAllText((Join-Path $sr 'userdata\12345\config\localconfig.vdf'), '"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "101" { "Playtime" "90" } "102" { } "103" { } "620" { } } } } } }')
-    New-Item -Path $tKey -Force | Out-Null; Set-ItemProperty $tKey SteamPath $sr
-    T-Add 1 { foreach ($x in 101, 102, 103) { $script:details["$x"] = @{ name = "Gioco di prova $x"; type = 'game'; header = ''; bg = ''; desc = '' } }; Show-Page 'Lib'; Connect-Steam }
-    T-Add 12 {
-        $o = @($script:Library | Where-Object { $_.Name -like 'Gioco di prova 10*' })
-        T-Check "giochi Steam non installati in libreria da soli ($($o.Count))" ($o.Count -eq 3 -and @($o | Where-Object { Is-Installed $_ }).Count -eq 0)
-        [void]$script:tNote.Add("        negozio Steam: 620 = $($script:details['620'].name), $($lblLibInfo.Text)")
-        T-Shot '10_Lib_steam'; Get-SteamOwned
-    }
-    T-Add 2 { T-Check 'filtro Da installare' ($wpGames.Children.Count -ge 4 -and $script:cfg.filter -eq 'todo'); $script:cfg.filter = 'all'; Remove-Item $tKey -Recurse }
-}
-foreach ($k in 'Lib', 'Opt', 'Tools', 'Pc', 'Fps', 'Cloud') { $kk = $k; T-Add 1 ([scriptblock]::Create("Show-Page '$kk'")); T-Add 3 ([scriptblock]::Create("T-Shot '10_$kk'")) }
+foreach ($k in 'Opt', 'Tools', 'Pc', 'Fps', 'Cloud') { $kk = $k; T-Add 1 ([scriptblock]::Create("Show-Page '$kk'")); T-Add 3 ([scriptblock]::Create("T-Shot '10_$kk'")) }
 T-Add 1 {
     $script:tHog = Start-Process (Join-Path $Out 'disturbo.exe') -WindowStyle Hidden -PassThru
     $script:tHog.PriorityClass = 'Normal'   # su GitHub i programmi partono già con priorità bassa
-    $script:cfg.minimizeOnGame = $false; $script:cfg.opt.close = $false; $script:cfg.opt.ram = $false; $script:cfg.opt.dvr = $false; $script:cfg.opt.power = $false; $script:cfg.profile = 'custom'
-    $g = [pscustomobject]@{ Id = 'manual:prova'; Name = 'Gioco di prova'; Source = 'Manuale'; Launch = (Join-Path $tGame 'giocofinto.exe'); Process = 'giocofinto'; Dir = $tGame }
-    Start-Game $g $true
+    Show-Page 'Home'; Open-Launch (Find-Game 'manual:prova'); T-Click $btnLOpt
 }
 T-Add 32 {
-    T-Check 'partita rilevata' ($script:state -eq 'game')
+    T-Check 'avvio ottimizzato: partita rilevata' ($script:state -eq 'game' -and $script:optimized)
+    T-Check 'titoli fermi durante il gioco' (-not $titleTimer.IsEnabled)
     T-Check 'motore attivo in partita' ($script:EN.Mode -eq 'game')
     $script:tHog.Refresh()
     T-Check "programma di disturbo rallentato ($($script:tHog.PriorityClass))" ([string]$script:tHog.PriorityClass -eq 'BelowNormal')
@@ -91,11 +114,12 @@ T-Add 8 {
     $script:tHog.Refresh()
     T-Check 'partita finita' ($script:state -eq 'ready')
     T-Check "priorità ripristinata ($($script:tHog.PriorityClass))" ([string]$script:tHog.PriorityClass -eq 'Normal')
-    T-Check 'sessione registrata' (@($script:sessions).Count -eq 1)
+    T-Check 'sessione registrata' (@($script:sessions).Count -eq 2 -and $script:sessions[1].opt)
     T-Shot '12_fine_partita'
     $script:tHog.Kill()
 }
-T-Add 1 { Apply-WindowMode 'compact'; Show-Page 'Perf' }
+T-Add 1 { Apply-WindowMode 'compact'; Show-Page 'Home' }
+T-Add 2 { T-Shot '13_compatta_home'; Show-Page 'Perf' }
 T-Add 3 { T-Check 'la barra laterale entra nella finestra compatta' ($navPanel.ActualHeight + $profileBox.ActualHeight -le $sideBody.ActualHeight); T-Shot '13_compatta' }
 T-Add 1 {
     $f = New-ErrorReport $AppVersion @($env:USERNAME, $env:COMPUTERNAME)
@@ -107,6 +131,7 @@ T-Add 1 {
     foreach ($x in @($log | Where-Object { $_ -match '\[WARN\] \[[a-z\-]+\]' })) { [void]$script:tNote.Add("avviso  $x") }
     $txt = ($script:tNote -join "`r`n") + "`r`n`r`n" + $(if ($script:tErr.Count) { "NON SUPERATA`r`n" + ($script:tErr -join "`r`n") } else { 'SUPERATA' }) + "`r`n"
     [IO.File]::WriteAllText($tRes, $txt, (New-Object Text.UTF8Encoding $true))
+    Remove-FakeSteam
     $script:skipCloseAsk = $true; $win.Close()
 }
 Add-Type -AssemblyName PresentationFramework, WindowsBase

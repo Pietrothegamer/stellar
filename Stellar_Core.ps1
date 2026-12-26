@@ -34,6 +34,13 @@ namespace Stellar {
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool SpiArr(uint a, uint u, int[] p, uint f);
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool SpiPtr(uint a, uint u, IntPtr p, uint f);
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfo")] public static extern bool SpiBool(uint a, uint u, ref bool p, uint f);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [StructLayout(LayoutKind.Sequential)] struct LII { public uint Size; public uint Time; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII p);
+    // secondi passati dall'ultimo tasto o movimento del mouse
+    public static int IdleSeconds() { var p = new LII(); p.Size = 8; if (!GetLastInputInfo(ref p)) return 0; return (int)(unchecked((uint)Environment.TickCount - p.Time) / 1000); }
   }
 }
 '@
@@ -42,6 +49,7 @@ namespace Stellar {
 $DataDir      = Join-Path $env:APPDATA 'StellarLauncher'
 $CacheDir     = Join-Path $DataDir 'cache'
 $ImgCacheDir  = Join-Path $CacheDir 'img'
+$CoversDir    = Join-Path $DataDir 'copertine'   # copertine scelte dall'utente
 $StatsFile    = Join-Path $DataDir 'stats.json'
 $SettingsFile = Join-Path $DataDir 'settings.json'
 $LibFile      = Join-Path $DataDir 'library.json'
@@ -74,11 +82,27 @@ $BuiltIn = [pscustomobject]@{ Id = 'steam:2807960'; Name = 'Battlefield 6'; Sour
                               Launch = 'steam://rungameid/2807960'; Process = 'bf6'; Dir = '' }
 $BuiltInDesc = 'Sparatutto militare su larga scala: fanteria, mezzi e distruzione dello scenario.'
 
+# Tema: Acc colore principale, Acl versione chiara (testi e icone), Acd versione scura, On scritte sopra Acc, Hi parole in evidenza.
+# Map cambia anche i fondi: a sinistra il colore del tema viola, a destra quello del tema. Per un tema nuovo basta aggiungerlo qui.
 $Themes = @{
-    viola = @{ Acc = '#7A00FF'; Acl = '#B66AFF'; Acd = '#2A173F'; Name = 'Viola' }
-    blu   = @{ Acc = '#0A6CFF'; Acl = '#6AB0FF'; Acd = '#152A45'; Name = 'Blu' }
-    rosso = @{ Acc = '#E0002B'; Acl = '#FF6A86'; Acd = '#3F1720'; Name = 'Rosso' }
-    verde = @{ Acc = '#00B85C'; Acl = '#5CF0A0'; Acd = '#143A28'; Name = 'Verde' }
+    viola = @{ Acc = '#7A00FF'; Acl = '#B66AFF'; Acd = '#2A173F'; On = '#FFFFFF'; Hi = '#B66AFF'; Name = 'Viola' }
+    ciano = @{ Acc = '#00BFAF'; Acl = '#00E5D4'; Acd = '#0E3A3D'; On = '#03211F'; Hi = '#00E5D4'; Name = 'Ciano'
+               Map = @{ '080611' = '05090C'; '05030A' = '030608'; '0B0716' = '07171B'; '050309' = '020506'
+                        '12101B' = '0A1C21'; '14111F' = '0A1D22'; '0F0D18' = '07171B'; '100D19' = '07171B'; '0E0C17' = '07171B'; '0E0B18' = '081A1F'
+                        '0E0B17' = '07171B'; '0D0B15' = '07151A'; '0C0A14' = '061317'; '0B0814' = '061317'; '08060F' = '05090C'; '09060F' = '05090C'; '120F1D' = '0A1C21'
+                        '120A20' = '07171B'; '15111F' = '0D2329'; '1A1526' = '0F282E'; '1D1828' = '10292F'; '1F1A2C' = '12303A'; '2A2238' = '17363D'; '4A4260' = '37606A'
+                        'AFA3C7' = '9DBDC1'; '7F739A' = '7599A0'; '6E6290' = '648990'; 'C9BEDF' = 'BBD5D7'; 'D6CDEB' = 'CDE4E5'; 'D9D2EA' = 'D3E7E8'
+                        'E6DEF7' = 'DDF2F2'; 'E9DDFF' = 'D8F7F4'; 'F2ECFF' = 'EAFBFA'; 'F3EEFF' = 'EAFBFA' } }
+    blu   = @{ Acc = '#0A6CFF'; Acl = '#6AB0FF'; Acd = '#152A45'; On = '#FFFFFF'; Hi = '#6AB0FF'; Name = 'Blu' }
+    rosso = @{ Acc = '#E0002B'; Acl = '#FF6A86'; Acd = '#3F1720'; On = '#FFFFFF'; Hi = '#FF6A86'; Name = 'Rosso' }
+    verde = @{ Acc = '#00B85C'; Acl = '#5CF0A0'; Acd = '#143A28'; On = '#04190E'; Hi = '#5CF0A0'; Name = 'Verde' }
+}
+# Colore del tema viola -> colore del tema attivo (la trasparenza, se c'e', resta)
+function Convert-SkinColor([string]$hex, $theme) {
+    if (-not $theme.Map -or $hex.Length -lt 7 -or $hex[0] -ne '#') { return $hex }
+    $k = $hex.Substring($hex.Length - 6).ToUpper()
+    if ($theme.Map.ContainsKey($k)) { return $hex.Substring(0, $hex.Length - 6) + $theme.Map[$k] }
+    return $hex
 }
 
 $script:EvQ = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
@@ -220,7 +244,8 @@ function New-DefaultConfig {
         updateUrl    = $DefaultUpdateUrl; autoUpdate = $true
         perfPlan     = ''
         steamLinked  = $false; steamName = ''
-        theme = 'viola'; glow = 'media'; anim = $true; led = $true
+        theme = 'viola'; glow = 'media'; anim = $true; led = $true; titles = $true
+        covers       = @{}
         windowMode   = 'normal'
         autostart    = $false; startMin = $false; lang = 'it'
         notify       = @{ ok = $true; err = $true; update = $true; game = $true }
@@ -237,7 +262,7 @@ function New-DefaultConfig {
 }
 function Merge-Config($def, $src) {
     foreach ($k in @($src.Keys)) {
-        if ($def.ContainsKey($k) -and ($def[$k] -is [hashtable]) -and ($src[$k] -is [hashtable]) -and $k -ne 'gameProfiles') { Merge-Config $def[$k] $src[$k] }
+        if ($def.ContainsKey($k) -and ($def[$k] -is [hashtable]) -and ($src[$k] -is [hashtable]) -and $k -notin @('gameProfiles', 'covers')) { Merge-Config $def[$k] $src[$k] }
         else { $def[$k] = $src[$k] }
     }
 }
@@ -278,6 +303,8 @@ function Load-Config {
     $cfg.programs = @(@($cfg.programs) | Where-Object { $_ -and $_.name })
     $cfg.extraDirs = @(@($cfg.extraDirs) | Where-Object { $_ })
     if (-not ($cfg.gameProfiles -is [hashtable])) { $cfg.gameProfiles = @{} }
+    if (-not ($cfg.covers -is [hashtable])) { $cfg.covers = @{} }
+    if ($cfg.filter -in @('todo', 'inst')) { $cfg.filter = 'all' }   # filtri della 3.5 iniziale: ora la libreria contiene solo giochi installati
     return $cfg
 }
 function Save-Config { [void](Write-Json $SettingsFile $script:cfg 6) }
@@ -367,7 +394,58 @@ function Get-SteamLibDirs {
         $txt = [IO.File]::ReadAllText($vdf)
         foreach ($m in [regex]::Matches($txt, '"path"\s+"([^"]+)"')) { $libs.Add(($m.Groups[1].Value -replace '\\\\', '\')) }
     }
-    return @($libs | Select-Object -Unique)
+    $seen = @{}
+    return @($libs | Where-Object { $k = $_.TrimEnd('\').ToLower(); if ($seen.ContainsKey($k)) { $false } else { $seen[$k] = $true; $true } })
+}
+# Cerca il programma del gioco dentro la sua cartella: livello per livello, fermandosi presto. '' se non c'e'.
+$JunkExe = '(?i)unins|setup|install|crash|redist|^vc_|dxsetup|dotnet|helper|report|^eac|easyanticheat|battleye|beservice|touchup|cleanup|prereq'
+function Find-GameExe($dir, $name) {
+    if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { return '' }
+    $junk = $(if ($JunkExe) { $JunkExe } else { 'unins|setup|crash|redist' })
+    $want = (([string]$name) -replace '[^A-Za-z0-9]', '').ToLower()
+    $level = @([string]$dir); $seen = 0
+    for ($depth = 0; $depth -lt 6 -and $level.Count -gt 0; $depth++) {
+        $next = New-Object System.Collections.Generic.List[string]
+        $best = $null; $bestScore = -1.0
+        foreach ($d in $level) {
+            if (++$seen -gt 500) { break }
+            try {
+                foreach ($f in (New-Object IO.DirectoryInfo $d).GetFiles('*.exe')) {
+                    if ($f.BaseName -match $junk) { continue }
+                    $b = ($f.BaseName -replace '[^A-Za-z0-9]', '').ToLower()
+                    $score = [double]$f.Length
+                    if ($want -and $b.Length -ge 3 -and ($want.StartsWith($b) -or $b.StartsWith($want))) { $score += 1e12 }
+                    if ($score -gt $bestScore) { $best = $f.FullName; $bestScore = $score }
+                }
+                foreach ($x in [IO.Directory]::GetDirectories($d)) { $next.Add($x) }
+            } catch {}   # cartella protetta: passo oltre
+        }
+        if ($best) { return $best }
+        $level = $next.ToArray()
+    }
+    return ''
+}
+function Test-NetPath([string]$p) {
+    if ($p.StartsWith('\\')) { return $true }
+    try { if ($p -match '^[A-Za-z]:') { return ((New-Object IO.DriveInfo $p.Substring(0, 1)).DriveType -eq 'Network') } } catch {}
+    return $false
+}
+# Il gioco c'e' davvero? Controllo veloce su cartella, programma e scheda del negozio (Proof).
+# Con $skipNet i percorsi di rete valgono come presenti: un server spento bloccherebbe la finestra.
+function Test-GameInstalled($g, $skipNet) {
+    if (-not $g -or -not $g.Id) { return $false }
+    if ($g.Source -eq 'Manuale') {
+        $l = [string]$g.Launch
+        if (-not $l) { return $false }
+        if ($skipNet -and (Test-NetPath $l)) { return $true }
+        return (Test-Path -LiteralPath $l -PathType Leaf)
+    }
+    $dir = [string]$g.Dir
+    if (-not $dir) { return $false }
+    if ($skipNet -and (Test-NetPath $dir)) { return $true }
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return $false }
+    foreach ($p in @([string]$g.Exe, [string]$g.Proof)) { if ($p -and -not (Test-Path -LiteralPath $p -PathType Leaf)) { return $false } }
+    return $true
 }
 function Get-SteamGames {
     $res = New-Object System.Collections.Generic.List[object]
@@ -379,29 +457,51 @@ function Get-SteamGames {
             $id  = [regex]::Match($t, '"appid"\s+"(\d+)"').Groups[1].Value
             $nm  = [regex]::Match($t, '"name"\s+"([^"]+)"').Groups[1].Value
             $dir = [regex]::Match($t, '"installdir"\s+"([^"]+)"').Groups[1].Value
-            if (-not $id -or -not $nm) { continue }
+            if (-not $id -or -not $nm -or -not $dir) { continue }
             if ($nm -match 'Steamworks|Proton|Steam Linux Runtime|Redistributable|Steam Controller|SteamVR') { continue }
+            # StateFlags: 4 = installato del tutto. Un gioco in aggiornamento lo perde per un po' ma ha gia' una versione (buildid) sul disco.
+            $fl = [regex]::Match($t, '"StateFlags"\s+"(\d+)"').Groups[1].Value
+            $build = [regex]::Match($t, '"buildid"\s+"(\d+)"').Groups[1].Value
+            $full = ($fl -and (([long]$fl) -band 4))
+            if ($fl -and -not $full -and (-not $build -or $build -eq '0' -or $fl -eq '1')) { continue }
+            $path = Join-Path (Join-Path $sa 'common') $dir
+            if (-not (Test-Path -LiteralPath $path -PathType Container)) { continue }
+            $exe = Find-GameExe $path $nm
+            # senza .exe accetto solo quello che Steam dichiara installato e che ha dei file (qualche gioco parte da .bat o Java)
+            if (-not $exe -and -not ($full -and @(Get-ChildItem -LiteralPath $path -ErrorAction SilentlyContinue | Select-Object -First 1).Count)) { continue }
             $proc = ''
             if ($id -eq '2807960') { $proc = 'bf6' }
             $res.Add([pscustomobject]@{ Id = "steam:$id"; Name = $nm; Source = 'Steam'; Launch = "steam://rungameid/$id"
-                                        Process = $proc; Dir = (Join-Path (Join-Path $sa 'common') $dir) })
+                                        Process = $proc; Dir = $path; Exe = $exe; Proof = $f.FullName })
         }
     }
     return $res
 }
 function Get-EpicGames {
     $res = New-Object System.Collections.Generic.List[object]
-    $dir = Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'
+    $dir = Join-Path $env:ProgramData 'Epic/EpicGamesLauncher/Data/Manifests'
     if (-not (Test-Path $dir)) { return $res }
     foreach ($f in (Get-ChildItem $dir -Filter '*.item' -ErrorAction SilentlyContinue)) {
         try { $j = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($f.FullName)) } catch { continue }
         if (-not $j.DisplayName -or -not $j.AppName) { continue }
         if ($j.MainGameAppName -and $j.MainGameAppName -ne $j.AppName) { continue }
-        $proc = ''
-        if ($j.LaunchExecutable) { $proc = [IO.Path]::GetFileNameWithoutExtension([string]$j.LaunchExecutable) }
+        if ($j.bIsIncompleteInstall -eq $true) { continue }   # scaricamento non finito
+        $loc = [string]$j.InstallLocation
+        if (-not $loc -or -not (Test-Path -LiteralPath $loc -PathType Container)) { continue }
+        $exe = ''; $proc = ''
+        if ($j.LaunchExecutable) {
+            $exe = Join-Path $loc ([string]$j.LaunchExecutable)
+            if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { continue }
+        } else {
+            # senza programma di avvio puo' essere un componente aggiuntivo di Unreal: tengo solo i giochi
+            if (@($j.AppCategories) -notcontains 'games') { continue }
+            $exe = Find-GameExe $loc ([string]$j.DisplayName)
+            if (-not $exe) { continue }
+        }
+        $proc = [IO.Path]::GetFileNameWithoutExtension($exe)
         $res.Add([pscustomobject]@{ Id = "epic:$($j.AppName)"; Name = [string]$j.DisplayName; Source = 'Epic'
                                     Launch = "com.epicgames.launcher://apps/$($j.AppName)?action=launch&silent=true"
-                                    Process = $proc; Dir = [string]$j.InstallLocation })
+                                    Process = $proc; Dir = $loc; Exe = $exe; Proof = $f.FullName })
     }
     return $res
 }
@@ -411,9 +511,10 @@ function Get-GogGames {
         foreach ($k in (Get-ChildItem $base -ErrorAction SilentlyContinue)) {
             try {
                 $p = Get-ItemProperty $k.PSPath
-                if ($p.gameName -and $p.exe -and (Test-Path $p.exe)) {
+                # la voce nel registro puo' essere vecchia: conta solo se cartella e programma esistono
+                if ($p.gameName -and $p.exe -and $p.path -and (Test-Path -LiteralPath $p.path -PathType Container) -and (Test-Path -LiteralPath $p.exe -PathType Leaf)) {
                     $res.Add([pscustomobject]@{ Id = "gog:$($k.PSChildName)"; Name = [string]$p.gameName; Source = 'GOG'; Launch = [string]$p.exe
-                                                Process = [IO.Path]::GetFileNameWithoutExtension([string]$p.exe); Dir = [string]$p.path })
+                                                Process = [IO.Path]::GetFileNameWithoutExtension([string]$p.exe); Dir = [string]$p.path; Exe = [string]$p.exe })
                 }
             } catch {}
         }
@@ -423,18 +524,57 @@ function Get-GogGames {
 function Get-XboxGames {
     $res = New-Object System.Collections.Generic.List[object]
     try {
-        $pkgs = @(Get-AppxPackage -ErrorAction Stop | Where-Object { $_.InstallLocation -like '*\XboxGames\*' -and -not $_.IsFramework })
+        # i giochi Xbox stanno in XboxGames oppure hanno il file MicrosoftGame.config
+        $pkgs = @(Get-AppxPackage -ErrorAction Stop | Where-Object {
+            -not $_.IsFramework -and $_.InstallLocation -and $_.Name -notmatch '^Microsoft\.(Gaming|Xbox)' -and
+            ($_.InstallLocation -like '*\XboxGames\*' -or (Test-Path -LiteralPath (Join-Path $_.InstallLocation 'MicrosoftGame.config'))) })
         if ($pkgs.Count -eq 0) { return $res }
         $start = @(Get-StartApps)
         foreach ($pkg in $pkgs) {
-            $pfn = $pkg.PackageFamilyName
+            $pfn = $pkg.PackageFamilyName; $loc = [string]$pkg.InstallLocation
+            if ($pkg.Status -and [string]$pkg.Status -ne 'Ok') { continue }
+            if (-not (Test-Path -LiteralPath $loc -PathType Container)) { continue }
             $app = $start | Where-Object { $_.AppID -like "$pfn!*" } | Select-Object -First 1
             if ($app) {
                 $res.Add([pscustomobject]@{ Id = "xbox:$pfn"; Name = [string]$app.Name; Source = 'Xbox'
-                                            Launch = "shell:AppsFolder\$($app.AppID)"; Process = ''; Dir = [string]$pkg.InstallLocation })
+                                            Launch = "shell:AppsFolder\$($app.AppID)"; Process = ''; Dir = $loc; Exe = (Find-GameExe $loc ([string]$app.Name)) })
             }
         }
     } catch {}
+    return $res
+}
+# EA app: il registro dice dove cercare, ma vale solo se la cartella e il programma ci sono
+function Get-EaGames {
+    $res = New-Object System.Collections.Generic.List[object]
+    foreach ($base in @('HKLM:\SOFTWARE\WOW6432Node\EA Games', 'HKLM:\SOFTWARE\EA Games')) {
+        foreach ($k in (Get-ChildItem $base -ErrorAction SilentlyContinue)) {
+            try {
+                $p = Get-ItemProperty $k.PSPath
+                $dir = [string]$p.'Install Dir'
+                if (-not $dir) { continue }
+                $nm = $(if ($p.DisplayName) { [string]$p.DisplayName } else { [string]$k.PSChildName })
+                $exe = Find-GameExe $dir $nm
+                if (-not $exe) { continue }
+                $res.Add([pscustomobject]@{ Id = "ea:$($k.PSChildName)"; Name = $nm; Source = 'EA'; Launch = $exe
+                                            Process = [IO.Path]::GetFileNameWithoutExtension($exe); Dir = $dir.TrimEnd('\'); Exe = $exe })
+            } catch {}
+        }
+    }
+    return $res
+}
+function Get-UbisoftGames {
+    $res = New-Object System.Collections.Generic.List[object]
+    foreach ($k in (Get-ChildItem 'HKLM:\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs' -ErrorAction SilentlyContinue)) {
+        try {
+            $dir = ([string](Get-ItemProperty $k.PSPath).InstallDir) -replace '/', '\'
+            if (-not $dir) { continue }
+            $dir = $dir.TrimEnd('\'); $nm = Split-Path $dir -Leaf
+            $exe = Find-GameExe $dir $nm
+            if (-not $exe) { continue }
+            $res.Add([pscustomobject]@{ Id = "ubisoft:$($k.PSChildName)"; Name = $nm; Source = 'Ubisoft'; Launch = "uplay://launch/$($k.PSChildName)/0"
+                                        Process = [IO.Path]::GetFileNameWithoutExtension($exe); Dir = $dir; Exe = $exe })
+        } catch {}
+    }
     return $res
 }
 # Cartelle extra scelte nelle impostazioni: ogni sottocartella con un .exe diventa un gioco
@@ -443,118 +583,109 @@ function Get-ExtraDirGames($dirs) {
     foreach ($d in @($dirs)) {
         if (-not $d -or -not (Test-Path -LiteralPath $d)) { continue }
         foreach ($sub in (Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue)) {
-            $exes = @(Get-ChildItem -LiteralPath $sub.FullName -Filter '*.exe' -File -ErrorAction SilentlyContinue |
-                      Where-Object { $_.Name -notmatch '(?i)unins|setup|crash|redist|vc_|dxsetup|launcherhelper|report' })
-            if ($exes.Count -eq 0) { continue }
-            $exe = $exes | Where-Object { $_.BaseName -like ($sub.Name + '*') } | Select-Object -First 1
-            if (-not $exe) { $exe = $exes | Sort-Object Length -Descending | Select-Object -First 1 }
-            $res.Add([pscustomobject]@{ Id = 'dir:' + $exe.FullName.ToLower(); Name = $sub.Name; Source = 'Manuale'
-                                        Launch = $exe.FullName; Process = $exe.BaseName; Dir = $sub.FullName; Extra = $true })
+            $exe = Find-GameExe $sub.FullName $sub.Name
+            if (-not $exe) { continue }
+            $res.Add([pscustomobject]@{ Id = 'dir:' + $exe.ToLower(); Name = $sub.Name; Source = 'Manuale'
+                                        Launch = $exe; Process = [IO.Path]::GetFileNameWithoutExtension($exe); Dir = $sub.FullName; Exe = $exe; Extra = $true })
         }
     }
     return $res
 }
-# Impronta veloce delle cartelle dei negozi: se non cambia, la scansione completa non serve
-function Get-LibrarySignature($extraDirs) {
-    $parts = New-Object System.Collections.Generic.List[string]
-    foreach ($lib in (Get-SteamLibDirs)) {
-        $sa = Join-Path $lib 'steamapps'
-        $fs = @(Get-ChildItem $sa -Filter 'appmanifest_*.acf' -ErrorAction SilentlyContinue)
-        $parts.Add(("s{0}:{1}" -f $fs.Count, (($fs | ForEach-Object { $_.Name }) -join ',').GetHashCode()))
+$Stores = @('Steam', 'Epic', 'GOG', 'Xbox', 'EA', 'Ubisoft', 'Extra')
+# Impronta veloce di un negozio (nomi, date e grandezze dei file di installazione): se non cambia non serve rileggere tutto
+function Get-StoreSignature($store, $extraDirs) {
+    $p = New-Object System.Collections.Generic.List[string]
+    $keys = { param($path) foreach ($k in @(Get-ChildItem $path -ErrorAction SilentlyContinue)) { $p.Add([string]$k.PSChildName) } }
+    $files = { param($path, $filter) foreach ($f in @(Get-ChildItem $path -Filter $filter -ErrorAction SilentlyContinue)) { $p.Add("$($f.Name) $($f.Length) $($f.LastWriteTimeUtc.Ticks)") } }
+    switch ($store) {
+        'Steam'   { foreach ($lib in (Get-SteamLibDirs)) { $p.Add($lib); & $files (Join-Path $lib 'steamapps') 'appmanifest_*.acf' } }
+        'Epic'    { & $files (Join-Path $env:ProgramData 'Epic/EpicGamesLauncher/Data/Manifests') '*.item' }
+        'GOG'     { & $keys 'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games'; & $keys 'HKLM:\SOFTWARE\GOG.com\Games' }
+        'Xbox'    { & $keys 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages' }
+        'EA'      { & $keys 'HKLM:\SOFTWARE\WOW6432Node\EA Games'; & $keys 'HKLM:\SOFTWARE\EA Games' }
+        'Ubisoft' { & $keys 'HKLM:\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs' }
+        'Extra'   { foreach ($d in @($extraDirs)) { if ($d) { $p.Add([string]$d); foreach ($x in @(Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue)) { $p.Add("$($x.Name) $($x.LastWriteTimeUtc.Ticks)") } } } }
     }
-    $ed = Join-Path $env:ProgramData 'Epic\EpicGamesLauncher\Data\Manifests'
-    $fs = @(Get-ChildItem $ed -Filter '*.item' -ErrorAction SilentlyContinue)
-    $parts.Add(("e{0}:{1}" -f $fs.Count, (($fs | ForEach-Object { $_.Name }) -join ',').GetHashCode()))
-    $parts.Add(("g{0}" -f @(Get-ChildItem 'HKLM:\SOFTWARE\WOW6432Node\GOG.com\Games' -ErrorAction SilentlyContinue).Count))
-    foreach ($dr in [IO.DriveInfo]::GetDrives()) {
-        try {
-            if ($dr.DriveType -eq 'Fixed' -and $dr.IsReady) {
-                $xg = Join-Path $dr.RootDirectory.FullName 'XboxGames'
-                if (Test-Path $xg) { $parts.Add(("x{0}{1}" -f $dr.Name, @(Get-ChildItem $xg -Directory -ErrorAction SilentlyContinue).Count)) }
-            }
-        } catch {}
-    }
-    foreach ($d in @($extraDirs)) { if ($d -and (Test-Path -LiteralPath $d)) { $parts.Add(("d{0}" -f @(Get-ChildItem -LiteralPath $d -Directory -ErrorAction SilentlyContinue).Count)) } }
-    return ($parts -join '|')
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($p -join '|')))).Replace('-', '').Substring(0, 16) } finally { $sha.Dispose() }
 }
-# Scansione completa (gira in background): ogni negozio separato, un errore non blocca gli altri
-function Invoke-LibraryScan($extraDirs) {
+# Scansione (gira in background). Rilegge solo i negozi cambiati; gli altri giochi vengono comunque ricontrollati uno per uno,
+# cosi' chi e' stato disinstallato sparisce subito. Un negozio che non si legge non blocca gli altri.
+# $old: giochi gia' noti, $sigs: impronte dell'ultima volta, $SP: avanzamento mostrato dalla finestra.
+function Invoke-LibraryScan($extraDirs, $old, $sigs, $force, $SP) {
     $res = New-Object System.Collections.Generic.List[object]
-    $errors = New-Object System.Collections.Generic.List[string]
-    $sw = [Diagnostics.Stopwatch]::StartNew()
-    foreach ($fn in 'Get-SteamGames', 'Get-EpicGames', 'Get-GogGames', 'Get-XboxGames') {
-        try { foreach ($g in @(& $fn)) { if ($g) { $res.Add($g) } } } catch { $errors.Add(($fn -replace '^Get-|Games$', '')) }
+    $errors = New-Object System.Collections.Generic.List[string]; $read = New-Object System.Collections.Generic.List[string]
+    $sw = [Diagnostics.Stopwatch]::StartNew(); $newSigs = @{}; $n = 0
+    foreach ($store in $Stores) {
+        if ($SP) { $SP.Store = $store; $SP.Done = $n; $SP.Total = $Stores.Count }
+        $mine = @(@($old) | Where-Object { $_ -and $(if ($store -eq 'Extra') { [bool]$_.PSObject.Properties['Extra'] } else { $_.Source -eq $store }) })
+        try {
+            $sig = Get-StoreSignature $store $extraDirs
+            if (-not $force -and $sigs -and $sigs[$store] -eq $sig) { foreach ($g in $mine) { if (Test-GameInstalled $g $false) { $res.Add($g) } } }
+            else {
+                $read.Add($store)
+                foreach ($g in @(& $(if ($store -eq 'Extra') { { Get-ExtraDirGames $extraDirs } } else { "Get-$($store.Substring(0, 1).ToUpper() + $store.Substring(1).ToLower())Games" }))) { if ($g) { $res.Add($g) } }
+            }
+            $newSigs[$store] = $sig
+        } catch { $errors.Add($store); foreach ($g in $mine) { if (Test-GameInstalled $g $true) { $res.Add($g) } } }
+        $n++
     }
-    try { foreach ($g in @(Get-ExtraDirGames $extraDirs)) { if ($g) { $res.Add($g) } } } catch { $errors.Add('Cartelle extra') }
-    return @{ Games = $res.ToArray(); Errors = $errors.ToArray(); Ms = $sw.ElapsedMilliseconds; Sig = (Get-LibrarySignature $extraDirs) }
+    if ($SP) { $SP.Done = $n }
+    $ids = @{}; foreach ($g in $res) { $ids[$g.Id] = $true }
+    $gone = @(@($old) | Where-Object { $_ -and -not $ids.ContainsKey($_.Id) } | ForEach-Object { [string]$_.Name })
+    return @{ Games = $res.ToArray(); Errors = $errors.ToArray(); Read = $read.ToArray(); Gone = $gone; Ms = $sw.ElapsedMilliseconds; Sigs = $newSigs }
 }
 
 function Load-LibraryFile {
-    $r = @{ scanned = @(); manual = @(); owned = @(); sig = ''; scannedAt = '' }
+    $r = @{ scanned = @(); manual = @(); sigs = @{}; scannedAt = '' }
     $j = Read-Json $LibFile
     if ($j) {
         $r.scanned = @(@($j.scanned) | Where-Object { $_ -and $_.Id })
         $r.manual  = @(@($j.manual)  | Where-Object { $_ -and $_.Id })
-        $r.owned   = @(@($j.owned)   | Where-Object { $_ -and $_.Id })
-        if ($j.sig) { $r.sig = [string]$j.sig }
+        if ($j.sigs) { $r.sigs = ConvertTo-Hash $j.sigs }
         if ($j.scannedAt) { $r.scannedAt = [string]$j.scannedAt }
     }
     return $r
 }
 function Save-Library {
-    [void](Write-Json $LibFile @{ scanned = @($script:lib.scanned); manual = @($script:lib.manual); owned = @($script:lib.owned)
-                                  sig = $script:lib.sig; scannedAt = $script:lib.scannedAt } 5)
+    [void](Write-Json $LibFile @{ scanned = @($script:lib.scanned); manual = @($script:lib.manual)
+                                  sigs = $script:lib.sigs; scannedAt = $script:lib.scannedAt } 5)
 }
-# Unisce le fonti senza doppioni (stesso Id, oppure un gioco manuale dentro la cartella di un gioco trovato)
-function Build-Library($scanned, $manual, $owned) {
+# Unisce le fonti senza doppioni: stesso Id, stessa cartella vista da due negozi, gioco manuale dentro la cartella di un gioco trovato
+function Build-Library($scanned, $manual) {
     $list = New-Object System.Collections.Generic.List[object]
-    $ids = @{}
-    $dirs = @($scanned | Where-Object { $_ -and $_.Dir } | ForEach-Object { ([string]$_.Dir).TrimEnd('\').ToLower() + '\' })
-    # Battlefield 6 è sempre in elenco: se la scansione l'ha trovato uso quei dati, altrimenti è da installare
-    $bi = @($scanned | Where-Object { $_ -and $_.Id -eq $BuiltIn.Id })[0]
-    if (-not $bi) { $bi = $BuiltIn.PSObject.Copy(); $bi | Add-Member -NotePropertyName Installed -NotePropertyValue $false -Force }
-    foreach ($g in @($bi) + @($scanned)) { if ($g -and $g.Id -and -not $ids.ContainsKey($g.Id)) { $ids[$g.Id] = $true; $list.Add($g) } }
+    $ids = @{}; $dirs = @{}
+    foreach ($src in @('Steam', 'Epic', 'GOG', 'Xbox', 'Ubisoft', 'EA', '')) {
+        foreach ($g in @($scanned)) {
+            if (-not $g -or -not $g.Id -or $ids.ContainsKey($g.Id)) { continue }
+            if ($src) { if ($g.Source -ne $src) { continue } }
+            $d = $(if ($g.Dir) { ([string]$g.Dir).TrimEnd('\', '/').ToLower() + '\' } else { '' })
+            $dup = $false
+            # due giochi dello stesso negozio possono dividere la cartella; tra negozi diversi e' lo stesso gioco
+            if ($d) { foreach ($x in @($dirs.Keys)) { if ($dirs[$x] -ne $g.Source -and ($d.StartsWith($x) -or $x.StartsWith($d))) { $dup = $true; break } } }
+            if ($dup) { continue }
+            $ids[$g.Id] = $true; $list.Add($g); if ($d) { $dirs[$d] = $g.Source }
+        }
+    }
     foreach ($g in @($manual)) {
         if (-not $g -or -not $g.Id -or $ids.ContainsKey($g.Id)) { continue }
-        $lp = ([string]$g.Launch).ToLower()
+        $lp = ([string]$g.Launch).ToLower() -replace '/', '\'
         $dup = $false
-        foreach ($d in $dirs) { if ($lp.StartsWith($d)) { $dup = $true; break } }
+        foreach ($d in $dirs.Keys) { if ($lp.StartsWith(($d -replace '/', '\'))) { $dup = $true; break } }
         if (-not $dup) { $ids[$g.Id] = $true; $list.Add($g) }
     }
-    foreach ($g in @($owned)) { if ($g -and $g.Id -and -not $ids.ContainsKey($g.Id)) { $ids[$g.Id] = $true; $list.Add($g) } }
     return , $list.ToArray()
+}
+# Lo stesso gioco installato davvero due volte (per esempio da Steam e da Epic): Id -> altri negozi
+function Get-TwinStores($library) {
+    $by = @{}; $out = @{}
+    foreach ($g in @($library)) { $k = ([string]$g.Name).ToLower() -replace '[^\w]', ''; if ($k) { if (-not $by.ContainsKey($k)) { $by[$k] = New-Object System.Collections.ArrayList }; [void]$by[$k].Add($g) } }
+    foreach ($l in $by.Values) { if ($l.Count -gt 1) { foreach ($g in $l) { $out[$g.Id] = @($l | Where-Object { $_.Id -ne $g.Id } | ForEach-Object { [string]$_.Source } | Select-Object -Unique) } } }
+    return $out
 }
 
 # ---------------------------------------------------------------- Dati di Steam sul PC
-# Giochi del tuo account che Steam conosce su questo PC, anche se non installati e mai avviati
-function Get-SteamKnownIds($root, $acc) {
-    $ids = @{}
-    foreach ($d in @(Get-ChildItem (Join-Path $root "userdata/$acc") -Directory -ErrorAction SilentlyContinue)) { if ($d.Name -match '^\d{2,}$') { $ids[$d.Name] = $true } }
-    # le immagini della libreria sono comuni a tutti gli account del PC: le uso solo se ce n'è uno
-    $lu = Join-Path $root 'config/loginusers.vdf'
-    $n = 0; if (Test-Path $lu) { $n = [regex]::Matches([IO.File]::ReadAllText($lu), '"\d{17}"\s*\{').Count }
-    if ($n -eq 1) {
-        foreach ($i in @(Get-ChildItem (Join-Path $root 'appcache/librarycache') -ErrorAction SilentlyContinue)) {
-            if ($i.PSIsContainer) { if ($i.Name -match '^\d{2,}$') { $ids[$i.Name] = $true } }
-            elseif ($i.Name -match '^(\d{2,})_library') { $ids[$Matches[1]] = $true }
-        }
-    }
-    return @($ids.Keys)
-}
-# Dai dati già scaricati ricava i giochi non installati e gli identificativi ancora da controllare
-function Get-OwnedList($apps, $details, $scanned) {
-    $inst = @{}; foreach ($g in @($scanned)) { if ($g) { $inst[$g.Id] = $true } }
-    $list = New-Object System.Collections.Generic.List[object]; $todo = New-Object System.Collections.Generic.List[string]
-    # prima i giochi più giocati, poi gli altri
-    foreach ($id in @($apps.Keys | Sort-Object { -[int]$apps[$_].Playtime }, { [long]$_ })) {
-        if ($inst.ContainsKey("steam:$id")) { continue }
-        if (-not $details.ContainsKey($id)) { $todo.Add($id); continue }
-        $d = $details[$id]
-        if ($d.type -ne 'game' -or -not $d.name) { continue }
-        $list.Add([pscustomobject]@{ Id = "steam:$id"; Name = $d.name; Source = 'Steam'; Launch = "steam://rungameid/$id"; Process = ''; Dir = ''; Installed = $false })
-    }
-    return @{ List = $list.ToArray(); Todo = $todo.ToArray() }
-}
+# Ore giocate e ultima partita secondo Steam
 function Read-SteamLocal {
     $out = @{}
     $root = Get-SteamRoot
@@ -563,8 +694,6 @@ function Read-SteamLocal {
     if (-not $u) { return $out }
     try {
         $acc = [string](([uint64]$u.Id) - [uint64]76561197960265728)
-        # giochi acquistati ma mai avviati qui: Steam non li scrive nelle ore, però ne tiene la cartella o le immagini
-        foreach ($k in (Get-SteamKnownIds $root $acc)) { $out[$k] = @{ Playtime = 0; LastPlayed = [long]0 } }
         $f = Join-Path $root "userdata/$acc/config/localconfig.vdf"
         if (-not (Test-Path $f)) { return $out }
         $d = [Stellar.Vdf]::Parse([IO.File]::ReadAllText($f))
@@ -622,13 +751,14 @@ function Get-SteamStoreDetails($id, $imgDir) {
         if ($e -and $e.success -and $e.data) {
             $desc = ([string]$e.data.short_description) -replace '<[^>]+>', '' -replace '&quot;', '"' -replace '&amp;', '&' -replace '&#39;', "'"
             $d = @{ name = [string]$e.data.name; type = [string]$e.data.type; header = [string]$e.data.header_image
-                    bg = [string]$e.data.background_raw; desc = $desc.Trim() }
+                    bg = [string]$e.data.background_raw; desc = $desc.Trim(); at = (Get-Date).ToUniversalTime().ToString('o') }
             if ($imgDir) {
                 if (-not (Test-Path $imgDir)) { New-Item -ItemType Directory -Force -Path $imgDir | Out-Null }
                 foreach ($pair in @(@('header', "${id}_header.jpg"), @('bg', "${id}_bg.jpg"))) {
                     $u = $d[$pair[0]]
                     if ($u) {
                         $dest = Join-Path $imgDir $pair[1]
+                        if (Test-Path -LiteralPath $dest) { continue }   # già sul PC: non la scarico di nuovo
                         try {
                             # prima in un file provvisorio: la finestra non deve mai leggere un'immagine a metà
                             Invoke-WebRequest -Uri $u -OutFile ($dest + '.tmp') -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
@@ -639,7 +769,7 @@ function Get-SteamStoreDetails($id, $imgDir) {
             }
             return $d
         }
-        return @{ name = ''; type = 'none'; header = ''; bg = ''; desc = '' }
+        return @{ name = ''; type = 'none'; header = ''; bg = ''; desc = ''; at = (Get-Date).ToUniversalTime().ToString('o') }
     } catch { return $null }
 }
 function Get-SteamDetailsBatch($ids, $imgDir, $max) {
@@ -700,12 +830,17 @@ function Set-RegDword($key, $name, $value) {
 
 # Esegue le ottimizzazioni scelte (gira in background). Restituisce cosa ripristinare a fine partita.
 # Ogni passo viene verificato: nel registro compare solo quello che e' davvero successo.
-function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected) {
+# $OP (facoltativo) riceve l'avanzamento vero: Done passi finiti su Total, Text passo in corso.
+function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected, $OP) {
+    if (-not $OP) { $OP = @{} }
+    $progN = $(if ($opts.close -or $opts.lower) { @($programs).Count } else { 0 })
+    $OP.Done = 0; $OP.Total = @('power', 'gamemode', 'dvr', 'ram' | Where-Object { $opts[$_] }).Count + $progN
     $r = @{ plan = $null; perfPlan = $null; gamemode = 'skip'; dvr = $null; lowered = @(); closed = @(); done = 0; failed = 0 }
     $prot = @($protected | ForEach-Object { ([string]$_).ToLower() })
     if ($gameProc) { $prot += ([string]$gameProc).ToLower() }
 
     if ($opts.power) {
+        $OP.Text = 'Piano energetico'
         Write-Event 'Piano energetico: cerco Prestazioni elevate' 'act'
         $before = Get-ActivePlan
         $target = Find-PerfPlan $perfPref
@@ -720,7 +855,9 @@ function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected) {
             }
         }
     }
+    if ($opts.power) { $OP.Done++ }
     if ($opts.gamemode) {
+        $OP.Text = 'Modalità Gioco di Windows'
         $k = 'HKCU:\Software\Microsoft\GameBar'
         $old = Get-RegValue $k 'AutoGameModeEnabled'
         try {
@@ -730,7 +867,9 @@ function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected) {
             } else { throw 'verifica' }
         } catch { Write-Event 'Modalità Gioco: impostazione non modificabile' 'err'; $r.failed++ }
     }
+    if ($opts.gamemode) { $OP.Done++ }
     if ($opts.dvr) {
+        $OP.Text = 'Registrazione della Game Bar'
         $k1 = 'HKCU:\System\GameConfigStore'; $k2 = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR'
         $o1 = Get-RegValue $k1 'GameDVR_Enabled'; $o2 = Get-RegValue $k2 'AppCaptureEnabled'
         try {
@@ -742,10 +881,15 @@ function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected) {
             } else { throw 'verifica' }
         } catch { Write-Event 'Game Bar: impostazione non modificabile' 'err'; $r.failed++ }
     }
+    if ($opts.dvr) { $OP.Done++ }
     $closed = New-Object System.Collections.ArrayList
     $lowered = New-Object System.Collections.ArrayList
+    $base = [int]$OP.Done; $pi = 0
     foreach ($p in @($programs)) {
+        if ($progN -eq 0) { break }
+        $OP.Done = $base + $pi; $pi++
         $name = ([string]$p.name) -replace '\.exe$', ''
+        $OP.Text = "Programmi in background: $name"
         if (-not $name) { continue }
         if ($prot -contains $name.ToLower()) { Write-Event "$name è protetto: non lo tocco" 'warn'; continue }
         $procs = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
@@ -780,10 +924,12 @@ function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected) {
         }
     }
     $r.closed = $closed.ToArray(); $r.lowered = $lowered.ToArray()
+    $OP.Done = $base + $progN
     if ($opts.ram) {
+        $OP.Text = 'Memoria RAM'
         Start-Sleep -Milliseconds 800
         $t = Invoke-TrimRam $prot
-        Write-Event ("RAM alleggerita su {0} programmi" -f $t.Count) 'ok'; $r.done++
+        Write-Event ("RAM alleggerita su {0} programmi" -f $t.Count) 'ok'; $r.done++; $OP.Done++
     }
     return $r
 }
