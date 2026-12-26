@@ -182,7 +182,8 @@ $ap = @{ '730' = @{ Playtime = 90; LastPlayed = 0 }; '440' = @{ Playtime = 0; La
 $o = Get-OwnedList $ap $det @([pscustomobject]@{ Id = 'steam:570' })
 Check 'elenco: solo giochi, senza quelli già installati' (@($o.List).Count -eq 1 -and $o.List[0].Id -eq 'steam:730' -and $o.List[0].Installed -eq $false -and (@($o.Todo) -join ',') -eq '220')
 $script:lib = @{ scanned = @(); manual = @(); owned = @($o.List); sigs = @{}; scannedAt = '' }; Save-Library
-Check 'elenco conservato e fuori dai giochi installati' (@((Load-LibraryFile).owned).Count -eq 1 -and @((Load-LibraryFile).owned)[0].Installed -eq $false -and $(@(Build-Library @() @()).Count) -eq 0)
+$e1 = Build-Library @() @()
+Check 'elenco conservato e fuori dai giochi installati' (@((Load-LibraryFile).owned).Count -eq 1 -and @((Load-LibraryFile).owned)[0].Installed -eq $false -and @($e1).Count -eq 0)
 
 'Temi e impostazioni vecchie'
 Check 'colori del tema' ((Convert-SkinColor '#080611' $Themes.ciano) -eq '#05090C' -and (Convert-SkinColor '#B3080611' $Themes.ciano) -eq '#B305090C' -and (Convert-SkinColor '#080611' $Themes.viola) -eq '#080611')

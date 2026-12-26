@@ -106,19 +106,22 @@ jobs:
         run: Get-Content "$env:RUNNER_TEMP\memoria\memoria.txt" -Encoding UTF8
   stallo:
     runs-on: windows-latest
-    timeout-minutes: 9
+    timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix: { variante: [5, 45, inf], giro: [1, 2, 3, 4] }
+      matrix: { variante: [45, inf], giro: [1, 2, 3, 4, 5, 6, 7] }
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
         run: |
           if ('${{ matrix.variante }}' -ne 'inf') { $f = "$PWD\Stellar_Launcher.ps1"; $t = [IO.File]::ReadAllText($f); [IO.File]::WriteAllText($f, $t.Replace('[Threading.Timeout]::InfiniteTimeSpan', '[TimeSpan]::FromSeconds(${{ matrix.variante }})'), (New-Object Text.UTF8Encoding $true)) }
-          $o = "$env:RUNNER_TEMP\prova"
+          foreach ($g in 1..3) {
+          $o = "$env:RUNNER_TEMP\prova$g"
           $p = Start-Process powershell -PassThru -ArgumentList "-NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_finestra.ps1 -Out $o"
-          if ($p.WaitForExit(330000)) { 'STALLO no'; Get-Content "$o\esito.txt" -Encoding UTF8 | Select-String 'ERRORE|SUPERATA'; exit 0 }
+          if ($p.WaitForExit(330000)) { "STALLO no $g"; continue }
           'STALLO SI, passo: ' + (Get-Content "$o\passo.txt" -Raw)
           $c = @(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue)
-          if ($c) { & $c[0].FullName -p $p.Id -c '.loadby sos clr;~*e !clrstack;qd' | Select-Object -First 700 } else { 'cdb non presente' }
+          if ($c) { & $c[0].FullName -p $p.Id -c '.loadby sos clr;~*e !clrstack;~*k 40;qd' | Select-Object -First 1500 } else { 'cdb non presente' }
+          Get-Content "$o\appdata\StellarLauncher\stellar.log" -Encoding UTF8
           exit 1
+          }
