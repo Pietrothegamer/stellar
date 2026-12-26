@@ -1,0 +1,29 @@
+[
+  {
+    "data": "2027-01-02",
+    "domanda": "Quale novità vorresti per prima in Stellar?",
+    "risposte": [
+      "Stellar in altre lingue",
+      "Tutti i giochi Steam, anche quelli mai installati",
+      "Gestione delle mod",
+      "Un assistente AI dentro Stellar",
+      "Nuovi temi e colori"
+    ],
+    "giorni": 7,
+    "piu_risposte": false
+  },
+  {
+    "data": "2027-02-06",
+    "domanda": "Da quali negozi arrivano i tuoi giochi?",
+    "risposte": ["Steam", "Epic Games", "Xbox / Game Pass", "GOG", "EA o Ubisoft", "Altro"],
+    "giorni": 7,
+    "piu_risposte": true
+  },
+  {
+    "data": "2027-03-06",
+    "domanda": "Come va Stellar sul tuo PC?",
+    "risposte": ["Benissimo", "Bene, con qualche difetto", "È lento", "Ho avuto errori", "Non l'ho ancora provato"],
+    "giorni": 7,
+    "piu_risposte": false
+  }
+]

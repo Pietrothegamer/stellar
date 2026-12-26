@@ -1,0 +1,47 @@
+name: Bot Discord
+on:
+  schedule:
+    # 17:37 in inverno, 18:37 d'estate: dopo il cambio dei giochi gratis di Epic
+    - cron: '37 16 * * *'
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['bot-discord/**', '.github/workflows/bot-discord.yml']
+  pull_request:
+    paths: ['bot-discord/**', '.github/workflows/bot-discord.yml']
+permissions:
+  contents: read
+concurrency:
+  group: bot-discord-${{ github.ref }}
+jobs:
+  prova:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest -v
+        working-directory: bot-discord
+      - name: Messaggi con i dati veri, senza mandarli
+        run: python3 bot-discord/bot.py --prova
+  pubblica:
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # Ricorda che cosa è già stato pubblicato
+      - uses: actions/cache/restore@v4
+        with:
+          path: bot-discord/stato
+          key: bot-discord-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bot-discord-
+      - run: python3 bot-discord/bot.py
+        env:
+          DISCORD_GIOCHI: ${{ secrets.DISCORD_GIOCHI }}
+          DISCORD_SONDAGGI: ${{ secrets.DISCORD_SONDAGGI }}
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('bot-discord/stato/stato.json') != ''
+        with:
+          path: bot-discord/stato
+          key: bot-discord-${{ github.run_id }}-${{ github.run_attempt }}
