@@ -1,9 +1,9 @@
-﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica (versione 3.5)
+﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica (versione 3.5.1)
 # File principale: collega l'interfaccia (Stellar_UI.ps1) al motore (Stellar_Core.ps1).
 param([switch]$Minimized, [switch]$Restart)
 
 $script:swStart = [Diagnostics.Stopwatch]::StartNew()
-$AppVersion = "3.5"
+$AppVersion = "3.5.1"
 $AppDir     = $PSScriptRoot
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing, Microsoft.VisualBasic

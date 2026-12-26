@@ -1,4 +1,4 @@
-﻿# Stellar Launcher 3.5 - motore
+﻿# Stellar Launcher 3.5.1 - motore
 # Dati (impostazioni, ore, libreria, sessioni), scansione dei giochi, ottimizzazioni reversibili,
 # lettura dell'hardware, strumenti, aggiornamenti e misura FPS.
 # Qui non c'e' interfaccia: gli eventi passano da Write-Event, che li mette in coda per la finestra.

@@ -1,4 +1,4 @@
-﻿# Stellar Launcher 3.5 - interfaccia grafica (XAML)
+﻿# Stellar Launcher 3.5.1 - interfaccia grafica (XAML)
 # Segnaposto sostituiti all'avvio: colori del tema (#7A00FF, #B66AFF, #2A173F), @GLOW@ / @GLOWB@ (bagliore),
 # @D150@ @D200@ @D300@ (durate animazioni, 0 se le animazioni sono spente).
 $StellarXaml = @'
@@ -1487,7 +1487,7 @@ $StellarXaml = @'
                     <Button x:Name="btnReport" Style="{StaticResource BtnSmall}" Content="Crea rapporto errori" Margin="0,0,8,8"/>
                     <Button x:Name="btnOpenData" Style="{StaticResource BtnSmall}" Content="Apri la cartella dei dati" Margin="0,0,8,8"/>
                   </WrapPanel>
-                  <TextBlock Text="Stellar Launcher 3.5. Gioca. Ottimizza. Supera i limiti." Style="{StaticResource Small}" Margin="0,8,0,0" Opacity="0.7"/>
+                  <TextBlock Text="Stellar Launcher 3.5.1. Gioca. Ottimizza. Supera i limiti." Style="{StaticResource Small}" Margin="0,8,0,0" Opacity="0.7"/>
                 </StackPanel>
               </Border>
             </StackPanel>
