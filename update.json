@@ -11,7 +11,7 @@
   ],
   "sha256": {
     "Stellar_Launcher.ps1": "bb6c5d50530cbb72248fd1cb6ad78c88265293f5eb7c738eab17ea1789aacd69",
-    "Stellar_Core.ps1": "05a45dfe37f094011bef8173beefe202ab55294674af2a243c28570d2f48d0c5",
+    "Stellar_Core.ps1": "a893ca660ebd7b114dcd10495f292e1a164999a9719dce35a26810209309104e",
     "Stellar_UI.ps1": "e819d6a1cb71d520b96f2b6281a03ba469c4aeff2d03bfea9c8f0ddfc978d43e",
     "Stellar_Logo.png": "5400917cfbd6df71630d07b8a23d8a88f3c2f6829e1abeb890ed324227a18159",
     "Stellar.ico": "2d5d8843a858faed9b1725ab0a14bda75664c89b53f29c02554d31420e452798",

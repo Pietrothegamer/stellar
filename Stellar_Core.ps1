@@ -67,7 +67,9 @@ $Protected = @('explorer', 'dwm', 'csrss', 'winlogon', 'wininit', 'lsass', 'serv
                'mpdefendercoreservice', 'mpcmdrun', 'smartscreen', 'securityhealthsystray', 'sgrmbroker', 'lsaiso', 'wudfhost', 'dllhost',
                'searchindexer', 'searchapp', 'searchprotocolhost', 'searchfilterhost', 'textinputhost', 'applicationframehost', 'lockapp',
                'logonui', 'userinit', 'unsecapp', 'wmiprvse', 'dashost', 'tiworker', 'trustedinstaller', 'wuauclt', 'mousocoreworker',
-               'memory compression', 'secure system', 'igfxem', 'igfxhk', 'igfxtray', 'igfxcuiservice')
+               'memory compression', 'secure system', 'igfxem', 'igfxhk', 'igfxtray', 'igfxcuiservice',
+               'syntpenh', 'syntpenhservice', 'syntphelper', 'syntplpr', 'etdctrl', 'etdctrlhelper', 'etdservice', 'apoint', 'apmsgfwd',
+               'ravcpl64', 'ravbg64', 'rtkngui64', 'rtkauduservice64', 'wavessvc64')
 $AntiCheat = @('easyanticheat', 'easyanticheat_eos', 'beservice', 'bedaisy', 'vgc', 'vgtray', 'javelin', 'faceit', 'eac_launcher')
 
 $BuiltIn = [pscustomobject]@{ Id = 'steam:2807960'; Name = 'Battlefield 6'; Source = 'Steam'

@@ -58,6 +58,7 @@ Check 'raggruppa per nome' (@(Group-ProcessLoad $rows).Count -le $rows.Count)
 $gr = Group-ProcessLoad @(@{ Id = 1; Name = 'mio'; Cpu = 1.0; Mb = 1; Sess = 2 }, @{ Id = 2; Name = 'servizio'; Cpu = 1.0; Mb = 1; Sess = 0 }) 2
 Check 'i servizi di Windows sono riconosciuti' (@($gr | Where-Object { $_.User }).Count -eq 1 -and @($gr | Where-Object { -not $_.User })[0].Name -eq 'servizio')
 Check 'Defender e grafica Intel nella lista protetta' (@('mpdefendercoreservice', 'msmpeng', 'securityhealthsystray', 'igfxhk', 'igfxcuiservice' | Where-Object { $Protected -notcontains $_ }).Count -eq 0)
+Check 'touchpad e audio nella lista protetta' (@('syntpenh', 'syntpenhservice', 'syntphelper', 'syntplpr', 'etdctrl', 'etdctrlhelper', 'etdservice', 'apoint', 'apmsgfwd', 'ravcpl64', 'ravbg64', 'rtkngui64', 'rtkauduservice64', 'wavessvc64' | Where-Object { $Protected -notcontains $_ }).Count -eq 0)
 if ($env:OS -eq 'Windows_NT') {
     $gs = @{}; $t.Restart(); $g1 = Read-WindowsGpu $gs; Start-Sleep -Milliseconds 300; $g2 = Read-WindowsGpu $gs
     "       scheda video: $(if ($g2) { "$([math]::Round($g2.Util, 1))%, $($gs.Count) contatori" } else { 'contatori non presenti su questo PC' }), due letture in $($t.ElapsedMilliseconds - 300) ms"
