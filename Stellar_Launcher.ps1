@@ -1341,7 +1341,7 @@ function Add-LibMore($n) {
         $it = $script:libQueue.Dequeue()
         if ($it -is [string]) {
             $h = New-Text $it 17 '#FFFFFF' 'SemiBold'
-            $h.FontFamily = $win.Resources['Disp']; $h.Margin = '-2,0,0,14'; $h.Width = [math]::Max(600, $svLib.ActualWidth - 40)
+            $h.FontFamily = $win.Resources['Disp']; $h.Margin = $(if ($script:cfg.view -eq 'list' -and $wpGames.Children.Count) { '-2,14,0,14' } else { '-2,0,0,14' }); $h.Width = [math]::Max(600, $svLib.ActualWidth - 40)
             [void]$wpGames.Children.Add($h); continue
         }
         $c = $(if ($script:cfg.view -eq 'list') { New-GameRow $it.G $it.Info } else { New-GameCard $it.G $it.Info })
