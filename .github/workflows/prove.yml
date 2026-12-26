@@ -82,15 +82,23 @@ jobs:
           $f = "$env:RUNNER_TEMP\consumo\consumo.txt"
           Get-Content $f -Encoding UTF8
           if (-not (Select-String -Path $f -Pattern '^FINE' -Quiet) -or (Select-String -Path $f -Pattern 'TROPPO|ERRORE' -Quiet)) { exit 1 }
-  misura:
+  memoria:
     runs-on: windows-latest
     timeout-minutes: 10
-    strategy: { matrix: { giro: [1, 2] } }
+    strategy:
+      fail-fast: false
+      matrix: { versione: [nuova, vecchia] }
     steps:
       - uses: actions/checkout@v4
-      - shell: cmd
-        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\_misura.ps1 -Out "%RUNNER_TEMP%\consumo"
+      - uses: actions/checkout@v4
+        with: { ref: claude/project-thread-0h43y1, path: vecchia }
+      - uses: actions/checkout@v4
+        with: { path: nuova }
+      - shell: powershell
+        run: |
+          powershell -NoProfile -STA -Command "Add-Type -A PresentationFramework; `$w = New-Object Windows.Window; `$w.Show(); `$p = [Diagnostics.Process]::GetCurrentProcess(); 'finestra vuota: in uso ' + [int](`$p.WorkingSet64/1MB) + ' MB, privati ' + [int](`$p.PrivateMemorySize64/1MB) + ' MB'"
+          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_memoria.ps1 -Out "$env:RUNNER_TEMP\memoria" -Root "$PWD\${{ matrix.versione }}"
         timeout-minutes: 5
       - if: always()
         shell: powershell
-        run: Get-Content "$env:RUNNER_TEMP\consumo\consumo.txt" -Encoding UTF8
+        run: Get-Content "$env:RUNNER_TEMP\memoria\memoria.txt" -Encoding UTF8
