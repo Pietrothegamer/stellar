@@ -51,7 +51,7 @@ public static class TBar {
 '@
 T-Add 9 { $h = (New-Object Windows.Interop.WindowInteropHelper $win).Handle
     T-Check 'barra delle applicazioni: identita di Stellar' ([TBar]::Get($h, 5) -eq 'Pietrothegamer.StellarLauncher' -and [TBar]::Get($h, 2) -like '*wscript.exe" "*Avvia_Stellar.vbs"' -and [TBar]::Get($h, 3) -like '*Stellar.ico,0') }
-T-Add 1 { T-Check 'finestra aperta' $script:opened; T-Check 'nessuna parte fallita all''avvio' ($script:startErrors -eq 0); T-Shot '01_home'
+T-Add 1 { T-Check 'finestra aperta' $script:opened; T-Check 'suggerimenti con durata normale' ([Windows.Controls.ToolTipService]::GetShowDuration($btnScan) -eq 30000 -and [Windows.Controls.ToolTipService]::GetShowDuration($coverSize) -eq 30000); T-Check 'nessuna parte fallita all''avvio' ($script:startErrors -eq 0); T-Shot '01_home'
     T-Check "pulsante principale AVVIA GIOCO ($($lblStartText.Text))" ($lblStartText.Text -eq 'AVVIA GIOCO' -and $btnStart.IsEnabled)
     T-Check "in evidenza l'ultimo gioco giocato ($($script:selected.Name))" ($script:selected.Id -eq 'steam:2807960')
     [void]$script:tNote.Add("        finestra attiva: $($win.IsActive), titoli in movimento: $($titleTimer.IsEnabled), scheda video: $(-not $script:softRender)")

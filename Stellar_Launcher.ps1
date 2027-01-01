@@ -65,6 +65,8 @@ if (-not $own) {
 }
 
 # ---------------------------------------------------------------- Impostazioni, tema e finestra
+# Da .NET 4.8.1 i suggerimenti restano aperti "per sempre" (2147483647 ms): quel numero manda in errore i timer di WPF e Stellar si ferma finche' il mouse non si muove
+try { [Windows.Controls.ToolTipService]::ShowDurationProperty.OverrideMetadata([Windows.DependencyObject], (New-Object Windows.FrameworkPropertyMetadata ([object]30000))) } catch { Write-Log "Durata dei suggerimenti non cambiata: $_" 'warn' }
 $script:cfg = Load-Config
 # Senza accelerazione della scheda video le animazioni continue peserebbero sul processore: in quel caso restano ferme
 $script:softRender = (([Windows.Media.RenderCapability]::Tier -shr 16) -eq 0)
