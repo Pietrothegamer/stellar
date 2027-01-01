@@ -81,3 +81,14 @@ jobs:
           $f = "$env:RUNNER_TEMP\memoria\memoria.txt"
           Get-Content $f -Encoding UTF8
           if (-not (Select-String -Path $f -Pattern '^FINE' -Quiet) -or (Select-String -Path $f -Pattern 'ERRORE' -Quiet)) { exit 1 }
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crea l'installer
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File installer\costruisci.ps1
+      - name: Installa e disinstalla
+        shell: cmd
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_installer.ps1 -Vera
