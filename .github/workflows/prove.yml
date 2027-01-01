@@ -34,6 +34,12 @@ jobs:
           $o = Join-Path $env:RUNNER_TEMP 'prova'
           Get-Content "$o\esito.txt" -Encoding UTF8
           if (Select-String -Path "$o\esito.txt" -Pattern '^incompleto' -Quiet) { 'ultimo passo: ' + (Get-Content "$o\passo.txt" -Raw -Encoding UTF8) }
+          if (Test-Path "$o\stallo.txt") {
+            $t = 'passo: ' + (Get-Content "$o\passo.txt" -Raw -Encoding UTF8) + (Get-Content "$o\stallo.txt" -Raw -Encoding UTF8)
+            $t = $t.Substring(0, [math]::Min(7000, $t.Length)).Replace('%', '%25').Replace("`r", '').Replace("`n", '%0A')
+            "::error::$t"
+          }
+          foreach ($l in (Get-Content "$o\esito.txt" -Encoding UTF8 | Where-Object { $_ -match '^ERRORE' })) { "::error::$l" }
           '--- registro ---'
           Get-Content "$o\appdata\StellarLauncher\stellar.log" -Encoding UTF8
           if (-not (Select-String -Path "$o\esito.txt" -Pattern '^SUPERATA' -Quiet)) { exit 1 }

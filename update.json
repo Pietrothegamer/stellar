@@ -1,6 +1,6 @@
 {
-  "version": "3.6",
-  "notes": "Stellar 3.6: Home nuova con titoli animati, finestra AVVIA GIOCO con scelta tra avvio ottimizzato e normale, libreria sui giochi installati davvero (anche EA e Ubisoft) con filtro Da installare per Steam, copertine a scelta, tema nero e ciano, meno memoria usata.",
+  "version": "3.6.1",
+  "notes": "Aggiornamento della 3.6: copertine tutte verticali e di grandezza a scelta, finestra Collega negozi con Steam, Epic, GOG, Xbox, EA e Ubisoft, barra della Libreria nuova, cerchi di processore, RAM e scheda video nella Home, sfondo con stelle.",
   "files": [
     "Stellar_Launcher.ps1",
     "Stellar_Core.ps1",
@@ -10,9 +10,9 @@
     "Avvia_Stellar.vbs"
   ],
   "sha256": {
-    "Stellar_Launcher.ps1": "585394450026bcd131ab4721b3e8a62e89d7ce00fab6fa690b15a5fc35d884d0",
+    "Stellar_Launcher.ps1": "94735356db82973ca0c7c72904ef49eb725ae232e2787dc23b5fc0e028706fa3",
     "Stellar_Core.ps1": "39d7facdf4e1bc5377015e3df45bae784062e21a037d756a5008c7dff7c7c7d7",
-    "Stellar_UI.ps1": "f458a6c4acd6bfb93bdda012475096352ca24e3c5118923483605375f0bb3e57",
+    "Stellar_UI.ps1": "0e16ea54596e31c3e8a3f6c2cf26b4efe655e1a3db6af0f88625638884fdffa8",
     "Stellar_Logo.png": "5400917cfbd6df71630d07b8a23d8a88f3c2f6829e1abeb890ed324227a18159",
     "Stellar.ico": "2d5d8843a858faed9b1725ab0a14bda75664c89b53f29c02554d31420e452798",
     "Avvia_Stellar.vbs": "7baca9a4be951c8bb28ce301133412a3f2be49622e213dc419ecb69042e9f001"

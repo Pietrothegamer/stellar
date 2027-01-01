@@ -4,6 +4,13 @@
 
 Libreria giochi per Windows 10 e 11 (Steam, Epic, GOG, Xbox, EA, Ubisoft e giochi aggiunti a mano) con ottimizzazione automatica e reversibile del PC prima di giocare.
 
+## Aggiornamento 3.6.1
+
+- **Copertine**: tutte verticali e della stessa misura, anche quelle dei giochi Steam più recenti. Un cursore ne cambia la grandezza.
+- **Collega negozi**: una finestra con Steam, Epic, GOG, Xbox, EA e Ubisoft. Dice quali programmi sono sul PC, quanti giochi sono installati, e apre il negozio o il suo sito ufficiale. I giochi da installare si vedono solo per Steam.
+- **Barra della Libreria nuova**, con icone e il pulsante scelto ben visibile.
+- **Home**: cerchi per processore, RAM e scheda video, sfondo con stelle.
+
 ## Novità della 3.6
 
 - **Home nuova**: titoli grandi che si alternano con dissolvenza e movimento, una riga di notizie vere sul tuo PC, immagine del gioco in evidenza. I titoli si disattivano in Impostazioni.
@@ -41,7 +48,7 @@ Libreria giochi per Windows 10 e 11 (Steam, Epic, GOG, Xbox, EA, Ubisoft e gioch
 
 ## Installazione
 
-1. Scarica **Stellar_3.6.exe** dalla pagina delle versioni su GitHub (**Releases**).
+1. Scarica **Stellar_3.6.1.exe** dalla pagina delle versioni su GitHub (**Releases**).
 2. Fai doppio clic: Stellar si installa da solo, senza permessi di amministratore.
 3. Premi **Apri Stellar**. L'icona è anche sul desktop e nel menu Start.
 

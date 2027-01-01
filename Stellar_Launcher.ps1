@@ -1,9 +1,9 @@
-﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica (versione 3.6)
+﻿# Stellar Launcher - libreria giochi + ottimizzazione automatica (versione 3.6.1)
 # File principale: collega l'interfaccia (Stellar_UI.ps1) al motore (Stellar_Core.ps1).
 param([switch]$Minimized, [switch]$Restart)
 
 $script:swStart = [Diagnostics.Stopwatch]::StartNew()
-$AppVersion = "3.6"
+$AppVersion = "3.6.1"
 $AppDir     = $PSScriptRoot
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms, System.Drawing, Microsoft.VisualBasic
@@ -76,6 +76,7 @@ function Get-ThemedXaml {
     $x = $x.Replace('7A00FF', $script:T.Acc.Substring(1)).Replace('B66AFF', $script:T.Acl.Substring(1)).Replace('2A173F', $script:T.Acd.Substring(1))
     $g = switch ([string]$script:cfg.glow) { 'spenta' { @('0', '0') } 'bassa' { @('0.3', '12') } 'alta' { @('0.85', '30') } default { @('0.55', '22') } }
     $x = $x.Replace('@GLOWB@', $g[1]).Replace('@GLOW@', $g[0])
+    if ($script:cfg.theme -ne 'viola') { $x = $x.Replace('FF8AC8', $script:T.Acl.Substring(1)) }
     $on = [bool]$script:cfg.anim
     foreach ($ms in 80, 150, 200, 300, 2400) { $x = $x.Replace("@D$ms@", $(if ($on) { [TimeSpan]::FromMilliseconds($ms).ToString('c') } else { '0:0:0' })) }
     $x = $x.Replace('@LOOP@', $(if ($on) { 'Forever' } else { '1x' })).Replace('@ONACC@', $script:T.On)
@@ -1456,6 +1457,8 @@ function Set-Chip($b, $on) {
     if ($b.Uid -eq $st) { return }
     $ms = $(if ($b.Uid) { 220 } else { 0 }); $b.Uid = $st
     $c = $(if ($on) { @(('#33' + $script:T.Acc.Substring(1)), $script:T.Acl, '#FFFFFF') } else { @('#FF12101B', $script:T.Acd, '#AFA3C7') })
+    # barra della Libreria: quello scelto e' pieno
+    if ($b.Style -eq $win.Resources['LibChip']) { $c = $(if ($on) { @($script:T.Acc, $(if ($script:cfg.theme -eq 'viola') { '#FF8AC8' } else { $script:T.Acl }), $script:T.On) } else { @('#FF0C0A14', ('#80' + $script:T.Acc.Substring(1)), '#E9DDFF') }) }
     $i = 0
     foreach ($p in 'Background', 'BorderBrush', 'Foreground') {
         if (-not $ms -or -not $script:cfg.anim) { $b.$p = Brush $c[$i] }

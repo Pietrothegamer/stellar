@@ -403,6 +403,42 @@ $StellarXaml = @'
         </Setter.Value>
       </Setter>
     </Style>
+    <!-- Barra della Libreria: pulsanti squadrati, bordo viola, quello scelto pieno -->
+    <Style x:Key="LibChip" TargetType="Button">
+      <Setter Property="Foreground" Value="#E9DDFF"/>
+      <Setter Property="Background" Value="#0C0A14"/>
+      <Setter Property="BorderBrush" Value="#807A00FF"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="Padding" Value="14,0"/>
+      <Setter Property="Margin" Value="0,0,8,8"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="bd" CornerRadius="7" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"/>
+              <Border x:Name="hv" CornerRadius="7" Background="#FFFFFF" Opacity="0"/>
+              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="hv" Storyboard.TargetProperty="Opacity" To="0.10" Duration="@D150@"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="hv" Storyboard.TargetProperty="Opacity" To="0" Duration="@D150@"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="LibMain" TargetType="Button" BasedOn="{StaticResource LibChip}">
+      <Setter Property="Foreground" Value="@ONACC@"/>
+      <Setter Property="Background" Value="{StaticResource AccGrad}"/>
+      <Setter Property="BorderBrush" Value="#FF8AC8"/>
+      <Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#7A00FF" BlurRadius="22" ShadowDepth="0" Opacity="0.75"/></Setter.Value></Setter>
+    </Style>
     <!-- Copertina della libreria: ingrandimento 5%, leggera rotazione, ombra e bordo viola -->
     <Style x:Key="CoverCard" TargetType="Button">
       <Setter Property="Foreground" Value="#D9D2EA"/>
@@ -1041,40 +1077,41 @@ $StellarXaml = @'
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <Grid Margin="0,0,0,12">
+            <Border Grid.RowSpan="2" CornerRadius="12" Background="#99130E20" BorderBrush="#1F1A2C" BorderThickness="1" Margin="0,0,14,10"/>
+            <Grid Margin="12,12,26,10">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <Border CornerRadius="12" Background="#0C0A14" BorderBrush="#2A173F" BorderThickness="1" Height="40" Margin="0,0,14,0">
+              <Border CornerRadius="7" Background="#0C0A14" BorderBrush="#807A00FF" BorderThickness="1" Height="34" Margin="0,0,10,0">
                 <Grid>
                   <TextBlock Text="&#xE721;" FontFamily="{StaticResource Ico}" Foreground="#AFA3C7" FontSize="13" VerticalAlignment="Center" Margin="14,0,0,0"/>
                   <TextBox x:Name="txtSearch" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="2,0" FontSize="13" VerticalContentAlignment="Center" Margin="36,0,10,0"/>
                   <TextBlock x:Name="lblSearchHint" Text="Cerca un gioco" Foreground="#6E6290" FontSize="13" VerticalAlignment="Center" Margin="40,0,0,0" IsHitTestVisible="False"/>
                 </Grid>
               </Border>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-8,0">
-                <Button x:Name="sName" Tag="name" Style="{StaticResource Chip}" Content="A-Z" ToolTip="Ordine alfabetico" Margin="0,0,6,0" Padding="12,0"/>
-                <Button x:Name="sHours" Tag="hours" Style="{StaticResource Chip}" Content="Ore giocate" ToolTip="Prima i più giocati" Margin="0,0,6,0" Padding="12,0"/>
-                <Button x:Name="sRecent" Tag="recent" Style="{StaticResource Chip}" Content="Ultima sessione" ToolTip="Prima quelli giocati di recente" Margin="0,0,14,0" Padding="12,0"/>
-                <Button x:Name="vGrid" Tag="grid" Style="{StaticResource Chip}" ToolTip="Copertine" Padding="9,0" Margin="0,0,6,0"><TextBlock Text="&#xE8A9;" FontFamily="{StaticResource Ico}"/></Button>
-                <Button x:Name="vList" Tag="list" Style="{StaticResource Chip}" ToolTip="Elenco" Padding="9,0" Margin="0,0,14,0"><TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Ico}"/></Button>
-                <Button x:Name="btnScan" Style="{StaticResource Chip}" ToolTip="Cerca di nuovo i giochi installati" Padding="9,0" Margin="0,0,6,0"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Ico}" x:Name="icoScan" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"/></Button>
-                <Button x:Name="btnAddGame" Style="{StaticResource Chip}" ToolTip="Aggiungi un gioco scegliendo il file .exe" Padding="12,0" Margin="0,0,6,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="{StaticResource Ico}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiungi" VerticalAlignment="Center"/></StackPanel></Button>
-                <Button x:Name="btnSteamLink" Style="{StaticResource Chip}" Content="Collega negozi" ToolTip="Steam, Epic, GOG, Xbox, EA e Ubisoft: stato e collegamento" Padding="12,0" Margin="0,0,8,0"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="sName" Tag="name" Style="{StaticResource LibChip}" Content="A-Z" ToolTip="Ordine alfabetico" Margin="0,0,6,0" Padding="12,0"/>
+                <Button x:Name="sHours" Tag="hours" Style="{StaticResource LibChip}" Content="Ore giocate" ToolTip="Prima i più giocati" Margin="0,0,6,0" Padding="12,0"/>
+                <Button x:Name="sRecent" Tag="recent" Style="{StaticResource LibChip}" Content="Ultima sessione" ToolTip="Prima quelli giocati di recente" Margin="0,0,14,0" Padding="12,0"/>
+                <Button x:Name="vGrid" Tag="grid" Style="{StaticResource LibChip}" ToolTip="Copertine" Padding="9,0" Margin="0,0,6,0"><TextBlock Text="&#xE8A9;" FontFamily="{StaticResource Ico}"/></Button>
+                <Button x:Name="vList" Tag="list" Style="{StaticResource LibChip}" ToolTip="Elenco" Padding="9,0" Margin="0,0,14,0"><TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Ico}"/></Button>
+                <Button x:Name="btnScan" Style="{StaticResource LibChip}" ToolTip="Cerca di nuovo i giochi installati" Padding="9,0" Margin="0,0,6,0"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Ico}" x:Name="icoScan" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"/></Button>
+                <Button x:Name="btnAddGame" Style="{StaticResource LibChip}" ToolTip="Aggiungi un gioco scegliendo il file .exe" Padding="12,0" Margin="0,0,6,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="{StaticResource Ico}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiungi" VerticalAlignment="Center"/></StackPanel></Button>
+                <Button x:Name="btnSteamLink" Style="{StaticResource LibMain}" ToolTip="Steam, Epic, GOG, Xbox, EA e Ubisoft: stato e collegamento" Padding="14,0" Margin="6,0,0,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE719;" FontFamily="{StaticResource Ico}" FontSize="13" Margin="0,0,7,0" VerticalAlignment="Center"/><TextBlock Text="Collega negozi" VerticalAlignment="Center"/></StackPanel></Button>
               </StackPanel>
             </Grid>
-            <Grid Grid.Row="1" Margin="0,0,0,8">
+            <Grid Grid.Row="1" Margin="12,0,12,14">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <WrapPanel x:Name="wpFilters">
-                <Button x:Name="fAll" Tag="all" Style="{StaticResource Chip}" Content="Installati"/>
-                <Button x:Name="fTodo" Tag="todo" Style="{StaticResource Chip}" Content="Da installare" ToolTip="I giochi del tuo account Steam non ancora installati su questo PC"/>
-                <Button x:Name="fFav" Tag="fav" Style="{StaticResource Chip}" Content="Preferiti"/>
-                <Button x:Name="fRecent" Tag="recent" Style="{StaticResource Chip}" Content="Recenti"/>
-                <Button x:Name="fSteam" Tag="Steam" Style="{StaticResource Chip}" Content="Steam"/>
-                <Button x:Name="fEpic" Tag="Epic" Style="{StaticResource Chip}" Content="Epic"/>
-                <Button x:Name="fGog" Tag="GOG" Style="{StaticResource Chip}" Content="GOG"/>
-                <Button x:Name="fXbox" Tag="Xbox" Style="{StaticResource Chip}" Content="Xbox"/>
-                <Button x:Name="fEa" Tag="EA" Style="{StaticResource Chip}" Content="EA"/>
-                <Button x:Name="fUbi" Tag="Ubisoft" Style="{StaticResource Chip}" Content="Ubisoft"/>
-                <Button x:Name="fManual" Tag="Manuale" Style="{StaticResource Chip}" Content="Aggiunti a mano"/>
+                <Button x:Name="fAll" Tag="all" Style="{StaticResource LibChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Ico}" FontSize="13" Margin="0,0,7,0" VerticalAlignment="Center"/><TextBlock Text="Installati" VerticalAlignment="Center"/></StackPanel></Button>
+                <Button x:Name="fTodo" Tag="todo" Style="{StaticResource LibChip}" ToolTip="I giochi del tuo account Steam non ancora installati su questo PC"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" FontFamily="{StaticResource Ico}" FontSize="13" Margin="0,0,7,0" VerticalAlignment="Center"/><TextBlock Text="Da installare" VerticalAlignment="Center"/></StackPanel></Button>
+                <Button x:Name="fFav" Tag="fav" Style="{StaticResource LibChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEB51;" FontFamily="{StaticResource Ico}" FontSize="13" Margin="0,0,7,0" VerticalAlignment="Center"/><TextBlock Text="Preferiti" VerticalAlignment="Center"/></StackPanel></Button>
+                <Button x:Name="fRecent" Tag="recent" Style="{StaticResource LibChip}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81C;" FontFamily="{StaticResource Ico}" FontSize="13" Margin="0,0,7,0" VerticalAlignment="Center"/><TextBlock Text="Recenti" VerticalAlignment="Center"/></StackPanel></Button>
+                <Button x:Name="fSteam" Tag="Steam" Style="{StaticResource LibChip}" Content="Steam"/>
+                <Button x:Name="fEpic" Tag="Epic" Style="{StaticResource LibChip}" Content="Epic"/>
+                <Button x:Name="fGog" Tag="GOG" Style="{StaticResource LibChip}" Content="GOG"/>
+                <Button x:Name="fXbox" Tag="Xbox" Style="{StaticResource LibChip}" Content="Xbox"/>
+                <Button x:Name="fEa" Tag="EA" Style="{StaticResource LibChip}" Content="EA"/>
+                <Button x:Name="fUbi" Tag="Ubisoft" Style="{StaticResource LibChip}" Content="Ubisoft"/>
+                <Button x:Name="fManual" Tag="Manuale" Style="{StaticResource LibChip}" Content="Aggiunti a mano"/>
               </WrapPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,14,8">
                 <TextBlock x:Name="lblLibInfo" Text="" Style="{StaticResource Small}" VerticalAlignment="Center" MaxWidth="260" TextWrapping="Wrap" TextAlignment="Right"/>

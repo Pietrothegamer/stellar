@@ -168,11 +168,39 @@ T-Add 1 {
     Remove-FakeSteam
     $script:skipCloseAsk = $true; $win.Close()
 }
+# Se la finestra non risponde per 75 secondi scrive dove si e' fermata e chiude la prova
+Add-Type -TypeDefinition @'
+using System; using System.Diagnostics; using System.IO; using System.Threading;
+public static class TWatch {
+  public static long Beat = DateTime.UtcNow.Ticks;
+  public static void Touch() { Interlocked.Exchange(ref Beat, DateTime.UtcNow.Ticks); }
+  public static void Start(string file) {
+    Thread main = Thread.CurrentThread;
+    Thread w = new Thread(() => {
+      while (true) {
+        Thread.Sleep(2000);
+        if (new TimeSpan(DateTime.UtcNow.Ticks - Interlocked.Read(ref Beat)).TotalSeconds < 75) continue;
+        File.WriteAllText(file, "bloccata");
+        for (int i = 0; i < 3; i++) {
+          string s = "";
+#pragma warning disable 618
+          try { main.Suspend(); try { s = new StackTrace(main, false).ToString(); } finally { main.Resume(); } } catch (Exception e) { s = e.Message; }
+#pragma warning restore 618
+          File.AppendAllText(file, "\r\n=== " + i + "\r\n" + s); Thread.Sleep(1500);
+        }
+        Process.GetCurrentProcess().Kill();
+      }
+    });
+    w.IsBackground = true; w.Start();
+  }
+}
+'@
 Add-Type -AssemblyName PresentationFramework, WindowsBase
 $tTimer = New-Object Windows.Threading.DispatcherTimer
 $tTimer.Interval = [TimeSpan]::FromSeconds(1)
 $script:tLeft = -1
 $tTimer.Add_Tick({
+    [TWatch]::Touch()
     if ($script:tSteps.Count -eq 0) { $tTimer.Stop(); return }
     if ($script:tLeft -lt 0) { $script:tLeft = $script:tSteps.Peek().Wait }
     $script:tLeft--
@@ -183,4 +211,5 @@ $tTimer.Add_Tick({
     try { & $st.Do } catch { [void]$script:tErr.Add("$_ $($_.ScriptStackTrace)") }
 })
 $tTimer.Start()
+[TWatch]::Start((Join-Path $Out 'stallo.txt'))
 . (Join-Path $tRoot 'Stellar_Launcher.ps1')
