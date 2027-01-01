@@ -22,7 +22,7 @@
   <a class="marchio" href="index.html"><img src="logo.png" alt="" width="40" height="40">Stellar Launcher</a>
   <nav aria-label="Principale">
     <a href="index.html#funzioni">Funzioni</a>
-    <a href="index.html#scarica">Scarica</a>
+    <a class="in-alto" href="index.html#scarica">Scarica</a>
     <a href="versioni.html">Versioni</a>
     <a href="index.html#aiuto">Aiuto</a>
     <a href="https://discord.gg/cFwaNKaeD">Discord</a>
@@ -36,7 +36,7 @@
     <p>Stellar riunisce i giochi di Steam, Epic, GOG, Xbox, EA e Ubisoft in un solo posto e sistema Windows prima di ogni partita.</p>
     <div class="azioni"><a class="bottone" href="#scarica">Scarica Stellar 3.6</a><span class="nota">Gratuito, per Windows 10 e 11</span></div>
   </div>
-  <svg class="orbita" viewBox="0 0 440 320" role="img" aria-label="Il logo di Stellar con una stella che gli gira intorno">
+  <svg class="orbita" viewBox="0 0 440 320" role="img" aria-label="Il logo di Stellar con una stella che gli gira intorno e i nomi dei negozi: Steam, Epic, GOG, Xbox, EA e Ubisoft">
     <defs><radialGradient id="alone"><stop offset="0" stop-color="#7a00ff" stop-opacity=".5"/><stop offset="1" stop-color="#7a00ff" stop-opacity="0"/></radialGradient></defs>
     <circle cx="220" cy="160" r="200" fill="url(#alone)"/>
     <g id="dietro" transform="rotate(-16 220 160)" fill="none" stroke="#b66aff">
@@ -50,6 +50,7 @@
       <path id="scia-davanti" stroke-width="3.5"/>
       <path id="stella" transform="translate(29.8 181.6)" d="M0-17 L4-4 L17 0 L4 4 L0 17 L-4 4 L-17 0 L-4-4Z" fill="#fff" stroke="none"/>
     </g>
+    <g class="negozi" aria-hidden="true"><text x="112" y="62">Steam</text><text x="236" y="28">Epic</text><text x="362" y="52">GOG</text><text x="100" y="282">Xbox</text><text x="204" y="304">EA</text><text x="334" y="270">Ubisoft</text></g>
   </svg>
 </section>
 
@@ -86,6 +87,7 @@
   <ul class="limiti">
     <li>Non promette FPS in più<span>Aiuta soprattutto quando altri programmi occupano il PC. Se il limite è la scheda video, la differenza può essere minima.</span></li>
     <li>Non fa overclock<span>Usa solo impostazioni previste da Windows.</span></li>
+    <li>Non modifica i giochi<span>I loro file restano come sono, e restano nella cartella del negozio.</span></li>
     <li>Non tocca gli anti-cheat<span>I loro programmi e quelli essenziali di Windows sono esclusi.</span></li>
     <li>Non raccoglie i tuoi dati<span>Ore, libreria e impostazioni restano sul tuo PC. I dettagli sono nella pagina <a href="privacy.html">Privacy</a>.</span></li>
   </ul>
@@ -119,6 +121,12 @@
     <details><summary>Come lo disinstallo?</summary><p>Spegni “Avvia con Windows” nelle Impostazioni e chiudi Stellar. Poi elimina la cartella <code>%LOCALAPPDATA%\Programs\StellarLauncher</code> e le icone sul desktop e nel menu Start. Per cancellare anche ore e impostazioni elimina <code>%APPDATA%\StellarLauncher</code>.</p></details>
     <details><summary>Qualcosa non funziona: a chi lo dico?</summary><p>Scrivilo nel <a href="https://discord.gg/cFwaNKaeD">server Discord</a> o <a href="https://github.com/Pietrothegamer/stellar/issues">su GitHub</a>. Nelle Impostazioni puoi creare un rapporto errori con i dati personali nascosti. Rileggilo prima di mandarlo.</p></details>
   </div>
+</section>
+
+<section class="blocco affiancato" id="discord">
+  <h2>Lo sviluppo passa da Discord</h2>
+  <div><p>Nel server trovi le novità, puoi fare domande e dire cosa vorresti nella prossima versione.</p>
+  <p class="azioni"><a class="bottone" href="https://discord.gg/cFwaNKaeD">Entra su Discord</a></p></div>
 </section>
 </div>
 </main>

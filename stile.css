@@ -157,3 +157,9 @@ details p { padding: 0 34px 22px 0; color: var(--quieto); }
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+.testata nav a.in-alto { background: var(--viola); color: #fff; border-radius: 9px; padding: 8px 16px; }
+.testata nav a.in-alto:hover { background: #8f29ff; }
+.negozi text { fill: #cfc2e8; font: 600 15px var(--titoli); text-anchor: middle; }
+#discord p { color: var(--quieto); }
+@media (max-width: 720px) { .testata nav a.in-alto { padding: 8px 11px; } .negozi text { font-size: 18px; } }
