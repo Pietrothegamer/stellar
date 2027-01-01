@@ -17,25 +17,30 @@ jobs:
   finestra:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tema: [viola, ciano]
     steps:
       - uses: actions/checkout@v4
       - name: Finestra
         shell: cmd
-        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_finestra.ps1 -Out "%RUNNER_TEMP%\prova"
-        timeout-minutes: 6
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_finestra.ps1 -Out "%RUNNER_TEMP%\prova" -Theme ${{ matrix.tema }}
+        timeout-minutes: 8
       - name: Esito
         if: always()
         shell: powershell
         run: |
           $o = Join-Path $env:RUNNER_TEMP 'prova'
           Get-Content "$o\esito.txt" -Encoding UTF8
+          if (Select-String -Path "$o\esito.txt" -Pattern '^incompleto' -Quiet) { 'ultimo passo: ' + (Get-Content "$o\passo.txt" -Raw -Encoding UTF8) }
           '--- registro ---'
           Get-Content "$o\appdata\StellarLauncher\stellar.log" -Encoding UTF8
           if (-not (Select-String -Path "$o\esito.txt" -Pattern '^SUPERATA' -Quiet)) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: immagini
+          name: immagini-${{ matrix.tema }}
           path: |
             ${{ runner.temp }}/prova/*.png
             ${{ runner.temp }}/prova/esito.txt
@@ -55,3 +60,24 @@ jobs:
           $f = "$env:RUNNER_TEMP\consumo\consumo.txt"
           Get-Content $f -Encoding UTF8
           if (-not (Select-String -Path $f -Pattern '^FINE' -Quiet) -or (Select-String -Path $f -Pattern 'TROPPO|ERRORE' -Quiet)) { exit 1 }
+  memoria:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: { giochi: ['95 0', '0 133'] }   # installati, da installare
+    steps:
+      - uses: actions/checkout@v4
+      - name: Memoria
+        shell: powershell
+        run: |
+          $g = '${{ matrix.giochi }}'.Split(' ')
+          powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_memoria.ps1 -Out "$env:RUNNER_TEMP\memoria" -Inst $g[0] -Todo $g[1]
+        timeout-minutes: 5
+      - name: Esito
+        if: always()
+        shell: powershell
+        run: |
+          $f = "$env:RUNNER_TEMP\memoria\memoria.txt"
+          Get-Content $f -Encoding UTF8
+          if (-not (Select-String -Path $f -Pattern '^FINE' -Quiet) -or (Select-String -Path $f -Pattern 'ERRORE' -Quiet)) { exit 1 }
