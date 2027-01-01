@@ -1,0 +1,40 @@
+name: Pubblica versione
+# Parte solo con un'etichetta v3.6, v4.0...: crea l'installer, lo prova e lo mette tra le Releases
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  pubblica:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crea l'installer
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File installer\costruisci.ps1
+      - name: Installa e disinstalla
+        shell: cmd
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_installer.ps1 -Vera
+      - name: Crea la release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content update.json -Raw -Encoding utf8 | ConvertFrom-Json
+          if ("v$($m.version)" -ne $env:GITHUB_REF_NAME) { throw "Etichetta $env:GITHUB_REF_NAME diversa dalla versione $($m.version)" }
+          $exe = "dist/Stellar_$($m.version).exe"
+          $sha = (Get-FileHash $exe).Hash.ToLower()
+          @"
+          $($m.notes)
+
+          **Per installare:** scarica ``Stellar_$($m.version).exe`` e fai doppio clic. Windows 10 e 11, senza permessi di amministratore.
+
+          Il file non ha ancora una firma digitale, quindi Windows può mostrare un avviso: premi **Ulteriori informazioni** e poi **Esegui comunque**.
+
+          SHA-256: ``$sha``
+          "@ | Set-Content note.md -Encoding utf8
+          gh release create $env:GITHUB_REF_NAME $exe --title "Stellar $($m.version)" --notes-file note.md --verify-tag
+          if ($LASTEXITCODE) { exit 1 }
