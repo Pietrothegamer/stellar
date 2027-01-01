@@ -41,6 +41,26 @@ namespace Stellar {
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII p);
     // secondi passati dall'ultimo tasto o movimento del mouse
     public static int IdleSeconds() { var p = new LII(); p.Size = 8; if (!GetLastInputInfo(ref p)) return 0; return (int)(unchecked((uint)Environment.TickCount - p.Time) / 1000); }
+    // Barra delle applicazioni: senza un'identita' propria Windows mostra l'icona di PowerShell
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] public struct PKey { public Guid Fmt; public uint Pid; }
+    [StructLayout(LayoutKind.Sequential)] public struct PVar { public ushort Vt; public ushort R1, R2, R3; public IntPtr P; public IntPtr P2; }
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore {
+      void GetCount(out uint n); void GetAt(uint i, out PKey k); void GetValue(ref PKey k, out PVar v);
+      void SetValue(ref PKey k, ref PVar v); void Commit();
+    }
+    [DllImport("shell32.dll", PreserveSig = false)] static extern void SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, out IPropertyStore s);
+    static void Put(IPropertyStore s, uint pid, string t) {
+      var k = new PKey(); k.Fmt = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); k.Pid = pid;
+      var v = new PVar(); // testo nullo = proprieta' tolta
+      if (t != null) { v.Vt = 31; v.P = Marshal.StringToCoTaskMemUni(t); }
+      try { s.SetValue(ref k, ref v); } finally { if (v.P != IntPtr.Zero) Marshal.FreeCoTaskMem(v.P); }
+    }
+    public static void SetTaskbar(IntPtr h, string id, string cmd, string name, string icon) {
+      var iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"); IPropertyStore s;
+      SHGetPropertyStoreForWindow(h, ref iid, out s);
+      try { Put(s, 2, cmd); Put(s, 4, name); Put(s, 3, icon); Put(s, 5, id); s.Commit(); } finally { Marshal.ReleaseComObject(s); }
+    }
   }
 }
 '@

@@ -38,7 +38,20 @@ function T-Shot($name) {
 }
 $script:tSteps = New-Object System.Collections.Queue
 function T-Add($wait, [scriptblock]$do) { $script:tSteps.Enqueue(@{ Wait = $wait; Do = $do }) }
-T-Add 9 { T-Check 'finestra aperta' $script:opened; T-Check 'nessuna parte fallita all''avvio' ($script:startErrors -eq 0); T-Shot '01_home'
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class TBar {
+  [StructLayout(LayoutKind.Sequential, Pack = 4)] public struct K { public Guid F; public uint P; }
+  [StructLayout(LayoutKind.Sequential)] public struct V { public ushort T, A, B, C; public IntPtr P, Q; }
+  [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IS { void C(out uint n); void A(uint i, out K k); void G(ref K k, out V v); }
+  [DllImport("shell32.dll", PreserveSig = false)] static extern void SHGetPropertyStoreForWindow(IntPtr h, ref Guid i, out IS s);
+  public static string Get(IntPtr h, uint p) { var g = typeof(IS).GUID; IS s; SHGetPropertyStoreForWindow(h, ref g, out s); var k = new K(); k.F = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); k.P = p; V v; s.G(ref k, out v); return v.T == 31 ? Marshal.PtrToStringUni(v.P) : ""; }
+}
+'@
+T-Add 9 { $h = (New-Object Windows.Interop.WindowInteropHelper $win).Handle
+    T-Check 'barra delle applicazioni: identita di Stellar' ([TBar]::Get($h, 5) -eq 'Pietrothegamer.StellarLauncher' -and [TBar]::Get($h, 2) -like '*wscript.exe" "*Avvia_Stellar.vbs"' -and [TBar]::Get($h, 3) -like '*Stellar.ico,0') }
+T-Add 1 { T-Check 'finestra aperta' $script:opened; T-Check 'nessuna parte fallita all''avvio' ($script:startErrors -eq 0); T-Shot '01_home'
     T-Check "pulsante principale AVVIA GIOCO ($($lblStartText.Text))" ($lblStartText.Text -eq 'AVVIA GIOCO' -and $btnStart.IsEnabled)
     T-Check "in evidenza l'ultimo gioco giocato ($($script:selected.Name))" ($script:selected.Id -eq 'steam:2807960')
     [void]$script:tNote.Add("        finestra attiva: $($win.IsActive), titoli in movimento: $($titleTimer.IsEnabled), scheda video: $(-not $script:softRender)")

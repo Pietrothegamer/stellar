@@ -3984,6 +3984,14 @@ function Start-Deferred {
     After 15000 { if ($script:state -eq 'ready') { Free-Memory $false } }
     Save-Soon
 }
+# Nella barra delle applicazioni Stellar si presenta con nome e icona propri (AppId uguale a quello dell'installer)
+$win.Add_SourceInitialized({
+    try {
+        $script:taskHwnd = (New-Object Windows.Interop.WindowInteropHelper $win).Handle
+        $cmd = '"{0}\System32\wscript.exe" "{1}"' -f $env:WINDIR, (Join-Path $AppDir 'Avvia_Stellar.vbs')
+        [Stellar.Native]::SetTaskbar($script:taskHwnd, 'Pietrothegamer.StellarLauncher', $cmd, 'Stellar Launcher', ((Join-Path $AppDir 'Stellar.ico') + ',0'))
+    } catch { Write-Log "Icona nella barra delle applicazioni non impostata: $_" 'warn' }
+})
 $win.Add_Closing({
     param($s, $e)
     if ($script:reallyClose) { return }
@@ -4004,6 +4012,7 @@ $win.Add_Closing({
     } else { $script:reallyClose = $true; $win.Close() }
 })
 $win.Add_Closed({
+    try { [Stellar.Native]::SetTaskbar($script:taskHwnd, $null, $null, $null, $null) } catch {}
     try {
         $script:HW.Run = $false; $script:EN.Run = $false; $script:DC.Run = $false
         foreach ($t in @($statTimer, $sessionTimer, $gameTimer, $fpsTimer, $artTimer, $discTimer, $autoTimer, $titleTimer, $idleTimer, $script:pump)) { try { $t.Stop() } catch {} }

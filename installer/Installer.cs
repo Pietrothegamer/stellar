@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -125,6 +126,29 @@ public static class Motore
             { "WorkingDirectory", Cartella }, { "IconLocation", Path.Combine(Cartella, "Stellar.ico") + ", 0" }, { "Description", "Stellar Launcher" } };
         for (int i = 0; i < v.GetLength(0); i++) c.InvokeMember(v[i, 0], BindingFlags.SetProperty, null, l, new object[] { v[i, 1] });
         c.InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
+        Identita(percorso);
+    }
+
+    // Stesso AppId della finestra (Stellar_Launcher.ps1): fissato alla barra, Stellar resta una sola icona
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] struct PKey { public Guid Fmt; public uint Pid; }
+    [StructLayout(LayoutKind.Sequential)] struct PVar { public ushort Vt, R1, R2, R3; public IntPtr P, P2; }
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropertyStore
+    {
+        void GetCount(out uint n); void GetAt(uint i, out PKey k); void GetValue(ref PKey k, out PVar v);
+        void SetValue(ref PKey k, ref PVar v); void Commit();
+    }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    static extern void SHGetPropertyStoreFromParsingName(string path, IntPtr bc, int flags, ref Guid iid, out IPropertyStore s);
+
+    static void Identita(string percorso)
+    {
+        Guid iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"); IPropertyStore s;
+        SHGetPropertyStoreFromParsingName(percorso, IntPtr.Zero, 2, ref iid, out s);
+        PKey k = new PKey(); k.Fmt = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); k.Pid = 5;
+        PVar v = new PVar(); v.Vt = 31; v.P = Marshal.StringToCoTaskMemUni("Pietrothegamer.StellarLauncher");
+        try { s.SetValue(ref k, ref v); s.Commit(); }
+        finally { Marshal.FreeCoTaskMem(v.P); Marshal.ReleaseComObject(s); }
     }
 
     public static void Apri()
