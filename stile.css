@@ -167,3 +167,74 @@ details p { padding: 0 34px 22px 0; color: var(--quieto); }
 .schermata img { display: block; width: 100%; height: auto; border: 1px solid var(--linea); border-radius: 16px; }
 .schermata figcaption { margin-top: 12px; color: var(--quieto); font-size: .95rem; }
 @media (max-width: 720px) { .schermata { margin-bottom: 64px; } .schermata img { border-radius: 10px; } }
+
+/* Animazioni: solo per chi non ha scelto "riduci animazioni" */
+.cielo { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.cielo i { position: absolute; inset: 0; opacity: .55;
+  background: radial-gradient(2.5px 2.5px at 8% 18%, #fff, #0000), radial-gradient(1.8px 1.8px at 23% 64%, #b66aff, #0000), radial-gradient(2.5px 2.5px at 41% 9%, #b66aff, #0000), radial-gradient(1.8px 1.8px at 57% 82%, #fff, #0000), radial-gradient(2.5px 2.5px at 73% 31%, #fff, #0000), radial-gradient(1.8px 1.8px at 94% 57%, #b66aff, #0000); }
+.cielo i + i { background: radial-gradient(1.8px 1.8px at 15% 88%, #fff, #0000), radial-gradient(2.5px 2.5px at 33% 37%, #b66aff, #0000), radial-gradient(1.8px 1.8px at 49% 53%, #fff, #0000), radial-gradient(2.5px 2.5px at 66% 12%, #b66aff, #0000), radial-gradient(1.8px 1.8px at 84% 91%, #fff, #0000), radial-gradient(2.5px 2.5px at 97% 15%, #fff, #0000); }
+.cielo b { display: none; }
+.bottone { position: relative; overflow: hidden; }
+summary::after { transition: transform .3s, background-size .3s; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cielo i { animation: brilla 6s ease-in-out infinite alternate; }
+  .cielo i + i { animation-duration: 9s; animation-delay: -4s; }
+  .negozi { transform-origin: 220px 160px; animation: giro 60s linear infinite; }
+  .negozi text { transform-origin: 0 0; animation: giro 60s linear infinite reverse; }
+  .galleggia { animation: galleggia 3s ease-in-out infinite alternate; }
+  .alone { animation: alone 3s ease-in-out infinite alternate; }
+  .logo-fermo :is(.negozi, .negozi text, .galleggia, .alone) { animation-play-state: paused; }
+
+  .apertura h1 span, .apertura p, .apertura .azioni { animation: entra .5s ease-out backwards; }
+  .apertura h1 span:nth-child(2) { animation-delay: .08s; }
+  .apertura h1 span:nth-child(3) { animation-delay: .16s; }
+  .apertura p { animation-delay: .24s; }
+  .apertura .azioni { animation-delay: .3s; }
+
+  .attesa { opacity: 0; transform: translateY(20px); }
+  .schermata { animation: ingrandisce .5s ease-out .35s backwards; }
+  .schermata.attesa { animation: none; transform: scale(.97); }
+  .attesa.visto { opacity: 1; transform: none; transition: opacity .5s ease-out, transform .5s ease-out; transition-delay: calc(var(--n, 0) * 80ms); }
+
+  .bottone { transition: background-color .25s, box-shadow .25s, transform .25s; }
+  .bottone:active { transform: translateY(1px) scale(.98); }
+  details[open] summary::after { transform: rotate(180deg); }
+  details { interpolate-size: allow-keywords; }
+  details::details-content { height: 0; overflow: clip; transition: height .35s ease, content-visibility .35s allow-discrete; }
+  details[open]::details-content { height: auto; }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .bottone:hover { box-shadow: 0 6px 30px #7a00ff99; transform: translateY(-2px); }
+  .bottone:hover:active { transform: translateY(1px) scale(.98); }
+  .bottone::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, #fff0 35%, #ffffff59 50%, #fff0 65%); transform: translateX(-110%); }
+  .bottone:hover::after { transform: translateX(110%); transition: transform .6s ease-out; }
+  .funzioni > div { position: relative; }
+  .funzioni > div::before { content: ""; position: absolute; inset: -14px -16px; border: 1px solid var(--luce); border-radius: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .funzioni > div:hover { transform: translateY(-4px); transition: transform .25s; transition-delay: 0s; }
+  .funzioni > div:hover::before { opacity: 1; }
+  .schermata img { transition: border-color .3s, box-shadow .3s; }
+  .schermata img:hover { border-color: var(--luce); box-shadow: 0 10px 60px #7a00ff40; }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 721px) {
+  .cielo b { display: block; position: absolute; top: 12%; left: 62%; width: 130px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #fff, #b66aff00); opacity: 0; animation: cadente 13s ease-in 3s infinite; }
+}
+@media (max-width: 720px) { .cielo i + i { display: none; } }
+/* Numeri dei passi e linea che si riempie sopra Prima, In gioco, Dopo */
+.passi { list-style: none; padding-left: 0; counter-reset: passo; }
+.passi li { counter-increment: passo; position: relative; padding-left: 2.1em; }
+.passi li::before { content: counter(passo) "."; position: absolute; left: .55em; top: .08em; line-height: 1.2; color: var(--luce); font: 600 1.3rem var(--titoli); }
+.fasi caption { position: relative; }
+.fasi caption::after { content: ""; position: absolute; left: 31%; right: 0; bottom: 8px; height: 2px; border-radius: 2px; background: var(--viola); box-shadow: 0 0 12px var(--luce); transform: scaleX(var(--p, 1)); transform-origin: left; }
+@media (max-width: 720px) { .fasi caption::after { left: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .passi .attesa::before { opacity: .25; }
+  .passi .attesa.visto::before { opacity: 1; text-shadow: 0 0 14px var(--viola); transition: opacity .5s calc(.3s + var(--n) * .35s), text-shadow .5s calc(.3s + var(--n) * .35s); }
+}
+@keyframes ingrandisce { from { opacity: 0; transform: scale(.97); } }
+@keyframes brilla { from { opacity: .25; } to { opacity: .75; } }
+@keyframes giro { to { transform: rotate(360deg); } }
+@keyframes galleggia { from { transform: translateY(-4px); } to { transform: translateY(4px); } }
+@keyframes alone { from { opacity: .7; } to { opacity: 1; } }
+@keyframes entra { from { opacity: 0; transform: translateY(16px); } }
+@keyframes cadente { 0% { opacity: 0; transform: rotate(-28deg) translateX(0); } 1% { opacity: 1; } 7% { opacity: 0; transform: rotate(-28deg) translateX(-520px); } 100% { opacity: 0; transform: rotate(-28deg) translateX(-520px); } }

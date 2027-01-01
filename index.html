@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="stile.css">
 </head>
 <body>
+<div class="cielo" aria-hidden="true"><i></i><i></i><b></b></div>
 <a class="salta" href="#contenuto">Vai al contenuto</a>
 <header class="testata largo">
   <a class="marchio" href="index.html"><img src="logo.png" alt="" width="40" height="40">Stellar Launcher</a>
@@ -38,19 +39,19 @@
   </div>
   <svg class="orbita" viewBox="0 0 440 320" role="img" aria-label="Il logo di Stellar con una stella che gli gira intorno e i nomi dei negozi: Steam, Epic, GOG, Xbox, EA e Ubisoft">
     <defs><radialGradient id="alone"><stop offset="0" stop-color="#7a00ff" stop-opacity=".5"/><stop offset="1" stop-color="#7a00ff" stop-opacity="0"/></radialGradient></defs>
-    <circle cx="220" cy="160" r="200" fill="url(#alone)"/>
+    <circle class="alone" cx="220" cy="160" r="200" fill="url(#alone)"/>
     <g id="dietro" transform="rotate(-16 220 160)" fill="none" stroke="#b66aff">
       <path d="M20 160 A200 70 0 0 1 420 160" stroke-width="1.5" opacity=".4"/>
       <path id="scia-dietro" stroke-width="2.5"/>
     </g>
-    <path transform="translate(115 55) scale(.82)" d="M43 86 L68 70 L146 35 L180 46 L186 53 L186 122 L208 130 L208 174 L120 218 L68 197 L43 174Z" fill="#0d0220"/>
-    <image href="logo.png" x="115" y="55" width="210" height="210" style="mix-blend-mode:screen"/>
+    <g class="galleggia"><path transform="translate(115 55) scale(.82)" d="M43 86 L68 70 L146 35 L180 46 L186 53 L186 122 L208 130 L208 174 L120 218 L68 197 L43 174Z" fill="#0d0220"/></g>
+    <image class="galleggia" href="logo.png" x="115" y="55" width="210" height="210" style="mix-blend-mode:screen"/>
     <g id="davanti" transform="rotate(-16 220 160)" fill="none" stroke="#b66aff">
       <path d="M20 160 A200 70 0 0 0 420 160" stroke-width="1.5" opacity=".65"/>
       <path id="scia-davanti" stroke-width="3.5"/>
       <path id="stella" transform="translate(29.8 181.6)" d="M0-17 L4-4 L17 0 L4 4 L0 17 L-4 4 L-17 0 L-4-4Z" fill="#fff" stroke="none"/>
     </g>
-    <g class="negozi" aria-hidden="true"><text x="112" y="62">Steam</text><text x="236" y="28">Epic</text><text x="362" y="52">GOG</text><text x="100" y="282">Xbox</text><text x="204" y="304">EA</text><text x="334" y="270">Ubisoft</text></g>
+    <g class="negozi" aria-hidden="true"><g transform="translate(220.0 12.0)"><text y="5">Epic</text></g><g transform="translate(348.2 86.0)"><text y="5">GOG</text></g><g transform="translate(348.2 234.0)"><text y="5">Ubisoft</text></g><g transform="translate(220.0 308.0)"><text y="5">EA</text></g><g transform="translate(91.8 234.0)"><text y="5">Xbox</text></g><g transform="translate(91.8 86.0)"><text y="5">Steam</text></g></g>
   </svg>
 </section>
 
@@ -193,6 +194,29 @@
   tabella.querySelector('caption p').hidden = false;
   tabella.classList.add('viva');
   metti(INIZIO);
+})();
+</script>
+<script>
+(function () {
+  // Comparsa allo scorrimento. Senza JavaScript, o con "riduci animazioni", si vede tutto subito.
+  if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var vista = new IntersectionObserver(function (voci) {
+    voci.forEach(function (v) { if (v.isIntersecting) { v.target.classList.add('visto'); vista.unobserve(v.target); } });
+  });
+  document.querySelectorAll('.schermata, .fasi, .blocco > h2, .funzioni > div, .limiti li, .scarica > div:first-child, .passi li, .avviso, .domande details, #discord > div').forEach(function (x) {
+    if (x.getBoundingClientRect().top < innerHeight) return; // già sullo schermo: non sparisce
+    x.style.setProperty('--n', Math.min(5, [].indexOf.call(x.parentNode.children, x)));
+    x.classList.add('attesa');
+    vista.observe(x);
+  });
+  // La linea sopra Prima, In gioco, Dopo si riempie mentre si scorre
+  var fasi = document.querySelector(".fasi"), attende = 0;
+  function riempi() { attende = 0; fasi.style.setProperty("--p", Math.max(0, Math.min(1, (innerHeight * .9 - fasi.getBoundingClientRect().top) / (innerHeight * .6))).toFixed(3)); }
+  addEventListener("scroll", function () { if (!attende) attende = requestAnimationFrame(riempi); }, { passive: true });
+  addEventListener("resize", riempi);
+  riempi();
+  // Fuori dallo schermo il logo si ferma, per non occupare il PC
+  new IntersectionObserver(function (v) { document.body.classList.toggle('logo-fermo', !v[0].isIntersecting); }).observe(document.querySelector('.orbita'));
 })();
 </script>
 </body>
