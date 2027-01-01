@@ -72,6 +72,19 @@ $b = Select-NoisyProcess $fake $hits 12 @('discord') 1
 Check 'interviene solo alla seconda misura e solo sul programma giusto' (@($a).Count -eq 0 -and @($b).Count -eq 1 -and $b[0].Name -eq 'pesante')
 Check 'profili con la nuova voce' ((Get-ProfileOptions 'max').smart -and -not (Get-ProfileOptions 'none').smart)
 
+'Programmi che si chiudono in ritardo'
+$slow = Join-Path $work 'chiusuralenta.exe'
+Add-Type -TypeDefinition 'public class L { public static void Main() { System.Threading.Thread.Sleep(60000); } }' -OutputAssembly $slow -OutputType ConsoleApplication
+$sp = Start-Process -FilePath $slow -WindowStyle Hidden -PassThru
+$r = Invoke-Optimize @{ close = $true } @(@{ name = 'chiusuralenta'; action = 'close' }) '' '' @() @{ Done = 0; Text = '' }
+Check 'programma ancora aperto: segnato per il ripristino' (-not $sp.HasExited -and @($r.closed | Where-Object { $_.name -eq 'chiusuralenta' }).Count -eq 1)
+Invoke-Restore $r $true; Start-Sleep -Milliseconds 300
+Check 'se non si è mai chiuso non ne apro un secondo' (@(Get-Process chiusuralenta -ErrorAction SilentlyContinue).Count -eq 1)
+Stop-Process -Id $sp.Id -Force; [void]$sp.WaitForExit(3000)
+Invoke-Restore $r $true; Start-Sleep -Milliseconds 300
+Check 'se si chiude dopo, a fine partita si riapre' (@(Get-Process chiusuralenta -ErrorAction SilentlyContinue).Count -eq 1)
+Get-Process chiusuralenta -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 300
+
 'Rapporto errori'
 $env:USERPROFILE = 'C:\Users\Mario'
 $t = Hide-PrivateText 'File C:\Users\Mario\x su \\casa\Stellar\a da 192.168.1.40 di mario rossi' @('Mario Rossi', 'pc')

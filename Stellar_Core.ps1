@@ -944,7 +944,10 @@ function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected, $OP
         if ($p.action -eq 'close' -and $opts.close) {
             $path = $null; try { $path = $procs[0].Path } catch {}
             if ($name -ieq 'OneDrive' -and $path) {
-                try { Start-Process -FilePath $path -ArgumentList '/shutdown' -WindowStyle Hidden; Start-Sleep -Milliseconds 1500 } catch {}
+                try { Start-Process -FilePath $path -ArgumentList '/shutdown' -WindowStyle Hidden } catch {}
+                # OneDrive finisce prima la sincronizzazione: aspetto fino a 6 secondi
+                $sw = [Diagnostics.Stopwatch]::StartNew()
+                while ($sw.ElapsedMilliseconds -lt 6000) { Start-Sleep -Milliseconds 250; if (@(Get-Process -Name $name -ErrorAction SilentlyContinue).Count -eq 0) { break } }
             } else {
                 foreach ($pr in $procs) { try { [void]$pr.CloseMainWindow() } catch {} }
                 # attesa di 3 secondi in tutto: un browser ha decine di processi e prima si aspettava per ognuno
@@ -953,7 +956,10 @@ function Invoke-Optimize($opts, $programs, $gameProc, $perfPref, $protected, $OP
             }
             $left = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
             if ($left.Count -eq 0) { Write-Event "$name chiuso" 'ok'; [void]$closed.Add(@{ name = $name; path = $path }); $r.done++ }
-            else { Write-Event "$name non si è chiuso da solo: lasciato aperto (nessun dato perso)" 'warn'; $r.failed++ }
+            else {
+                # può chiudersi più tardi: lo segno lo stesso, a fine partita si riapre solo se non è in esecuzione
+                Write-Event "$name non si è ancora chiuso: non lo forzo (nessun dato perso)" 'warn'; [void]$closed.Add(@{ name = $name; path = $path }); $r.failed++
+            }
         }
         elseif ($p.action -eq 'kill' -and $opts.close) {
             $path = $null; try { $path = $procs[0].Path } catch {}
@@ -1009,7 +1015,10 @@ function Invoke-Restore($r, $reopen) {
     if ($reopen) {
         foreach ($c in @($r.closed)) {
             if ($c.path -and (Test-Path -LiteralPath $c.path) -and -not (Get-Process -Name $c.name -ErrorAction SilentlyContinue)) {
-                try { Start-Process -FilePath $c.path -WindowStyle Minimized; Write-Event "$($c.name) riaperto" 'ok' } catch {}
+                try {
+                    if ($c.name -ieq 'OneDrive') { Start-Process -FilePath $c.path -ArgumentList '/background' } else { Start-Process -FilePath $c.path -WindowStyle Minimized }
+                    Write-Event "$($c.name) riaperto" 'ok'
+                } catch { Write-Event "$($c.name): non riesco a riaprirlo" 'warn' }
             }
         }
     }
