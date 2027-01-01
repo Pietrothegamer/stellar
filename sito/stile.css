@@ -163,3 +163,7 @@ details p { padding: 0 34px 22px 0; color: var(--quieto); }
 .negozi text { fill: #cfc2e8; font: 600 15px var(--titoli); text-anchor: middle; }
 #discord p { color: var(--quieto); }
 @media (max-width: 720px) { .testata nav a.in-alto { padding: 8px 11px; } .negozi text { font-size: 18px; } }
+.schermata { margin: 0 0 88px; }
+.schermata img { display: block; width: 100%; height: auto; border: 1px solid var(--linea); border-radius: 16px; }
+.schermata figcaption { margin-top: 12px; color: var(--quieto); font-size: .95rem; }
+@media (max-width: 720px) { .schermata { margin-bottom: 64px; } .schermata img { border-radius: 10px; } }
