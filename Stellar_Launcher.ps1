@@ -641,7 +641,7 @@ $ledBorder.Add_SizeChanged({
 })
 function Set-State($s) {
     $script:state = $s
-    $statusDot.BeginAnimation($OpacityDP, $null); $statusDot.Opacity = 1
+    $statusDot.BeginAnimation($OpacityDP, $null); $statusDot.Opacity = 1; $script:pulse = $false
     $statusSpinRot.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null)
     switch ($s) {
         'ready' {
@@ -956,6 +956,7 @@ function Build-Ticker {
 }
 # Titoli, riga che scorre e bordo si muovono solo quando qualcuno li guarda: Home aperta, finestra davanti, niente gioco in corso
 function Update-Motion {
+    Update-Sparkle
     $run = ($script:cfg.anim -and $script:cfg.titles -and $script:page -eq 'Home' -and $script:state -eq 'ready' -and -not $script:idle -and
             $win.WindowState -ne 'Minimized' -and $win.IsActive -and $launchLayer.Visibility -ne 'Visible')
     if ($heroTitle.Children.Count -eq 0) { Set-HeroTitle $HeroTitles[$script:titleIx] $run }
@@ -1029,6 +1030,36 @@ function Draw-Stars {
         $e.Opacity = 0.2 + 0.5 * $rnd.NextDouble()
         [Windows.Controls.Canvas]::SetLeft($e, $x * $w); [Windows.Controls.Canvas]::SetTop($e, $y * $h * 0.7)
         [void]$heroStars.Children.Add($e)
+    }
+    $script:sparkle = $false; Update-Sparkle
+}
+# Sfondo della finestra: due disegni soli (stelle bianche e colorate), fermi
+function Draw-Space {
+    $w = $spaceStars.ActualWidth; $h = $spaceStars.ActualHeight
+    if ($w -lt 50) { return }
+    $rnd = New-Object System.Random 11
+    $ga = New-Object Windows.Media.GeometryGroup; $gb = New-Object Windows.Media.GeometryGroup
+    for ($k = 0; $k -lt 110; $k++) {
+        $r = 0.4 + 0.9 * [math]::Pow($rnd.NextDouble(), 3)
+        $c = New-Object Windows.Media.EllipseGeometry (New-Object Windows.Point ($rnd.NextDouble() * $w), ($rnd.NextDouble() * $h)), $r, $r
+        if ($rnd.NextDouble() -lt 0.33) { $gb.Children.Add($c) } else { $ga.Children.Add($c) }
+    }
+    $ga.Freeze(); $gb.Freeze(); $starsA.Data = $ga; $starsB.Data = $gb
+}
+$spaceStars.Add_SizeChanged({ $script:spaceDue = Get-Date; After 250 { if (((Get-Date) - $script:spaceDue).TotalMilliseconds -ge 235) { Draw-Space } } })
+# Otto stelle che brillano e il pallino PRONTO che pulsa: solo con la finestra in primo piano, mai a riposo o durante il gioco
+function Update-Sparkle {
+    $on = ($script:cfg.anim -and $script:state -eq 'ready' -and -not $script:idle -and $win.IsActive -and $win.WindowState -ne 'Minimized')
+    if ($on -ne $script:pulse) {
+        $script:pulse = $on
+        if ($on) { Loop-Anim $statusDot $OpacityDP 1 0.45 1500 $true 10 } else { $statusDot.BeginAnimation($OpacityDP, $null); $statusDot.Opacity = 1 }
+    }
+    $st = ($on -and $script:page -eq 'Home' -and $launchLayer.Visibility -ne 'Visible')
+    if ($st -eq $script:sparkle) { return }
+    $script:sparkle = $st; $i = 0
+    foreach ($e in @($heroStars.Children | Sort-Object { -$_.Width } | Select-Object -First 8)) {
+        if ($st) { Loop-Anim $e $OpacityDP 0.9 0.15 (1300 + 370 * $i) $true 8 } else { $e.BeginAnimation($OpacityDP, $null) }
+        $i++
     }
 }
 # Le stelle si ridisegnano solo quando cambia la misura del riquadro
@@ -1127,6 +1158,13 @@ function Start-GpuLoop {
         'fine'
     } @(, $script:HW) $null
 }
+# Cerchio dell'uso: 0 = vuoto, 100 = pieno. Si muove solo quando il numero cambia davvero.
+function Set-Ring($ring, $pct) {
+    $to = 42.41 * (1 - [math]::Min(100.0, [math]::Max(0.0, [double]$pct)) / 100)
+    if ([math]::Abs([double]$ring.StrokeDashOffset - $to) -lt 0.2) { return }
+    $dp = [Windows.Shapes.Shape]::StrokeDashOffsetProperty
+    if ($script:cfg.anim -and $win.IsActive -and -not $script:idle) { Anim $ring $dp $to 450 $null 0 15 } else { $ring.BeginAnimation($dp, $null); $ring.StrokeDashOffset = $to }
+}
 function Draw-Spark($cv, $line, $fill, $hist, $max) {
     $w = $cv.ActualWidth; $h = $cv.ActualHeight
     if ($w -lt 10 -or $h -lt 10 -or $hist.Count -lt 2) { return }
@@ -1173,7 +1211,7 @@ function Update-Stats {
         $lblCpuTemp.Text = $(if ($null -ne $t) { "{0:N0} °C" -f $t } else { 'temp. N/D' })
         $lblCpuTemp.ToolTip = $(if ($null -ne $t) { 'Sensore termico ACPI di Windows: può differire dalla temperatura dei core.' } else { 'Questo PC non espone la temperatura del processore a Windows.' })
         $script:lastCpuTemp = $t
-        if ($homeVis) { Draw-Spark $cvCpu $polyCpu $polyCpuFill $script:cpuHist 100 }
+        if ($homeVis) { Set-Ring $ringCpu $cpu; Draw-Spark $cvCpu $polyCpu $polyCpuFill $script:cpuHist 100 }
     }
     # RAM
     if ($ci) {
@@ -1184,7 +1222,7 @@ function Update-Stats {
             Push-Hist $script:ramHist $pct 40
             $lblRam.Text = ("{0:N0}%" -f $pct)
             $lblRamSub.Text = ("{0:N1} di {1:N1} GB usati" -f (($tot - $av) / 1GB), ($tot / 1GB))
-            if ($homeVis) { Draw-Spark $cvRam $polyRam $polyRamFill $script:ramHist 100 }
+            if ($homeVis) { Set-Ring $ringRam $pct; Draw-Spark $cvRam $polyRam $polyRamFill $script:ramHist 100 }
             if ($script:page -eq 'Tools') {
                 $lblMemPct.Text = ("{0:N0}% usata" -f $pct)
                 $memBar.Width = [math]::Max(0, ($memBar.Parent.ActualWidth) * $pct / 100.0)
@@ -1198,7 +1236,7 @@ function Update-Stats {
     if ($g -and $null -ne $g.Util) {
         Push-Hist $script:gpuHist $g.Util 40
         $lblGpu.Text = ("{0:N0}%" -f $g.Util)
-        $lblGpuHead.Text = $(if ($g.Src -eq 'nvidia-smi') { 'GPU (NVIDIA)' } else { 'GPU' })
+        $lblGpuHead.ToolTip = $(if ($g.Src -eq 'nvidia-smi') { 'GPU (NVIDIA)' } else { 'GPU' })
         $lblGpuTemp.Text = $(if ($null -ne $g.Temp) { "{0:N0} °C" -f $g.Temp } else { 'temp. N/D' })
         $vr = ''
         if ($null -ne $g.Used -and $null -ne $g.Total -and $g.Total -gt 0) { $vr = ("VRAM {0:N1} di {1:N1} GB" -f ($g.Used / 1024), ($g.Total / 1024)) }
@@ -1208,7 +1246,7 @@ function Update-Stats {
             $vr = $(if ($totV) { "VRAM {0:N1} di {1:N1} GB" -f ($g.Used / 1024), ($totV / 1GB) } else { "VRAM {0:N1} GB in uso" -f ($g.Used / 1024) })
         }
         $lblGpuSub.Text = $vr
-        if ($homeVis) { Draw-Spark $cvGpu $polyGpu $polyGpuFill $script:gpuHist 100 }
+        if ($homeVis) { Set-Ring $ringGpu $g.Util; Draw-Spark $cvGpu $polyGpu $polyGpuFill $script:gpuHist 100 }
     } elseif ($script:gpuChecks -gt 3) {
         $lblGpu.Text = 'N/D'; $lblGpuSub.Text = 'utilizzo non leggibile su questo PC'; $lblGpuTemp.Text = ''
     }
@@ -1332,6 +1370,7 @@ function Render-Library {
     foreach ($fb in @($fAll, $fTodo, $fFav, $fRecent) + @($chips | ForEach-Object { $_[0] })) { Set-Chip $fb ($fb.Tag -eq $f) }
     foreach ($sb in @($sName, $sHours, $sRecent)) { Set-Chip $sb ($sb.Tag -eq $script:cfg.sort) }
     foreach ($vb in @($vGrid, $vList)) { Set-Chip $vb ($vb.Tag -eq $script:cfg.view) }
+    $coverSize.Visibility = $(if ($script:cfg.view -eq 'list') { 'Collapsed' } else { 'Visible' })
     $lblSearchHint.Visibility = $(if ($txtSearch.Text) { 'Collapsed' } else { 'Visible' })
 }
 $script:libQueue = New-Object System.Collections.Queue
@@ -1424,11 +1463,12 @@ function Set-Chip($b, $on) {
         $i++
     }
 }
-# Larghezza delle copertine: almeno 160, poi quanto basta per riempire la riga senza spazio vuoto a destra (18 = bordi e distanza tra le schede)
+# Larghezza delle copertine: almeno quella scelta con il cursore, poi quanto basta per riempire la riga senza spazio vuoto a destra (18 = bordi e distanza tra le schede)
 function Get-CardWidth {
     $av = $svLib.ActualWidth - 24   # margine a sinistra e barra di scorrimento, contata sempre: così le schede non saltano quando compare
-    if ($av -lt 178) { return 160 }
-    return [int]([math]::Floor($av / [math]::Floor($av / 178)) - 18)
+    $min = [int]$script:cfg.coverSize
+    if ($av -lt $min + 18) { return $min }
+    return [int]([math]::Floor($av / [math]::Floor($av / ($min + 18))) - 18)
 }
 function Fit-Cards {
     if ($script:cfg.view -eq 'list') { return }
@@ -1452,7 +1492,7 @@ function New-GameCard($g, $info) {
         [void]$cg.Children.Add($st)
     }
     $inst = Is-Installed $g
-    if (-not $inst) {
+    if (-not $inst -and $script:cfg.filter -ne 'todo') {   # nel filtro Da installare lo sono tutti: l'etichetta copriva solo i titoli
         $tag = New-Object Windows.Controls.Border
         $tag.CornerRadius = 6; $tag.Padding = '7,2'; $tag.HorizontalAlignment = 'Left'; $tag.VerticalAlignment = 'Top'; $tag.Margin = '8'
         $tag.Background = Brush '#D909060F'; $tag.Child = (New-Text 'da installare' 10 '#E9DDFF' 'SemiBold')
@@ -3313,7 +3353,7 @@ $win.Add_StateChanged({
     $max = ($win.WindowState -eq 'Maximized')
     $rootGrid.Margin = $(if ($max) { '0' } else { '12' })
     $r = $(if ($max) { 0 } else { 22 })
-    $frame.CornerRadius = $r; $glow.CornerRadius = $r; $ledBorder.CornerRadius = $r
+    $frame.CornerRadius = $r; $nebula.CornerRadius = $r; $glow.CornerRadius = $r; $ledBorder.CornerRadius = $r
     $sidebar.CornerRadius = New-Object Windows.CornerRadius $r, 0, 0, $r
     $btnMax.Content = $(if ($max) { Ico 0xE923 } else { Ico 0xE922 })
     $btnMax.ToolTip = $(if ($max) { 'Ripristina' } else { 'Ingrandisci' })
@@ -3862,6 +3902,12 @@ $txtSearch.Add_TextChanged({ $lblSearchHint.Visibility = $(if ($txtSearch.Text) 
 foreach ($b in @($sName, $sHours, $sRecent)) { $b.Add_Click({ param($s, $e) $script:cfg.sort = $s.Tag; Save-Soon; Render-Library }) }
 foreach ($b in @($vGrid, $vList)) { $b.Add_Click({ param($s, $e) $script:cfg.view = $s.Tag; Save-Soon; $script:libEnter = $true; Render-Library }) }
 foreach ($b in @($fAll, $fTodo, $fFav, $fRecent, $fSteam, $fEpic, $fGog, $fXbox, $fEa, $fUbi, $fManual)) { $b.Add_Click({ param($s, $e) $script:cfg.filter = $s.Tag; Save-Soon; $script:libEnter = $true; $svLib.ScrollToTop(); Render-Library }) }
+$sldCover.Value = [double]$script:cfg.coverSize
+$sldCover.Add_ValueChanged({ param($s, $e)
+    $script:cfg.coverSize = [int]$s.Value; Fit-Cards; $script:coverDue = Get-Date
+    # a movimento finito ricarico le immagini alla misura giusta, altrimenti ingrandite sarebbero sfocate
+    After 400 { if ($script:coverDue -and ((Get-Date) - $script:coverDue).TotalMilliseconds -ge 380) { $script:coverDue = $null; Save-Soon; Render-Library } }
+})
 $svLib.Add_SizeChanged({ param($s, $e) if ($e.WidthChanged) { Fit-Cards } })
 $svLib.Add_ScrollChanged({ if ($script:libQueue.Count -and $svLib.VerticalOffset + $svLib.ViewportHeight -gt $svLib.ExtentHeight - 700) { Add-LibMore 18 } })
 $btnScan.Add_Click({ Start-Scan $true })

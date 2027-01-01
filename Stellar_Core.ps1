@@ -270,7 +270,7 @@ function New-DefaultConfig {
         )
         gameProfiles = @{}
         selectedId   = $BuiltIn.Id
-        sort = 'name'; view = 'grid'; filter = 'all'
+        sort = 'name'; view = 'grid'; filter = 'all'; coverSize = 160
         favs         = @()
         updateUrl    = $DefaultUpdateUrl; autoUpdate = $true
         perfPlan     = ''
@@ -330,6 +330,7 @@ function Load-Config {
     }
     if (-not ([string]$cfg.updateUrl).Trim()) { $cfg.updateUrl = $DefaultUpdateUrl }
     if (-not $Themes.ContainsKey([string]$cfg.theme)) { $cfg.theme = 'viola' }
+    $cs = 160; if (-not [int]::TryParse([string]$cfg.coverSize, [ref]$cs)) { $cs = 160 }; $cfg.coverSize = [math]::Min(260, [math]::Max(130, $cs))
     $cfg.favs = @(@($cfg.favs) | Where-Object { $_ })
     $cfg.programs = @(@($cfg.programs) | Where-Object { $_ -and $_.name })
     $cfg.extraDirs = @(@($cfg.extraDirs) | Where-Object { $_ })

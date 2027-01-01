@@ -527,6 +527,26 @@ $StellarXaml = @'
         </Setter.Value>
       </Setter>
     </Style>
+    <Style x:Key="SlideSide" TargetType="RepeatButton">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Grid Background="#01000000"><Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}"/></Grid></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Slide" TargetType="Slider">
+      <Setter Property="Height" Value="22"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="IsMoveToPointEnabled" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Track x:Name="PART_Track">
+              <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource SlideSide}" Background="#7A00FF" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
+              <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource SlideSide}" Background="#2A173F" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
+              <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="14" Height="14" Fill="#FFFFFF" Stroke="#7A00FF" StrokeThickness="3"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="Input" TargetType="TextBox">
       <Setter Property="Background" Value="#0C0A14"/>
       <Setter Property="Foreground" Value="#FFFFFF"/>
@@ -585,7 +605,20 @@ $StellarXaml = @'
         <Border.Effect><DropShadowEffect Color="#7A00FF" BlurRadius="26" ShadowDepth="0" Opacity="@GLOW@"/></Border.Effect>
       </Border>
     </Grid>
-    <Border x:Name="frame" CornerRadius="22" Background="#080611">
+    <Border x:Name="frame" CornerRadius="22" Background="#080611"/>
+    <!-- sfondo spaziale: fermo, quindi non costa niente dopo il primo disegno -->
+    <Border x:Name="nebula" CornerRadius="22" IsHitTestVisible="False">
+      <Border.Background>
+        <RadialGradientBrush Center="0.86,0.62" GradientOrigin="0.86,0.62" RadiusX="0.55" RadiusY="0.6">
+          <GradientStop Color="#3D7A00FF" Offset="0"/><GradientStop Color="#1A7A00FF" Offset="0.45"/><GradientStop Color="#007A00FF" Offset="1"/>
+        </RadialGradientBrush>
+      </Border.Background>
+    </Border>
+    <Canvas x:Name="spaceStars" IsHitTestVisible="False" ClipToBounds="True">
+      <Path x:Name="starsA" Fill="#FFFFFF" Opacity="0.45"/>
+      <Path x:Name="starsB" Fill="#B66AFF" Opacity="0.65"/>
+    </Canvas>
+    <Border CornerRadius="22">
       <Grid x:Name="shell">
         <Grid.ColumnDefinitions>
           <ColumnDefinition x:Name="colSide" Width="232"/>
@@ -881,40 +914,66 @@ $StellarXaml = @'
               <UniformGrid x:Name="perfGrid" Grid.Row="2" Columns="4" Margin="0,16,0,0">
                 <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,14">
                   <StackPanel>
-                    <Grid>
-                      <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE950;" Style="{StaticResource IconText}" Margin="0,0,8,0"/><TextBlock Text="CPU" Style="{StaticResource CardHead}"/></StackPanel>
-                      <TextBlock x:Name="lblCpuTemp" Text="" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <Grid Height="62">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <!-- cerchio: il tratto colorato si accorcia e si allunga con l'uso (42,41 = circonferenza divisa per lo spessore) -->
+                      <Grid Width="58" Height="58" Margin="0,0,14,0" VerticalAlignment="Center">
+                        <Ellipse Stroke="#1D1828" StrokeThickness="4"/>
+                        <Ellipse x:Name="ringCpu" Stroke="#B66AFF" StrokeThickness="4" StrokeDashArray="42.41 42.41" StrokeDashOffset="42.41" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform></Ellipse>
+                        <TextBlock Text="CPU" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Grid>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="lblCpu" Text="--" Style="{StaticResource Big}" FontSize="28"/>
+                        <TextBlock x:Name="lblCpuSub" Text="" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                      </StackPanel>
+                      <TextBlock x:Name="lblCpuTemp" Grid.Column="1" Text="" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,0,0"/>
                     </Grid>
-                    <TextBlock x:Name="lblCpu" Text="--" Style="{StaticResource Big}" Margin="0,8,0,0"/>
-                    <TextBlock x:Name="lblCpuSub" Text="" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                    <Canvas x:Name="cvCpu" Height="44" Margin="0,8,0,0" ClipToBounds="True">
-                      <Polygon x:Name="polyCpuFill" Fill="#337A00FF"/>
+                    <Canvas x:Name="cvCpu" Height="44" Margin="0,10,0,0" ClipToBounds="True">
+                      <Polygon x:Name="polyCpuFill"><Polygon.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#66B66AFF" Offset="0"/><GradientStop Color="#08B66AFF" Offset="1"/></LinearGradientBrush></Polygon.Fill></Polygon>
                       <Polyline x:Name="polyCpu" Stroke="#B66AFF" StrokeThickness="1.8" StrokeLineJoin="Round"/>
                     </Canvas>
                   </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,14">
                   <StackPanel>
-                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE964;" Style="{StaticResource IconText}" Margin="0,0,8,0"/><TextBlock Text="RAM" Style="{StaticResource CardHead}"/></StackPanel>
-                    <TextBlock x:Name="lblRam" Text="--" Style="{StaticResource Big}" Margin="0,8,0,0"/>
-                    <TextBlock x:Name="lblRamSub" Text="" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                    <Canvas x:Name="cvRam" Height="44" Margin="0,8,0,0" ClipToBounds="True">
-                      <Polygon x:Name="polyRamFill" Fill="#337A00FF"/>
-                      <Polyline x:Name="polyRam" Stroke="#B66AFF" StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                    <Grid Height="62">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <!-- cerchio: il tratto colorato si accorcia e si allunga con l'uso (42,41 = circonferenza divisa per lo spessore) -->
+                      <Grid Width="58" Height="58" Margin="0,0,14,0" VerticalAlignment="Center">
+                        <Ellipse Stroke="#1D1828" StrokeThickness="4"/>
+                        <Ellipse x:Name="ringRam" Stroke="#5B8CFF" StrokeThickness="4" StrokeDashArray="42.41 42.41" StrokeDashOffset="42.41" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform></Ellipse>
+                        <TextBlock Text="RAM" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Grid>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="lblRam" Text="--" Style="{StaticResource Big}" FontSize="28"/>
+                        <TextBlock x:Name="lblRamSub" Text="" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                      </StackPanel>
+                    </Grid>
+                    <Canvas x:Name="cvRam" Height="44" Margin="0,10,0,0" ClipToBounds="True">
+                      <Polygon x:Name="polyRamFill"><Polygon.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#665B8CFF" Offset="0"/><GradientStop Color="#085B8CFF" Offset="1"/></LinearGradientBrush></Polygon.Fill></Polygon>
+                      <Polyline x:Name="polyRam" Stroke="#5B8CFF" StrokeThickness="1.8" StrokeLineJoin="Round"/>
                     </Canvas>
                   </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Margin="0,0,12,0" Padding="16,14">
                   <StackPanel>
-                    <Grid>
-                      <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7F4;" Style="{StaticResource IconText}" Margin="0,0,8,0"/><TextBlock x:Name="lblGpuHead" Text="GPU" Style="{StaticResource CardHead}"/></StackPanel>
-                      <TextBlock x:Name="lblGpuTemp" Text="" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <Grid Height="62">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <!-- cerchio: il tratto colorato si accorcia e si allunga con l'uso (42,41 = circonferenza divisa per lo spessore) -->
+                      <Grid Width="58" Height="58" Margin="0,0,14,0" VerticalAlignment="Center">
+                        <Ellipse Stroke="#1D1828" StrokeThickness="4"/>
+                        <Ellipse x:Name="ringGpu" Stroke="#00D26A" StrokeThickness="4" StrokeDashArray="42.41 42.41" StrokeDashOffset="42.41" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform></Ellipse>
+                        <TextBlock x:Name="lblGpuHead" Text="GPU" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Grid>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="lblGpu" Text="--" Style="{StaticResource Big}" FontSize="28"/>
+                        <TextBlock x:Name="lblGpuSub" Text="" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                      </StackPanel>
+                      <TextBlock x:Name="lblGpuTemp" Grid.Column="1" Text="" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,0,0"/>
                     </Grid>
-                    <TextBlock x:Name="lblGpu" Text="--" Style="{StaticResource Big}" Margin="0,8,0,0"/>
-                    <TextBlock x:Name="lblGpuSub" Text="" Style="{StaticResource Small}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                    <Canvas x:Name="cvGpu" Height="44" Margin="0,8,0,0" ClipToBounds="True">
-                      <Polygon x:Name="polyGpuFill" Fill="#337A00FF"/>
-                      <Polyline x:Name="polyGpu" Stroke="#B66AFF" StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                    <Canvas x:Name="cvGpu" Height="44" Margin="0,10,0,0" ClipToBounds="True">
+                      <Polygon x:Name="polyGpuFill"><Polygon.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#6600D26A" Offset="0"/><GradientStop Color="#0800D26A" Offset="1"/></LinearGradientBrush></Polygon.Fill></Polygon>
+                      <Polyline x:Name="polyGpu" Stroke="#00D26A" StrokeThickness="1.8" StrokeLineJoin="Round"/>
                     </Canvas>
                   </StackPanel>
                 </Border>
@@ -1017,7 +1076,14 @@ $StellarXaml = @'
                 <Button x:Name="fUbi" Tag="Ubisoft" Style="{StaticResource Chip}" Content="Ubisoft"/>
                 <Button x:Name="fManual" Tag="Manuale" Style="{StaticResource Chip}" Content="Aggiunti a mano"/>
               </WrapPanel>
-              <TextBlock x:Name="lblLibInfo" Grid.Column="1" Text="" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,14,8" MaxWidth="260" TextWrapping="Wrap" TextAlignment="Right"/>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,14,8">
+                <TextBlock x:Name="lblLibInfo" Text="" Style="{StaticResource Small}" VerticalAlignment="Center" MaxWidth="260" TextWrapping="Wrap" TextAlignment="Right"/>
+                <StackPanel x:Name="coverSize" Orientation="Horizontal" Margin="18,0,0,0" ToolTip="Grandezza delle copertine">
+                  <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource Ico}" FontSize="11" Foreground="#AFA3C7" VerticalAlignment="Center"/>
+                  <Slider x:Name="sldCover" Style="{StaticResource Slide}" Minimum="130" Maximum="260" SmallChange="10" LargeChange="30" Value="160" Width="110" Margin="8,0" VerticalAlignment="Center" AutomationProperties.Name="Grandezza delle copertine"/>
+                  <TextBlock Text="&#xE8B9;" FontFamily="{StaticResource Ico}" FontSize="17" Foreground="#AFA3C7" VerticalAlignment="Center"/>
+                </StackPanel>
+              </StackPanel>
             </Grid>
             <!-- avanzamento vero della ricerca: un passo per ogni negozio -->
             <Grid x:Name="scanLine" Grid.Row="1" Height="3" VerticalAlignment="Bottom" Margin="0,0,14,2" Visibility="Collapsed">
