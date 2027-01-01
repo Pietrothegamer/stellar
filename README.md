@@ -89,6 +89,18 @@ Lo stesso file contiene le novità (`news`) mostrate nella pagina Discord. Le mo
 | `Avvia_Stellar.vbs` | avvio senza finestra nera |
 | `Installa_Stellar.vbs` | installazione e icone |
 
+## Licenza
+
+Copyright (C) 2026-2027 Pietrothegamer
+
+Stellar Launcher è software libero: puoi usarlo, studiarlo, modificarlo e distribuirlo secondo la [GNU General Public License versione 3](LICENSE). Se distribuisci una versione modificata devi renderne disponibile il codice con la stessa licenza. Il programma è fornito senza alcuna garanzia.
+
+Nomi, marchi e copertine dei giochi e dei negozi appartengono ai rispettivi proprietari e non fanno parte di questa licenza.
+
+## Code signing policy
+
+I file di Stellar **non sono ancora firmati**. Chi approva le versioni, come vengono create e cosa comunica il programma: [Code signing policy](https://stellarlauncherapp.github.io/firma.html).
+
 ## Dove sono i dati
 
 `%APPDATA%\StellarLauncher\`: `settings.json` (impostazioni, preferiti, programmi), `stats.json` (ore e ultime partite), `sessions.json` (cronologia delle sessioni), `library.json` (giochi), `steam_names.json` (nomi Steam), `hwinfo.json` (componenti del PC), `state.json` (solo durante il gioco, serve al ripristino dopo uno spegnimento improvviso), `stellar.log` (registro dettagliato), `recupero\` (copie giornaliere, le ultime 5). Ogni file viene salvato in modo sicuro con una copia `.bak`. Aggiornamenti e reinstallazione non toccano i dati.
