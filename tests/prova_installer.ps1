@@ -43,6 +43,8 @@ if ($Vera) {
     Check 'installazione vera: file, icone e voce in App installate' ((Run @('/silenzioso')) -eq 0 -and (Same $d) -and (Test-Path $ic[0]) -and (Test-Path $ic[1]) -and (Get-ItemProperty $k).DisplayName -eq 'Stellar Launcher')
     $l = (New-Object -ComObject WScript.Shell).CreateShortcut($ic[0])
     Check 'icona collegata al programma' ($l.TargetPath -like '*wscript.exe' -and $l.Arguments -eq "`"$d\Avvia_Stellar.vbs`"")
+    $si = (New-Object -ComObject Shell.Application).Namespace((Split-Path $ic[1])).ParseName('Stellar Launcher.lnk')
+    Check 'icona con identita Stellar' ($si.ExtendedProperty('System.AppUserModel.ID') -eq 'Pietrothegamer.StellarLauncher')
     $mx = New-Object Threading.Mutex($true, 'Local\StellarLauncher3')
     Check 'con Stellar aperto si ferma' ((Run @('/silenzioso')) -eq 2)
     $mx.ReleaseMutex(); $mx.Dispose()
