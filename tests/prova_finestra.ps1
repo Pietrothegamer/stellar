@@ -143,6 +143,9 @@ T-Add 2 { T-Shot '14_vuota'; $script:tBtn = @($wpGames.Children[0].Children | Wh
     T-Click $script:tBtn }
 T-Add 1 { $zzc = @($wpGames.Children | Where-Object { $_ -is [Windows.Controls.Button] }); $zzn = @($zzc | Where-Object { [math]::Abs($_.TranslatePoint((New-Object Windows.Point 0, 0), $wpGames).Y - $zzc[0].TranslatePoint((New-Object Windows.Point 0, 0), $wpGames).Y) -lt 2 }).Count; $zzl = $zzn * ($zzc[0].ActualWidth + $zzc[0].Margin.Left + $zzc[0].Margin.Right); $zzv = $svLib.ActualWidth - 24 - $zzl
     T-Check "copertine: riga piena, $zzn per riga, avanzano $([int]$zzv)" ($zzv -ge 0 -and $zzv -le $zzn); $zzg = $zzc[0].Content.Children[0]; T-Check 'copertine in proporzione 2 a 3' ([math]::Abs($zzg.Height / $zzg.Width - 1.5) -lt 0.01) }
+T-Add 1 { T-Click $btnSteamLink }
+T-Add 2 { T-Check "Collega negozi: 6 righe ($($script:storeRows.Count))" ($dlgLayer.Visibility -eq 'Visible' -and $dlgBody.Children.Count -eq 6 -and @(@('Steam', 'Epic', 'GOG', 'Xbox', 'EA', 'Ubisoft') | Where-Object { -not $script:storeRows.ContainsKey($_) -or -not $script:storeRows[$_].Button.Content }).Count -eq 0)
+    T-Check 'Collega negozi: la finestra non ha bisogno di scorrere' ($dlgCard.ActualHeight -lt 620); T-Shot '14_negozi'; Close-Dialog }
 T-Add 1 { $script:zzw = $wpGames.Children[0].Content.Width; $sldCover.Value = 240 }
 T-Add 2 { $zza = $wpGames.Children[0].Content.Width; T-Check "cursore delle copertine: da $($script:zzw) a $zza" ($zza -ge 240 -and $zza -gt $script:zzw -and $script:cfg.coverSize -eq 240); T-Shot '14_copertine_grandi'; $sldCover.Value = 160 }
 T-Add 1 { $zzk = $script:cfg.anim; $script:cfg.anim = $false; Set-Ring $ringGpu 100; $zz1 = $ringGpu.StrokeDashOffset; Set-Ring $ringGpu 0; $zz0 = $ringGpu.StrokeDashOffset; $script:cfg.anim = $zzk; T-Check "cerchio pieno e vuoto ($zz1, $zz0)" ([math]::Abs($zz1) -lt 0.1 -and [math]::Abs($zz0 - 42.41) -lt 0.1); T-Check 'stelle dello sfondo disegnate' ($starsA.Data -and $starsB.Data) }

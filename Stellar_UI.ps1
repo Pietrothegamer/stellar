@@ -1058,7 +1058,7 @@ $StellarXaml = @'
                 <Button x:Name="vList" Tag="list" Style="{StaticResource Chip}" ToolTip="Elenco" Padding="9,0" Margin="0,0,14,0"><TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Ico}"/></Button>
                 <Button x:Name="btnScan" Style="{StaticResource Chip}" ToolTip="Cerca di nuovo i giochi installati" Padding="9,0" Margin="0,0,6,0"><TextBlock Text="&#xE72C;" FontFamily="{StaticResource Ico}" x:Name="icoScan" RenderTransformOrigin="0.5,0.5" VerticalAlignment="Center"/></Button>
                 <Button x:Name="btnAddGame" Style="{StaticResource Chip}" ToolTip="Aggiungi un gioco scegliendo il file .exe" Padding="12,0" Margin="0,0,6,0"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="{StaticResource Ico}" Margin="0,0,6,0" VerticalAlignment="Center"/><TextBlock Text="Aggiungi" VerticalAlignment="Center"/></StackPanel></Button>
-                <Button x:Name="btnSteamLink" Style="{StaticResource Chip}" Content="Collega Steam" ToolTip="Legge ore, copertine e giochi del tuo account Steam" Padding="12,0" Margin="0,0,8,0"/>
+                <Button x:Name="btnSteamLink" Style="{StaticResource Chip}" Content="Collega negozi" ToolTip="Steam, Epic, GOG, Xbox, EA e Ubisoft: stato e collegamento" Padding="12,0" Margin="0,0,8,0"/>
               </StackPanel>
             </Grid>
             <Grid Grid.Row="1" Margin="0,0,0,8">

@@ -153,6 +153,11 @@ function Invoke-RestMethod { throw 'rete' }
 Check 'senza rete non segna niente come fatto' ((Get-SteamPortraits @('11') $pd).Offline)
 Remove-Item function:Invoke-RestMethod, function:Invoke-WebRequest
 
+'Programmi dei negozi'
+$sa6 = @(Get-StoreApps)
+Check 'sei negozi, ognuno con sito ufficiale sicuro' ($sa6.Count -eq 6 -and @($sa6 | Where-Object { $_.Url -notlike 'https://*' }).Count -eq 0)
+Check 'negozio presente solo se si può aprire davvero' (@($sa6 | Where-Object { $_.Installed -and -not $_.Uri -and -not (Test-Path -LiteralPath $_.Exe) }).Count -eq 0)
+
 'Solo giochi installati'
 $sa = Join-Path $sr 'steamapps'
 function New-SteamApp($id, $name, $flags, $build, $files) {

@@ -398,6 +398,34 @@ function Get-SteamRoot {
     if (-not $root) { return $null }
     return ($root -replace '/', '\')
 }
+# Programmi dei negozi su questo PC. Exe = programma da aprire, Uri = collegamento se il programma non ha un file avviabile.
+function Get-StoreApps {
+    $defs = @(
+        @{ Name = 'Epic';    Full = 'Epic Games'; Scheme = @('com.epicgames.launcher'); Url = 'https://store.epicgames.com/download' },
+        @{ Name = 'GOG';     Full = 'GOG Galaxy'; Scheme = @('goggalaxy');              Url = 'https://www.gog.com/galaxy' },
+        @{ Name = 'Xbox';    Full = 'Xbox';       Scheme = @();                         Url = 'https://www.xbox.com/apps/xbox-app-for-pc' },
+        @{ Name = 'EA';      Full = 'EA app';     Scheme = @('link2ea', 'origin2');     Url = 'https://www.ea.com/ea-app' },
+        @{ Name = 'Ubisoft'; Full = 'Ubisoft Connect'; Scheme = @('uplay');             Url = 'https://www.ubisoft.com/ubisoft-connect' })
+    $sr = Get-SteamRoot; $se = $(if ($sr) { Join-Path $sr 'steam.exe' } else { '' })
+    $out = @(@{ Name = 'Steam'; Full = 'Steam'; Installed = [bool]($se -and (Test-Path -LiteralPath $se)); Exe = $se; Uri = ''; Url = 'https://store.steampowered.com/about/' })
+    foreach ($d in $defs) {
+        $r = @{ Name = $d.Name; Full = $d.Full; Installed = $false; Exe = ''; Uri = ''; Url = $d.Url }
+        if ($d.Name -eq 'Xbox') {
+            $k = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages'
+            if (@(Get-ChildItem $k -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like 'Microsoft.GamingApp_*' }).Count) { $r.Installed = $true; $r.Uri = 'msgamingapp:' }
+        }
+        foreach ($s in $d.Scheme) {
+            # dopo una disinstallazione la voce nel registro può restare: conta solo se il programma esiste ancora
+            $cmd = [string](Get-ItemProperty -LiteralPath "Registry::HKEY_CLASSES_ROOT\$s\shell\open\command" -ErrorAction SilentlyContinue).'(default)'
+            if ($cmd -match '^\s*"([^"]+\.exe)"' -or $cmd -match '^\s*(.+?\.exe)') {
+                $exe = [Environment]::ExpandEnvironmentVariables($Matches[1])
+                if (Test-Path -LiteralPath $exe -PathType Leaf) { $r.Installed = $true; $r.Exe = $exe; break }
+            }
+        }
+        $out += $r
+    }
+    return $out
+}
 # Account con cui Steam e' aperto su questo PC (letto da loginusers.vdf: nessuna password)
 function Get-SteamUser {
     $root = Get-SteamRoot

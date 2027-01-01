@@ -1848,7 +1848,7 @@ function Save-Cover($g, $file) {
 function Connect-Steam {
     if (-not (Get-SteamRoot)) { Toast 'Steam non è installato' 'Apro la pagina per scaricarlo.' 'warn'; Start-Process 'https://store.steampowered.com/about/'; return }
     $u = Get-SteamUser
-    if (-not $u) { Toast 'Accedi a Steam' 'Entra nel tuo account nella finestra di Steam, poi premi di nuovo Collega Steam.' 'info'; Open-Uri 'steam://open/main' 'Steam'; return }
+    if (-not $u) { Toast 'Accedi a Steam' 'Entra nel tuo account nella finestra di Steam, poi torna in Collega negozi e premi il pulsante di Steam.' 'info'; Open-Uri 'steam://open/main' 'Steam'; return }
     $script:cfg.steamLinked = $true
     $script:cfg.steamName = $(if ($u.Name) { $u.Name } else { $u.Id })
     Save-Config; Update-Online
@@ -1856,6 +1856,45 @@ function Connect-Steam {
     $script:ownedTell = $true
     Load-SteamData
     Toast 'Steam collegato' ("Account {0}: leggo ore, copertine e giochi, anche quelli da installare. Può volerci qualche minuto." -f $script:cfg.steamName) 'ok' 'ok'
+}
+# Finestra "Collega negozi": dice cosa c'è sul PC e cosa legge Stellar, senza promettere collegamenti che non esistono
+function Show-Stores {
+    Show-Dialog 'Collega negozi' "I giochi installati compaiono da soli, da qualsiasi negozio. Con Steam puoi vedere anche le ore e i giochi da installare." 'Cerca di nuovo i giochi' { Start-Scan $true } $null 'Chiudi'
+    $script:storeRows = @{}
+    foreach ($a in (Get-StoreApps)) {
+        $n = @($script:Library | Where-Object { $_.Source -eq $a.Name }).Count
+        $linked = ($a.Name -eq 'Steam' -and $a.Installed -and $script:cfg.steamLinked)
+        $found = $(if ($n -eq 1) { '1 gioco installato' } else { "$n giochi installati" })
+        $sub = $(if (-not $a.Installed) { if ($n) { "Programma non trovato, $found" } else { 'Non presente su questo PC' } }
+                 elseif ($linked) { "Collegato, $found, $(@($script:Owned).Count) da installare" }
+                 elseif ($a.Name -eq 'Steam') { "Da collegare, $found" }
+                 else { "Presente, $found" })
+        $box = New-Object Windows.Controls.Border
+        $box.CornerRadius = 12; $box.Background = Brush '#12101B'; $box.BorderBrush = Brush '#1F1A2C'; $box.BorderThickness = 1; $box.Padding = '14,9'; $box.Margin = '0,0,0,8'
+        $gr = New-Object Windows.Controls.Grid; Add-Cols $gr @('22', '*', 'Auto')
+        $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 9; $dot.Height = 9; $dot.HorizontalAlignment = 'Left'; $dot.VerticalAlignment = 'Center'
+        $dot.Fill = Brush $(if (-not $a.Installed) { '#4A4260' } elseif ($a.Name -eq 'Steam' -and -not $linked) { '#FFB547' } else { '#00D26A' })
+        [void]$gr.Children.Add($dot)
+        $sp = New-Object Windows.Controls.StackPanel; $sp.VerticalAlignment = 'Center'
+        [void]$sp.Children.Add((New-Text $a.Full 14 '#FFFFFF' 'SemiBold'))
+        $ts = New-Text $sub 12 '#AFA3C7'; $ts.TextWrapping = 'Wrap'; [void]$sp.Children.Add($ts)
+        [void]$gr.Children.Add((Set-Col $sp 1))
+        $b = New-Object Windows.Controls.Button; $b.Tag = $a; $b.Margin = '10,0,0,0'; $b.MinWidth = 92; $b.VerticalAlignment = 'Center'
+        $b.Style = $win.Resources[$(if ($a.Name -eq 'Steam' -and $a.Installed -and -not $linked) { 'BtnSmallAcc' } else { 'BtnSmall' })]
+        $b.Margin = '10,0,0,0'
+        $b.Content = $(if (-not $a.Installed) { 'Scarica' } elseif ($linked) { 'Aggiorna' } elseif ($a.Name -eq 'Steam') { 'Collega' } else { 'Apri' })
+        $b.ToolTip = $(if (-not $a.Installed) { "Apre il sito ufficiale di $($a.Full)" } elseif ($a.Name -eq 'Steam') { 'Legge ore, copertine e giochi del tuo account Steam' } else { "Apre $($a.Full)" })
+        $b.Add_Click({ param($s, $e) Open-Store $s.Tag })
+        [void]$gr.Children.Add((Set-Col $b 2))
+        $box.Child = $gr; [void]$dlgBody.Children.Add($box)
+        $script:storeRows[$a.Name] = @{ Text = $sub; Button = $b }
+    }
+}
+function Open-Store($a) {
+    Close-Dialog
+    if ($a.Installed -and $a.Name -eq 'Steam') { Connect-Steam; return }
+    try { Start-Process $(if (-not $a.Installed) { $a.Url } elseif ($a.Exe) { $a.Exe } else { $a.Uri }) }
+    catch { Toast "Impossibile aprire $($a.Full)" '' 'err'; Write-Log "Negozio $($a.Name) non aperto: $_" 'warn' }
 }
 function Load-SteamData {
     Start-Bg 'steamlocal' { @{ Apps = (Read-SteamLocal); Art = (Get-SteamArtIndex) } } @() {
@@ -1887,7 +1926,7 @@ function Sync-Owned {
             $script:ownedTell = $false
             $n = @($script:Owned).Count
             if ($n) { Toast 'Giochi Steam pronti' $(if ($n -eq 1) { 'Un gioco del tuo account è da installare.' } else { "$n giochi del tuo account sono da installare." }) 'ok' 'ok' }
-            elseif (@($script:lib.scanned | Where-Object { $_.Source -eq 'Steam' }).Count -eq 0) { Toast 'Nessun gioco Steam trovato' 'Apri la Libreria dentro Steam, scorri tutti i giochi, poi premi di nuovo Collega Steam.' 'warn' }
+            elseif (@($script:lib.scanned | Where-Object { $_.Source -eq 'Steam' }).Count -eq 0) { Toast 'Nessun gioco Steam trovato' 'Apri la Libreria dentro Steam, scorri tutti i giochi, poi torna in Collega negozi e premi il pulsante di Steam.' 'warn' }
             Write-Event "Giochi Steam da installare: $n" 'ok'
         }
         return
@@ -3912,7 +3951,7 @@ $svLib.Add_SizeChanged({ param($s, $e) if ($e.WidthChanged) { Fit-Cards } })
 $svLib.Add_ScrollChanged({ if ($script:libQueue.Count -and $svLib.VerticalOffset + $svLib.ViewportHeight -gt $svLib.ExtentHeight - 700) { Add-LibMore 18 } })
 $btnScan.Add_Click({ Start-Scan $true })
 $btnAddGame.Add_Click({ Add-ManualGame })
-$btnSteamLink.Add_Click({ Connect-Steam })
+$btnSteamLink.Add_Click({ Show-Stores })
 $btnDetailClose.Add_Click({ Close-Detail })
 $detailScrim.Add_MouseLeftButtonDown({ Close-Detail })
 $btnDStart.Add_Click({ $g = $script:libSel; Close-Detail; Start-Game $g $true })
