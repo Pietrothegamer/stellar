@@ -41,9 +41,11 @@ Libreria giochi per Windows 10 e 11 (Steam, Epic, GOG, Xbox, EA, Ubisoft e gioch
 
 ## Installazione
 
-1. Scarica lo ZIP (su GitHub: **Code**, poi **Download ZIP**) ed **estrai tutto**.
-2. Nella cartella estratta fai doppio clic su **Installa_Stellar.vbs**.
-3. Sul desktop compare l'icona **Stellar Launcher**.
+1. Scarica **Stellar_3.6.exe** dalla pagina delle versioni su GitHub (**Releases**).
+2. Fai doppio clic: Stellar si installa da solo, senza permessi di amministratore.
+3. Premi **Apri Stellar**. L'icona è anche sul desktop e nel menu Start.
+
+In alternativa scarica lo ZIP, estrai tutto e fai doppio clic su **Installa_Stellar.vbs**. Per disinstallare: Impostazioni di Windows, **App installate**, Stellar Launcher.
 
 Se Windows mostra "Windows ha protetto il PC", premi **Ulteriori informazioni** e poi **Esegui comunque**. Installando sopra una versione precedente i tuoi giochi, le ore e le impostazioni restano.
 
