@@ -21,7 +21,7 @@ function New-FakeSteam($sr, $n, $owned, $names) {
     for ($i = 0; $i -lt [int]$owned; $i++) {
         $id = [string](20000 + $i); $nm = "Gioco acquistato $($i + 1)"; $c = Join-Path $sr "appcache\librarycache\$id"
         New-Item -ItemType Directory -Force -Path $c | Out-Null
-        if ($i % 3) { New-FakeImage (Join-Path $c 'library_600x900.jpg') 600 900 $nm $i } else { New-FakeImage (Join-Path $c 'header.jpg') 460 215 $nm $i }
+        if ($i % 3) { New-FakeImage (Join-Path $c $(if ($i % 3 -eq 1) { 'library_600x900.jpg' } else { 'library_capsule.jpg' })) 600 900 $nm $i } else { New-FakeImage (Join-Path $c 'header.jpg') 460 215 $nm $i }
         $apps += " `"$id`" { `"Playtime`" `"$($i * 7)`" `"LastPlayed`" `"$(if ($i) { 1700000000 + $i * 9000 } else { 0 })`" }"
         $det[$id] = @{ name = $nm; type = 'game'; desc = ''; at = (Get-Date).ToUniversalTime().ToString('o') }
     }

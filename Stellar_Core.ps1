@@ -849,6 +849,33 @@ function Get-SteamDetailsBatch($ids, $imgDir, $max, $light) {
     }
     return @{ Details = $out; Offline = $offline }
 }
+# Copertine verticali che Steam non ha messo sul PC: una sola richiesta per tutti i giochi, poi scarico le immagini
+function Get-SteamPortraits($ids, $imgDir) {
+    $ids = @($ids | Where-Object { $_ -match '^\d+$' } | Select-Object -First 50)
+    $r = @{ Done = @(); Saved = 0; Offline = $false }
+    if ($ids.Count -eq 0) { return $r }
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $q = '{"ids":[' + (@($ids | ForEach-Object { '{"appid":' + $_ + '}' }) -join ',') + '],"context":{"language":"italian","country_code":"IT"},"data_request":{"include_assets":true}}'
+        $a = Invoke-RestMethod -Uri ('https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=' + [uri]::EscapeDataString($q)) -TimeoutSec 15 -ErrorAction Stop
+    } catch { $r.Offline = $true; return $r }
+    if (-not $a -or -not $a.response -or -not $a.response.store_items) { $r.Offline = $true; return $r }
+    if (-not (Test-Path $imgDir)) { New-Item -ItemType Directory -Force -Path $imgDir | Out-Null }
+    $failed = @{}
+    foreach ($i in @($a.response.store_items)) {
+        $id = [string]$i.appid
+        if ($ids -notcontains $id -or -not $i.assets -or -not $i.assets.library_capsule -or -not $i.assets.asset_url_format) { continue }
+        $u = 'https://shared.steamstatic.com/store_item_assets/' + ([string]$i.assets.asset_url_format).Replace('${FILENAME}', [string]$i.assets.library_capsule)
+        $dest = Join-Path $imgDir "${id}_portrait.jpg"; $tmp = $dest + '.tmp'
+        try {
+            Invoke-WebRequest -Uri $u -OutFile $tmp -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+            # sotto i 4 KB è il riquadro vuoto di Steam, non una copertina
+            if ((Get-Item -LiteralPath $tmp).Length -ge 4096) { Move-Item -LiteralPath $tmp $dest -Force -ErrorAction Stop; $r.Saved++ } else { Remove-Item -LiteralPath $tmp -Force }
+        } catch { $failed[$id] = $true; Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
+    $r.Done = @($ids | Where-Object { -not $failed.ContainsKey($_) })
+    return $r
+}
 
 # ---------------------------------------------------------------- Piano energetico
 function Get-ActivePlan {

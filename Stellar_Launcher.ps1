@@ -123,6 +123,7 @@ $script:dpi        = 1.0
 $script:errToastAt = [datetime]::MinValue
 $script:scanAgain  = $false; $script:libShown = 0
 $script:artIndex   = @{}
+$script:portTried  = @{}
 $script:details    = @{}
 $script:imgCache   = @{}
 $script:favs       = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -419,7 +420,7 @@ function Render-NotifPanel {
 # ---------------------------------------------------------------- Lavori in background (la finestra non si blocca mai)
 $CoreFunctions = @('Write-Log', 'Write-Event', 'ConvertTo-Hash', 'Read-Json', 'Write-Json', 'Get-RegValue', 'Set-RegDword',
     'Get-SteamRoot', 'Get-SteamUser', 'Get-SteamLibDirs', 'Get-SteamGames', 'Get-EpicGames', 'Get-GogGames', 'Get-XboxGames', 'Get-EaGames', 'Get-UbisoftGames', 'Get-ExtraDirGames',
-    'Find-GameExe', 'Test-NetPath', 'Test-GameInstalled', 'Get-StoreSignature', 'Invoke-LibraryScan', 'Read-SteamLocal', 'Get-SteamKnownIds', 'Get-SteamArtIndex', 'Get-SteamStoreDetails', 'Get-SteamDetailsBatch',
+    'Find-GameExe', 'Test-NetPath', 'Test-GameInstalled', 'Get-StoreSignature', 'Invoke-LibraryScan', 'Read-SteamLocal', 'Get-SteamKnownIds', 'Get-SteamArtIndex', 'Get-SteamStoreDetails', 'Get-SteamDetailsBatch', 'Get-SteamPortraits',
     'Get-ActivePlan', 'Get-PlanList', 'Find-PerfPlan', 'Invoke-Optimize', 'Invoke-TrimRam', 'Get-NvidiaSmi', 'Read-NvidiaGpu', 'Read-WindowsGpu',
     'Get-StaticHwInfo', 'Get-GameServicesState', 'Get-TopProcesses', 'Invoke-CleanFolder', 'Test-PingHost', 'Get-Gateway',
     'Get-RemoteManifest', 'Get-FileSha256', 'Test-UpdateFile', 'Invoke-DownloadUpdate', 'Expand-DownloadUpdate',
@@ -716,7 +717,10 @@ function Get-CoverArt($g) {
     if ($c) { return @{ Kind = $(if ($c -like '*_v.jpg') { 'portrait' } else { 'header' }); Src = $c } }
     $id = Get-SteamAppId $g
     if (-not $id) { return $null }
-    foreach ($f in 'library_600x900.jpg', 'library_600x900_2x.jpg') { $k = "$id|$f"; if ($script:artIndex.ContainsKey($k)) { return @{ Kind = 'portrait'; Src = $script:artIndex[$k] } } }
+    # library_capsule è il nome che Steam usa per i giochi più recenti
+    foreach ($f in 'library_600x900.jpg', 'library_600x900_2x.jpg', 'library_capsule.jpg', 'library_capsule_2x.jpg') { $k = "$id|$f"; if ($script:artIndex.ContainsKey($k)) { return @{ Kind = 'portrait'; Src = $script:artIndex[$k] } } }
+    $c = Join-Path $ImgCacheDir "${id}_portrait.jpg"
+    if (Test-Path -LiteralPath $c) { return @{ Kind = 'portrait'; Src = $c } }
     $c = Join-Path $ImgCacheDir "${id}_header.jpg"
     if (Test-Path -LiteralPath $c) { return @{ Kind = 'header'; Src = $c } }
     $k = "$id|header.jpg"; if ($script:artIndex.ContainsKey($k)) { return @{ Kind = 'header'; Src = $script:artIndex[$k] } }
@@ -1420,14 +1424,29 @@ function Set-Chip($b, $on) {
         $i++
     }
 }
+# Larghezza delle copertine: almeno 160, poi quanto basta per riempire la riga senza spazio vuoto a destra (18 = bordi e distanza tra le schede)
+function Get-CardWidth {
+    $av = $svLib.ActualWidth - 24   # margine a sinistra e barra di scorrimento, contata sempre: così le schede non saltano quando compare
+    if ($av -lt 178) { return 160 }
+    return [int]([math]::Floor($av / [math]::Floor($av / 178)) - 18)
+}
+function Fit-Cards {
+    if ($script:cfg.view -eq 'list') { return }
+    $w = Get-CardWidth
+    foreach ($c in $wpGames.Children) {
+        if ($c -isnot [Windows.Controls.Button] -or -not $c.Tag -or $c.Content -isnot [Windows.Controls.StackPanel] -or $c.Content.Width -eq $w) { continue }
+        $c.Content.Width = $w; $c.Content.Children[0].Width = $w; $c.Content.Children[0].Height = $w * 1.5
+    }
+}
 function New-GameCard($g, $info) {
     $b = New-Object Windows.Controls.Button
     $b.Style = $win.Resources['CoverCard']
     $sel = ($script:libSel -and $script:libSel.Id -eq $g.Id)
     $b.BorderBrush = Brush $(if ($sel) { $script:T.Acl } else { '#00000000' })
     $sp = New-Object Windows.Controls.StackPanel
-    $sp.Width = 160
-    $cg = New-CoverGrid $g 160 240 14
+    $w = Get-CardWidth
+    $sp.Width = $w
+    $cg = New-CoverGrid $g $w ($w * 1.5) 14
     if ($script:favs.Contains($g.Id)) {
         $st = New-Icon 0xE735 14 '#FDE68A'; $st.HorizontalAlignment = 'Right'; $st.VerticalAlignment = 'Top'; $st.Margin = '0,8,10,0'
         [void]$cg.Children.Add($st)
@@ -1690,7 +1709,37 @@ function Start-Scan($force) {
 }
 # Nomi, descrizioni e immagini dal negozio Steam: solo per i giochi installati che non ne hanno sul PC, e se un tentativo
 # non trova niente riprovo dopo due settimane, non a ogni avvio
+# Copertine verticali mancanti: senza, la libreria mostra una striscia orizzontale su fondo sfocato
+function Ensure-Portraits {
+    if ((Test-Job 'portraits') -or $script:state -ne 'ready') { return }
+    $ids = New-Object System.Collections.Generic.List[string]
+    foreach ($g in @($script:selected) + @($script:Library) + @($script:Owned)) {
+        $id = Get-SteamAppId $g
+        if (-not $id -or $ids.Contains($id) -or $script:portTried.ContainsKey($id)) { continue }
+        $a = Get-CoverArt $g
+        if ($a -and $a.Kind -eq 'portrait') { continue }
+        $d = $script:details[$id]
+        if ($d -and $d.port) { $at = Parse-Date $d.port; if ($at -and ((Get-Date) - $at).TotalDays -lt 14) { continue } }
+        $ids.Add($id)
+        if ($ids.Count -ge 50) { break }
+    }
+    if ($ids.Count -eq 0) { return }
+    foreach ($id in $ids) { $script:portTried[$id] = $true }   # una prova sola per ogni apertura
+    Start-Bg 'portraits' { param($ids, $dir) Get-SteamPortraits $ids $dir } @(([string[]]$ids.ToArray()), $ImgCacheDir) {
+        param($r)
+        if (-not $r -or $r.Offline) { return }
+        $now = (Get-Date).ToUniversalTime().ToString('o'); $n = 0
+        foreach ($id in @($r.Done)) { if ($script:details.ContainsKey($id)) { $script:details[$id].port = $now; $n++ } }
+        if ($n) { [void](Write-Json $NamesFile $script:details 3) }
+        if ($r.Saved) {
+            Render-Recent; $script:libDirty = $true
+            if ($script:page -eq 'Lib') { Render-Library }
+        }
+        Ensure-Portraits
+    }
+}
 function Ensure-Art {
+    Ensure-Portraits
     if ((Test-Job 'art') -or $script:state -ne 'ready') { return }
     $ids = New-Object System.Collections.Generic.List[string]
     foreach ($g in @($script:selected) + @($script:Library)) {
@@ -3813,6 +3862,7 @@ $txtSearch.Add_TextChanged({ $lblSearchHint.Visibility = $(if ($txtSearch.Text) 
 foreach ($b in @($sName, $sHours, $sRecent)) { $b.Add_Click({ param($s, $e) $script:cfg.sort = $s.Tag; Save-Soon; Render-Library }) }
 foreach ($b in @($vGrid, $vList)) { $b.Add_Click({ param($s, $e) $script:cfg.view = $s.Tag; Save-Soon; $script:libEnter = $true; Render-Library }) }
 foreach ($b in @($fAll, $fTodo, $fFav, $fRecent, $fSteam, $fEpic, $fGog, $fXbox, $fEa, $fUbi, $fManual)) { $b.Add_Click({ param($s, $e) $script:cfg.filter = $s.Tag; Save-Soon; $script:libEnter = $true; $svLib.ScrollToTop(); Render-Library }) }
+$svLib.Add_SizeChanged({ param($s, $e) if ($e.WidthChanged) { Fit-Cards } })
 $svLib.Add_ScrollChanged({ if ($script:libQueue.Count -and $svLib.VerticalOffset + $svLib.ViewportHeight -gt $svLib.ExtentHeight - 700) { Add-LibMore 18 } })
 $btnScan.Add_Click({ Start-Scan $true })
 $btnAddGame.Add_Click({ Add-ManualGame })

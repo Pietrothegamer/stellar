@@ -139,6 +139,20 @@ function Get-SteamRoot { return $sr }
 $ap = Read-SteamLocal
 Check 'ore e ultima partita lette' ($ap.Count -eq 2 -and $ap['730'].Playtime -eq 90 -and $ap['730'].LastPlayed -eq 1700000000)
 
+'Copertine verticali da Steam'
+$pd = Join-Path $work 'verticali'; $script:wUrl = @()
+function Invoke-RestMethod { param($Uri, $TimeoutSec, $ErrorAction) $script:rUrl = $Uri
+    ConvertFrom-Json '{"response":{"store_items":[{"appid":11,"assets":{"asset_url_format":"steam/apps/11/${FILENAME}?t=5","library_capsule":"abc/library_capsule.jpg"}},{"appid":12,"assets":{"asset_url_format":"steam/apps/12/${FILENAME}?t=5"}},{"appid":13,"assets":{"asset_url_format":"steam/apps/13/${FILENAME}?t=5","library_capsule":"vuota.jpg"}},{"appid":14,"assets":{"asset_url_format":"steam/apps/14/${FILENAME}?t=5","library_capsule":"rotta.jpg"}}]}}' }
+function Invoke-WebRequest { param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec, $ErrorAction) $script:wUrl += $Uri
+    if ($Uri -like '*rotta*') { throw 'rete' }; [IO.File]::WriteAllBytes($OutFile, (New-Object byte[] $(if ($Uri -like '*vuota*') { 1655 } else { 9000 }))) }
+$pr = Get-SteamPortraits @('11', '12', '13', '14', 'x') $pd
+Check 'copertina verticale salvata dal suo indirizzo esatto' ($pr.Saved -eq 1 -and (Test-Path (Join-Path $pd '11_portrait.jpg')) -and $script:wUrl[0] -eq 'https://shared.steamstatic.com/store_item_assets/steam/apps/11/abc/library_capsule.jpg?t=5')
+Check 'riquadro vuoto scartato, niente file a metà' (@(Get-ChildItem $pd).Count -eq 1)
+Check 'solo lo scaricamento fallito verrà riprovato' (($pr.Done -join ',') -eq '11,12,13' -and -not $pr.Offline)
+function Invoke-RestMethod { throw 'rete' }
+Check 'senza rete non segna niente come fatto' ((Get-SteamPortraits @('11') $pd).Offline)
+Remove-Item function:Invoke-RestMethod, function:Invoke-WebRequest
+
 'Solo giochi installati'
 $sa = Join-Path $sr 'steamapps'
 function New-SteamApp($id, $name, $flags, $build, $files) {
