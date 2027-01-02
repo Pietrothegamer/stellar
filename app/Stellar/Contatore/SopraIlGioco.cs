@@ -30,7 +30,7 @@ public sealed class SopraIlGioco : Window
         {
             IntPtr h = Maniglia;
             SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x20 | 0x80 | 0x08000000);   // i clic passano sotto, niente Alt+Tab, mai attiva
-            ((HwndSource)PresentationSource.FromVisual(this)).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;   // la scheda video resta tutta al gioco
+            HwndSource.FromHwnd(h)!.CompositionTarget!.RenderMode = RenderMode.SoftwareOnly;   // la scheda video resta tutta al gioco
         };
         giro.Tick += (_, _) => Aggiorna();
         Closed += (_, _) => giro.Stop();
