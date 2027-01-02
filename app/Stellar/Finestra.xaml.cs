@@ -18,7 +18,7 @@ public partial class Finestra : Window
         Loaded += async (_, _) =>
         {
             var a = await Archivio.Leggi();
-            PgHome.Imposta(a); PgLibreria.Imposta(a);
+            PgHome.Imposta(a); PgLibreria.Imposta(a); PgFps.Imposta(a);
         };
         StateChanged += (_, _) =>
         {
@@ -46,7 +46,8 @@ public partial class Finestra : Window
         Titolo.Text = InArrivo.Text = pagina;
         PgLibreria.Visibility = pagina == "Libreria" ? Visibility.Visible : Visibility.Collapsed;
         PgHome.Visibility = pagina == "Home" ? Visibility.Visible : Visibility.Collapsed;
-        PgInArrivo.Visibility = pagina is "Libreria" or "Home" ? Visibility.Collapsed : Visibility.Visible;
+        PgFps.Visibility = pagina == "FPS" ? Visibility.Visible : Visibility.Collapsed;
+        PgInArrivo.Visibility = pagina is "Libreria" or "Home" or "FPS" ? Visibility.Collapsed : Visibility.Visible;
         PgHome.Attiva(pagina == "Home");
     }
 

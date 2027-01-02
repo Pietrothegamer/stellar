@@ -185,12 +185,15 @@ public partial class PaginaLibreria : UserControl
     {
         if (e.ChangedButton != MouseButton.Left || (Gioco)((Button)sender).DataContext is not { Installato: true } g) return;
         e.Handled = true;
+        Contatore.PrimaDelGioco();
         SMessaggio.Text = Collegamenti.Apri(g.Avvio) ?? "Avvio richiesto.";
     }
 
     void Avvia_Click(object sender, RoutedEventArgs e)
     {
-        if (aperto is { } g) SMessaggio.Text = Collegamenti.Apri(g.Installato ? g.Avvio : "steam://install/" + g.SteamId) ?? (g.Installato ? "Avvio richiesto." : "Richiesta inviata a Steam.");
+        if (aperto is not { } g) return;
+        if (g.Installato) Contatore.PrimaDelGioco();
+        SMessaggio.Text = Collegamenti.Apri(g.Installato ? g.Avvio : "steam://install/" + g.SteamId) ?? (g.Installato ? "Avvio richiesto." : "Richiesta inviata a Steam.");
     }
     void Verifica_Click(object sender, RoutedEventArgs e) => SMessaggio.Text = Collegamenti.Apri("steam://validate/" + aperto?.SteamId) ?? "Richiesta inviata a Steam.";
     void Negozio_Click(object sender, RoutedEventArgs e) => SMessaggio.Text = Collegamenti.Apri("steam://store/" + aperto?.SteamId) ?? "";

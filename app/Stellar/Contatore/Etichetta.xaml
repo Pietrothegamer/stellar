@@ -1,0 +1,11 @@
+<UserControl x:Class="Stellar.Etichetta"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- larghezza minima: il numero cambia senza far ballare l'etichetta -->
+  <Border CornerRadius="6" Background="#B3000000" Padding="8,2,8,3" MinWidth="66" HorizontalAlignment="Left">
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+      <TextBlock x:Name="Numero" Text="60" FontFamily="{StaticResource Disp}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Acl}"/>
+      <TextBlock Text="FPS" FontFamily="{StaticResource Disp}" FontSize="11" Foreground="White" VerticalAlignment="Bottom" Margin="5,0,0,2"/>
+    </StackPanel>
+  </Border>
+</UserControl>

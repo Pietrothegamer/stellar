@@ -103,6 +103,6 @@ public partial class PaginaHome : UserControl
         Gpu.Mostra(misure.Gpu, misure.Gpu == null && misure.Cpu != null ? "non leggibile su questo PC" : "uso 3D");
     }
 
-    void Avvia_Click(object sender, RoutedEventArgs e) { if (scelto is { } g) Messaggio.Text = Collegamenti.Apri(g.Avvio) ?? "Avvio richiesto."; }
+    void Avvia_Click(object sender, RoutedEventArgs e) { if (scelto is not { } g) return; Contatore.PrimaDelGioco(); Messaggio.Text = Collegamenti.Apri(g.Avvio) ?? "Avvio richiesto."; }
     void Dettagli_Click(object sender, RoutedEventArgs e) { if (scelto is { } g) ApriGioco?.Invoke(g); else ApriLibreria?.Invoke(); }
 }
