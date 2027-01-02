@@ -12,5 +12,6 @@
     <Compile Include="..\Stellar\Libreria.cs" />
     <Compile Include="..\Stellar\Testi.cs" />
     <Compile Include="..\Stellar\Collegamenti.cs" />
+    <Compile Include="..\Stellar\Motore\**\*.cs" />
   </ItemGroup>
 </Project>

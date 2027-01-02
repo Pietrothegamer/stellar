@@ -5,7 +5,7 @@ using System.Linq;
 using Stellar;
 
 // Prove del motore in C#. Uso: dotnet run --project app/Prove
-static class Prove
+static partial class Prove
 {
     static int errori;
     static void Prova(string nome, bool ok)
@@ -63,6 +63,7 @@ static class Prove
             Prova("collegamenti rifiutati", new[] { "", "file:///C:/a.bat", "C:\\a.bat", "powershell", Path.Combine(d, "manca.exe"), @"\\pc\x\a.exe", "ms-msdt:/id", "gioco.exe" }.All(x => !Collegamenti.Consentito(x)));
         }
         finally { Directory.Delete(d, true); }
+        ProveDati();
         Console.WriteLine(errori == 0 ? "Tutte le prove superate" : errori + " prove non superate");
         return errori == 0 ? 0 : 1;
     }
