@@ -23,6 +23,11 @@ static partial class Prove
         try
         {
             const string stile = "x:Key=\"On\" Color=\"#FFFFFF\" a #557A00FF b #B66AFF c #080611 d #00D26A";
+            byte[] Quadro(params (byte R, byte G, byte B, int Quanti)[] c) => c.SelectMany(x => Enumerable.Repeat(new byte[] { x.B, x.G, x.R, 255 }, x.Quanti)).SelectMany(x => x).ToArray();
+            var rosso = Tinta.Da(Quadro((20, 20, 25, 600), (200, 30, 40, 200), (40, 90, 200, 60)));
+            Prova("colore del gioco: vince quello vivo più esteso", rosso is { } r1 && r1.R > 200 && r1.G < 110 && r1.B < 110 && !Tinta.ScritteScure(r1));
+            Prova("colore del gioco: scritte scure sul giallo", Tinta.Da(Quadro((240, 210, 60, 100))) is { } gi && gi.R > 200 && gi.B < 130 && Tinta.ScritteScure(gi));
+            Prova("colore del gioco: copertina grigia o vuota", Tinta.Da(Quadro((90, 90, 92, 500))) == null && Tinta.Da(new byte[0]) == null);
             Prova("tema viola: lo stile resta uguale", Tema.Converti(stile, "viola") == stile && Tema.Converti(stile, "inventato") == stile);
             Prova("tema verde: colori e trasparenza", Tema.Converti(stile, "Verde") == "x:Key=\"On\" Color=\"#04190E\" a #5500B85C b #5CF0A0 c #080611 d #00D26A");
             Prova("tema ciano: cambiano anche i fondi", Tema.Converti(stile, "ciano").Contains("c #05090C"));

@@ -5,66 +5,100 @@
   <UserControl.Resources><p:ImmagineConverter x:Key="Immagine"/></UserControl.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" SizeChanged="Spazio_SizeChanged">
     <StackPanel Margin="0,0,8,0">
-      <Grid x:Name="Scena" Height="440">
-        <Border x:Name="Sfondo" CornerRadius="20" Background="{StaticResource Acd}"/>
-        <Border CornerRadius="20"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="{StaticResource ColFondoD9}" Offset="0"/><GradientStop Color="{StaticResource ColFondo73}" Offset="0.45"/><GradientStop Color="{StaticResource ColFondo00}" Offset="0.85"/></LinearGradientBrush></Border.Background></Border>
-        <Border CornerRadius="20" BorderThickness="1" BorderBrush="{StaticResource Line}"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="{StaticResource ColFondo00}" Offset="0.3"/><GradientStop Color="{StaticResource ColFondoF2}" Offset="1"/></LinearGradientBrush></Border.Background></Border>
-        <Grid Margin="32,24,28,26">
-          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <WrapPanel x:Name="Frase" HorizontalAlignment="Left" VerticalAlignment="Top"/>
-          <TextBlock x:Name="Messaggio" FontSize="13" FontWeight="SemiBold" Foreground="#FFB547" VerticalAlignment="Bottom" Margin="0,0,0,12" TextWrapping="Wrap"/>
-          <StackPanel x:Name="InEvidenza" Grid.Row="1" HorizontalAlignment="Left">
-            <Border CornerRadius="7" Padding="9,3" HorizontalAlignment="Left" Background="{StaticResource Velo}" BorderBrush="{StaticResource Acc}" BorderThickness="1"><TextBlock x:Name="Negozio" FontSize="12" FontWeight="SemiBold"/></Border>
-            <TextBlock x:Name="Nome" Style="{StaticResource H1}" FontSize="50" TextTrimming="CharacterEllipsis" Margin="-2,6,0,0"/>
-            <TextBlock x:Name="Giocato" Foreground="{StaticResource Chiaro}" FontSize="14"/>
-          </StackPanel>
-          <Grid Grid.Row="2" Margin="0,18,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Bottom">
-              <StackPanel Orientation="Horizontal">
-                <Button x:Name="Avvia" Style="{StaticResource BtnPrimary}" Height="60" MinWidth="206" FontSize="18" Margin="0,0,12,0" AutomationProperties.Name="Avvia gioco" Click="Avvia_Click">
-                  <StackPanel Orientation="Horizontal">
-                    <Path Fill="{StaticResource On}" Width="15" Height="18" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,14,0" Data="M 0,0 L 15,9 L 0,18 Z"/>
-                    <TextBlock Text="AVVIA GIOCO" FontFamily="{StaticResource Disp}" FontWeight="Bold" VerticalAlignment="Center"/>
-                  </StackPanel>
-                </Button>
-                <Button x:Name="Dettagli" Style="{StaticResource BtnGhost}" Height="60" MinWidth="150" FontSize="14" Content="Apri la libreria" Click="Dettagli_Click"/>
+      <Grid x:Name="Riquadrone" Height="440" MouseMove="Riquadrone_MouseMove" MouseLeave="Riquadrone_MouseLeave">
+        <!-- luce del colore del gioco dietro il riquadro -->
+        <Rectangle Height="220" VerticalAlignment="Bottom" Margin="0,0,0,-120" IsHitTestVisible="False"><Rectangle.Fill><RadialGradientBrush><GradientStop x:Name="Alone1" Offset="0"/><GradientStop x:Name="Alone2" Offset="1"/></RadialGradientBrush></Rectangle.Fill></Rectangle>
+        <Border CornerRadius="20" Background="{StaticResource BgPanel}"/>
+        <p:Scena x:Name="Scena"/>
+        <Border CornerRadius="20" IsHitTestVisible="False"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="{StaticResource ColFondoD9}" Offset="0"/><GradientStop Color="{StaticResource ColFondo73}" Offset="0.38"/><GradientStop Color="{StaticResource ColFondo00}" Offset="0.7"/></LinearGradientBrush></Border.Background></Border>
+        <Border CornerRadius="20" IsHitTestVisible="False"><Border.Background><LinearGradientBrush StartPoint="0,1" EndPoint="0,0"><GradientStop Color="{StaticResource ColFondoF2}" Offset="0"/><GradientStop Color="{StaticResource ColFondo00}" Offset="0.55"/></LinearGradientBrush></Border.Background></Border>
+        <Border CornerRadius="20" BorderThickness="1" BorderBrush="{StaticResource Line}" IsHitTestVisible="False"><Border.Background><RadialGradientBrush Center="0,1" GradientOrigin="0,1" RadiusX="0.6" RadiusY="0.8"><GradientStop x:Name="Velo1" Offset="0"/><GradientStop x:Name="Velo2" Offset="1"/></RadialGradientBrush></Border.Background></Border>
+        <Grid Margin="32,24,24,24">
+          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <TextBlock x:Name="Messaggio" FontSize="13" FontWeight="SemiBold" Foreground="#FFB547" VerticalAlignment="Top" TextWrapping="Wrap"/>
+          <Grid Grid.Row="1">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <StackPanel x:Name="InEvidenza" HorizontalAlignment="Left" CacheMode="BitmapCache">
+              <StackPanel x:Name="Saluto" Orientation="Horizontal">
+                <TextBlock x:Name="SalutoNome" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Chiaro}"/>
+                <Ellipse x:Name="SalutoPunto" Width="5" Height="5" Margin="9,2,9,0" VerticalAlignment="Center"/>
+                <TextBlock Text="riprendi da dove eri rimasto" FontSize="13" Foreground="{StaticResource Sub}"/>
               </StackPanel>
+              <StackPanel x:Name="Titolo" Margin="0,14,0,0">
+                <ContentControl x:Name="VetroNegozio" Style="{StaticResource Vetro}" Padding="10,3" HorizontalAlignment="Left"><TextBlock x:Name="Negozio" FontSize="12" FontWeight="SemiBold"/></ContentControl>
+                <Image x:Name="Logo" MaxHeight="112" MaxWidth="320" Margin="0,14,0,0" HorizontalAlignment="Left" StretchDirection="Both" RenderOptions.BitmapScalingMode="HighQuality"><Image.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="5" Direction="270" Opacity="0.6"/></Image.Effect></Image>
+                <TextBlock x:Name="Nome" Style="{StaticResource H1}" FontSize="54" TextTrimming="CharacterEllipsis" Margin="-2,6,0,0"/>
+              </StackPanel>
+              <TextBlock x:Name="Giocato" Foreground="{StaticResource Chiaro}" FontSize="14" Margin="0,10,0,0"/>
             </StackPanel>
-            <!-- si rimpicciolisce da sola quando la finestra è stretta -->
-            <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="24,0,0,0">
-              <ListBox x:Name="Scelta" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                       AutomationProperties.Name="Scegli il gioco" SelectionChanged="Scelta_SelectionChanged">
-                <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
-                <ListBox.ItemContainerStyle>
-                  <Style TargetType="ListBoxItem">
-                    <Setter Property="AutomationProperties.Name" Value="{Binding Nome}"/>
-                    <Setter Property="ToolTip" Value="{Binding Nome}"/>
-                    <Setter Property="Cursor" Value="Hand"/>
-                    <Setter Property="Margin" Value="10,0,0,0"/>
-                    <Setter Property="VerticalAlignment" Value="Bottom"/>
-                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                    <Setter Property="Template"><Setter.Value>
-                      <ControlTemplate TargetType="ListBoxItem">
-                        <Grid x:Name="tutto" Width="68" Height="102" Opacity="0.72">
-                          <Border CornerRadius="10" Background="{StaticResource Acd}"><TextBlock Text="{Binding Nome}" FontSize="10" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="6"/></Border>
-                          <Border CornerRadius="10" Background="{Binding Converter={StaticResource Immagine}}"/>
-                          <Border x:Name="bordo" CornerRadius="10" BorderBrush="{StaticResource Velo}" BorderThickness="1"/>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="tutto" Property="Opacity" Value="1"/></Trigger>
-                          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="bordo" Property="BorderBrush" Value="White"/></Trigger>
-                          <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="tutto" Property="Opacity" Value="1"/><Setter TargetName="tutto" Property="Width" Value="84"/><Setter TargetName="tutto" Property="Height" Value="126"/>
-                            <Setter TargetName="bordo" Property="BorderBrush" Value="{StaticResource Acl}"/><Setter TargetName="bordo" Property="BorderThickness" Value="2.5"/>
-                          </Trigger>
-                        </ControlTemplate.Triggers>
-                      </ControlTemplate>
-                    </Setter.Value></Setter>
-                  </Style>
-                </ListBox.ItemContainerStyle>
-              </ListBox>
-            </Viewbox>
+            <Grid Grid.Row="1" Margin="0,20,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <StackPanel x:Name="Pulsanti" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <Grid Margin="0,0,12,0">
+                  <Border x:Name="AvviaOmbra" CornerRadius="13" Margin="10,6,10,0" CacheMode="BitmapCache"><Border.Effect><DropShadowEffect x:Name="AvviaLuce" BlurRadius="30" ShadowDepth="9" Direction="270" Opacity="0.65"/></Border.Effect></Border>
+                  <Button x:Name="Avvia" Style="{StaticResource BtnGioco}" Height="58" Width="216" s:Movimento.Tocco="True" AutomationProperties.Name="Avvia gioco" Click="Avvia_Click">
+                    <Grid ClipToBounds="True">
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path x:Name="AvviaFreccia" Fill="{Binding Foreground, ElementName=Avvia}" Width="15" Height="18" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,13,0" Data="M 0,0 L 15,9 L 0,18 Z"/>
+                        <TextBlock x:Name="AvviaTesto" Text="AVVIA GIOCO" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <Border x:Name="AvviaBarra" Height="4" Width="86" CornerRadius="2" VerticalAlignment="Bottom" HorizontalAlignment="Left" Opacity="0.7" Background="{Binding Foreground, ElementName=Avvia}" Visibility="Collapsed"><Border.RenderTransform><TranslateTransform x:Name="AvviaCorsa"/></Border.RenderTransform></Border>
+                    </Grid>
+                  </Button>
+                </Grid>
+                <Button x:Name="Dettagli" Style="{StaticResource BtnVetro}" Height="58" Content="Apri la libreria" s:Movimento.Tocco="True" Click="Dettagli_Click"/>
+              </StackPanel>
+              <!-- si rimpicciolisce da sola quando la finestra è stretta -->
+              <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20,0,0,0">
+                <ContentControl x:Name="VetroCopertine" CacheMode="BitmapCache" Style="{StaticResource Vetro}" Padding="3,16,13,12">
+                  <ListBox x:Name="Scelta" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" ClipToBounds="False"
+                           AutomationProperties.Name="Scegli il gioco" SelectionChanged="Scelta_SelectionChanged">
+                    <ListBox.Template><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></ListBox.Template>
+                    <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                      <Style TargetType="ListBoxItem">
+                        <Setter Property="s:Movimento.Tocco" Value="True"/>
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Nome}"/>
+                        <Setter Property="ToolTip" Value="{Binding Nome}"/>
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Margin" Value="10,0,0,0"/>
+                        <Setter Property="FocusVisualStyle" Value="{StaticResource Fuoco}"/>
+                        <Setter Property="Template"><Setter.Value>
+                          <ControlTemplate TargetType="ListBoxItem">
+                            <Grid x:Name="tutto" Width="72" Height="108" RenderTransformOrigin="0.5,0.5">
+                              <Grid.RenderTransform><TransformGroup><ScaleTransform x:Name="scala"/><TranslateTransform x:Name="alza"/></TransformGroup></Grid.RenderTransform>
+                              <Border x:Name="ombra" CornerRadius="10" Margin="4" Opacity="0" Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBox}}"><Border.Effect><BlurEffect Radius="26"/></Border.Effect></Border>
+                              <Border CornerRadius="10" Background="{StaticResource Acd}"><TextBlock Text="{Binding Nome}" FontSize="10" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="6"/></Border>
+                              <Border CornerRadius="10" Background="{Binding Converter={StaticResource Immagine}}"/>
+                              <Border x:Name="buio" CornerRadius="10" Background="Black" Opacity="0.45"/>
+                              <Border x:Name="riflesso" CornerRadius="10" Opacity="0"/>
+                              <Border x:Name="bordo" CornerRadius="11" Margin="-2" BorderThickness="2.5" Opacity="0" BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="buio" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                                <Trigger.ExitActions><BeginStoryboard x:Name="esce"><Storyboard><DoubleAnimation Storyboard.TargetName="buio" Storyboard.TargetProperty="Opacity" To="0.45" Duration="0:0:0.3"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                              </Trigger>
+                              <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="buio" Property="Visibility" Value="Collapsed"/>
+                                <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                                  <DoubleAnimation Storyboard.TargetName="scala" Storyboard.TargetProperty="ScaleX" To="1.05" Duration="0:0:0.3"/><DoubleAnimation Storyboard.TargetName="scala" Storyboard.TargetProperty="ScaleY" To="1.05" Duration="0:0:0.3"/>
+                                  <DoubleAnimation Storyboard.TargetName="alza" Storyboard.TargetProperty="Y" To="-6" Duration="0:0:0.3"/><DoubleAnimation Storyboard.TargetName="bordo" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.3"/><DoubleAnimation Storyboard.TargetName="ombra" Storyboard.TargetProperty="Opacity" To="0.8" Duration="0:0:0.3"/>
+                                </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                                <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                                  <DoubleAnimation Storyboard.TargetName="scala" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.3"/><DoubleAnimation Storyboard.TargetName="scala" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.3"/>
+                                  <DoubleAnimation Storyboard.TargetName="alza" Storyboard.TargetProperty="Y" To="0" Duration="0:0:0.3"/><DoubleAnimation Storyboard.TargetName="bordo" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3"/><DoubleAnimation Storyboard.TargetName="ombra" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.3"/>
+                                </Storyboard></BeginStoryboard></Trigger.ExitActions>
+                              </Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </Setter.Value></Setter>
+                      </Style>
+                    </ListBox.ItemContainerStyle>
+                  </ListBox>
+                </ContentControl>
+              </Viewbox>
+            </Grid>
           </Grid>
         </Grid>
       </Grid>
@@ -74,14 +108,14 @@
         <p:Misuratore x:Name="Ram" Etichetta="RAM" Grid.Column="2"/>
         <p:Misuratore x:Name="Gpu" Etichetta="GPU" Grid.Column="4"/>
       </Grid>
-      <Border x:Name="Numeri" Style="{StaticResource Card}" Margin="0,14,0,0" Padding="18,13">
+      <ContentControl x:Name="Numeri" Style="{StaticResource Riquadro}" s:Movimento.Bordo="True" Margin="0,14,0,0" Padding="19,13">
         <UniformGrid Columns="4">
           <StackPanel Margin="0,0,12,0"><TextBlock x:Name="OreGioco" Text="0 h" Style="{StaticResource Big}" FontSize="22"/><TextBlock x:Name="OreGiocoTesto" Text="su questo gioco" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></StackPanel>
           <StackPanel Margin="0,0,12,0"><TextBlock x:Name="OreTotali" Text="0 h" Style="{StaticResource Big}" FontSize="22"/><TextBlock Text="su tutti i giochi" Style="{StaticResource Small}"/></StackPanel>
           <StackPanel Margin="0,0,12,0"><TextBlock x:Name="Partite" Text="0" Style="{StaticResource Big}" FontSize="22"/><TextBlock Text="partite con Stellar" Style="{StaticResource Small}"/></StackPanel>
           <StackPanel><TextBlock x:Name="Ultima" Text="mai" Style="{StaticResource Big}" FontSize="22"/><TextBlock x:Name="UltimaTesto" Text="ultima partita" Style="{StaticResource Small}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></StackPanel>
         </UniformGrid>
-      </Border>
+      </ContentControl>
     </StackPanel>
   </ScrollViewer>
 </UserControl>
