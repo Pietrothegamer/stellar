@@ -1,6 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Stili presi da Stellar_UI.ps1, tema viola -->
+  <!-- Stili presi da Stellar_UI.ps1, scritti in viola: Tema.cs cambia i colori all'avvio -->
     <FontFamily x:Key="Ico">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
     <FontFamily x:Key="Disp">Bahnschrift</FontFamily>
     <SolidColorBrush x:Key="BgMain" Color="#080611"/>
@@ -10,6 +10,29 @@
     <SolidColorBrush x:Key="Acc" Color="#7A00FF"/>
     <SolidColorBrush x:Key="Acl" Color="#B66AFF"/>
     <SolidColorBrush x:Key="Acd" Color="#2A173F"/>
+    <SolidColorBrush x:Key="On" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Chiaro" Color="#E9DDFF"/>
+    <SolidColorBrush x:Key="Campo" Color="#0C0A14"/>
+    <SolidColorBrush x:Key="Solco" Color="#1D1828"/>
+    <SolidColorBrush x:Key="Spento" Color="#8C80AB"/>
+    <SolidColorBrush x:Key="Scheda" Color="#0E0C17"/>
+    <SolidColorBrush x:Key="Barra" Color="#99130E20"/>
+    <SolidColorBrush x:Key="Velo" Color="#99080611"/>
+    <SolidColorBrush x:Key="Acc80" Color="#807A00FF"/>
+    <Color x:Key="ColAcc55">#557A00FF</Color>
+    <Color x:Key="ColAcc44">#447A00FF</Color>
+    <Color x:Key="ColAcc3D">#3D7A00FF</Color>
+    <Color x:Key="ColAcc1A">#1A7A00FF</Color>
+    <Color x:Key="ColAcc0A">#0A7A00FF</Color>
+    <Color x:Key="ColAcc00">#007A00FF</Color>
+    <Color x:Key="ColAcl66">#66B66AFF</Color>
+    <Color x:Key="ColAcl00">#00B66AFF</Color>
+    <Color x:Key="ColFondoF2">#F2080611</Color>
+    <Color x:Key="ColFondoD9">#D9080611</Color>
+    <Color x:Key="ColFondo73">#73080611</Color>
+    <Color x:Key="ColFondo00">#00080611</Color>
+    <Color x:Key="ColBarra1">#0B0716</Color>
+    <Color x:Key="ColBarra2">#05030A</Color>
     <LinearGradientBrush x:Key="AccGrad" StartPoint="0,0" EndPoint="1,1">
       <GradientStop Color="#7A00FF" Offset="0"/>
       <GradientStop Color="#B66AFF" Offset="1.6"/>
@@ -81,7 +104,7 @@
 
     <!-- Pulsante principale viola: bagliore, ingrandimento 3% al passaggio, onda al clic (in codice) -->
     <Style x:Key="BtnPrimary" TargetType="Button">
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="{StaticResource On}"/>
       <Setter Property="Background" Value="{StaticResource AccGrad}"/>
       <Setter Property="BorderBrush" Value="#B66AFF"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -422,7 +445,7 @@
       </Setter>
     </Style>
     <Style x:Key="LibMain" TargetType="Button" BasedOn="{StaticResource LibChip}">
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="{StaticResource On}"/>
       <Setter Property="Background" Value="{StaticResource AccGrad}"/>
       <Setter Property="BorderBrush" Value="#FF8AC8"/>
       <Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#7A00FF" BlurRadius="22" ShadowDepth="0" Opacity="0.75"/></Setter.Value></Setter>

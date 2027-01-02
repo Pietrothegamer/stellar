@@ -14,12 +14,18 @@ static partial class Prove
         if (!ok) { errori++; Console.WriteLine("::error::C#: " + nome); }
     }
 
-    static int Main()
+    static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--finto-gioco") { FintoGioco(); return 0; }
+        if (args.Length == 2 && args[0] == "--contatore") { ProvaContatore(args[1]); return errori == 0 ? 0 : 1; }
         string d = Path.Combine(Path.GetTempPath(), "stellar prove " + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(d);
         try
         {
+            const string stile = "x:Key=\"On\" Color=\"#FFFFFF\" a #557A00FF b #B66AFF c #080611 d #00D26A";
+            Prova("tema viola: lo stile resta uguale", Tema.Converti(stile, "viola") == stile && Tema.Converti(stile, "inventato") == stile);
+            Prova("tema verde: colori e trasparenza", Tema.Converti(stile, "Verde") == "x:Key=\"On\" Color=\"#04190E\" a #5500B85C b #5CF0A0 c #080611 d #00D26A");
+            Prova("tema ciano: cambiano anche i fondi", Tema.Converti(stile, "ciano").Contains("c #05090C"));
             string f = Path.Combine(d, "library.json");
             Prova("senza file: libreria vuota", Libreria.Leggi(f).Count == 0);
             File.WriteAllText(f, "[]");
@@ -63,6 +69,7 @@ static partial class Prove
             Prova("collegamenti rifiutati", new[] { "", "file:///C:/a.bat", "C:\\a.bat", "powershell", Path.Combine(d, "manca.exe"), @"\\pc\x\a.exe", "ms-msdt:/id", "gioco.exe" }.All(x => !Collegamenti.Consentito(x)));
         }
         finally { Directory.Delete(d, true); }
+        ProveFps();
         ProveDati();
         ProveLibreria();
         Console.WriteLine(errori == 0 ? "Tutte le prove superate" : errori + " prove non superate");

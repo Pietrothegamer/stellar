@@ -9,8 +9,15 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="System.Web.Extensions" />
+    <Reference Include="UIAutomationClient" />
+    <Reference Include="UIAutomationTypes" />
+    <Reference Include="WindowsBase" />
     <Compile Include="..\Stellar\Libreria.cs" />
     <Compile Include="..\Stellar\Testi.cs" />
+    <Compile Include="..\Stellar\Tema.cs" />
+    <Compile Include="..\Stellar\Contatore\ContaFotogrammi.cs" />
+    <Compile Include="..\Stellar\Contatore\TracciaFps.cs" />
+    <Compile Include="..\Stellar\Contatore\Primo.cs" />
     <Compile Include="..\Stellar\Collegamenti.cs" />
     <Compile Include="..\Stellar\Motore\**\*.cs" />
   </ItemGroup>

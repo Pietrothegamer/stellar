@@ -6,19 +6,19 @@
     <p:ImmagineConverter x:Key="Immagine"/>
     <BooleanToVisibilityConverter x:Key="SeVero"/>
     <DataTemplate DataType="{x:Type p:TitoloSezione}">
-      <TextBlock Text="{Binding Testo}" FontFamily="{StaticResource Disp}" FontSize="17" FontWeight="SemiBold" Foreground="White" Margin="-2,0,0,14" Width="{Binding LarghezzaRiga, ElementName=Pagina}"/>
+      <TextBlock Text="{Binding Testo}" FontFamily="{StaticResource Disp}" FontSize="19" FontWeight="SemiBold" Foreground="White" Margin="-2,0,0,18" Width="{Binding LarghezzaRiga, ElementName=Pagina}"/>
     </DataTemplate>
     <DataTemplate x:Key="Copertina" DataType="{x:Type s:Gioco}">
       <Button Style="{StaticResource CoverCard}" ToolTip="{Binding Nome}" AutomationProperties.Name="{Binding Nome}" Click="Gioco_Click" MouseDoubleClick="Gioco_DoppioClic">
         <StackPanel Width="{Binding Larghezza, ElementName=Pagina}">
           <Grid Width="{Binding Larghezza, ElementName=Pagina}" Height="{Binding Altezza, ElementName=Pagina}">
-            <Border CornerRadius="14" Background="{StaticResource Acd}"><TextBlock Text="{Binding Nome}" FontSize="13" FontWeight="Bold" Foreground="#F3EEFF" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" VerticalAlignment="Center" Margin="8"/></Border>
+            <Border CornerRadius="14" Background="{StaticResource Acd}"><TextBlock Text="{Binding Nome}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource Chiaro}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" VerticalAlignment="Center" Margin="8"/></Border>
             <Border CornerRadius="14" Background="{Binding Converter={StaticResource Immagine}}"/>
-            <TextBlock Text="&#xE735;" FontFamily="{StaticResource Ico}" FontSize="14" Foreground="#FDE68A" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="{Binding Preferito, Converter={StaticResource SeVero}}"/>
+            <Border Width="28" Height="28" CornerRadius="14" Background="#CC080611" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0" Visibility="{Binding Preferito, Converter={StaticResource SeVero}}"><TextBlock Text="&#xE735;" FontFamily="{StaticResource Ico}" FontSize="13" Foreground="#FDE68A" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
           </Grid>
-          <TextBlock Text="{Binding Nome}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="4,10,4,0"/>
-          <TextBlock Text="{Binding Stato}" FontSize="11" Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis" Margin="4,2,4,0"/>
-          <TextBlock Text="{Binding Tempo}" FontSize="11" Foreground="{StaticResource Acl}" TextTrimming="CharacterEllipsis" Margin="4,1,4,8"/>
+          <TextBlock Text="{Binding Nome}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="8,10,8,0"/>
+          <TextBlock Text="{Binding Stato}" FontSize="12" Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis" Margin="8,2,8,0"/>
+          <TextBlock Text="{Binding Tempo}" FontSize="12" Foreground="{StaticResource Acl}" TextTrimming="CharacterEllipsis" Margin="8,1,8,10"/>
         </StackPanel>
       </Button>
     </DataTemplate>
@@ -27,7 +27,7 @@
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="126"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
           <Grid Width="112" Height="52">
-            <Border CornerRadius="8" Background="{StaticResource Acd}"><TextBlock Text="{Binding Nome}" FontSize="13" FontWeight="Bold" Foreground="#F3EEFF" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" VerticalAlignment="Center" Margin="8"/></Border>
+            <Border CornerRadius="8" Background="{StaticResource Acd}"><TextBlock Text="{Binding Nome}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource Chiaro}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" VerticalAlignment="Center" Margin="8"/></Border>
             <Border CornerRadius="8" Background="{Binding Converter={StaticResource Immagine}}"/>
           </Grid>
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -42,7 +42,7 @@
   </UserControl.Resources>
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <Border Grid.RowSpan="2" CornerRadius="12" Background="#99130E20" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,0,14,10"/>
+    <Border Grid.RowSpan="2" CornerRadius="12" Background="{StaticResource Barra}" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,0,14,10"/>
     <DockPanel Margin="12,12,26,10">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" x:Name="Ordini">
         <Button Tag="name" Style="{StaticResource LibChip}" Content="A-Z" ToolTip="Ordine alfabetico" Margin="0,0,6,0" Padding="12,0" Click="Ordine_Click"/>
@@ -51,10 +51,10 @@
         <Button x:Name="VistaGriglia" Style="{StaticResource LibChip}" ToolTip="Copertine" AutomationProperties.Name="Copertine" Padding="9,0" Margin="0,0,6,0" Click="Vista_Click"><TextBlock Text="&#xE8A9;" FontFamily="{StaticResource Ico}"/></Button>
         <Button x:Name="VistaElenco" Style="{StaticResource LibChip}" ToolTip="Elenco" AutomationProperties.Name="Elenco" Padding="9,0" Margin="0" Click="Vista_Click"><TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Ico}"/></Button>
       </StackPanel>
-      <Border CornerRadius="7" Background="#0C0A14" BorderBrush="#807A00FF" BorderThickness="1" Height="34" Margin="0,0,10,0">
+      <Border CornerRadius="7" Background="{StaticResource Campo}" BorderBrush="{StaticResource Acc80}" BorderThickness="1" Height="34" Margin="0,0,10,0">
         <Grid>
           <TextBlock Text="&#xE721;" FontFamily="{StaticResource Ico}" Foreground="{StaticResource Sub}" FontSize="13" VerticalAlignment="Center" Margin="14,0,0,0"/>
-          <TextBlock x:Name="Suggerimento" Text="Cerca un gioco" Foreground="#8C80AB" FontSize="13" VerticalAlignment="Center" Margin="40,0,0,0" IsHitTestVisible="False"/>
+          <TextBlock x:Name="Suggerimento" Text="Cerca un gioco" Foreground="{StaticResource Spento}" FontSize="13" VerticalAlignment="Center" Margin="40,0,0,0" IsHitTestVisible="False"/>
           <TextBox x:Name="Cerca" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="2,0" FontSize="13" VerticalContentAlignment="Center" Margin="36,0,10,0"
                    AutomationProperties.Name="Cerca un gioco" TextChanged="Cerca_TextChanged"/>
         </Grid>
@@ -91,8 +91,8 @@
     </StackPanel>
 
     <Grid x:Name="Scheda" Grid.RowSpan="3" Visibility="Collapsed">
-      <Border x:Name="Velo" Background="#99080611" MouseLeftButtonDown="Velo_Click"/>
-      <Border Width="390" HorizontalAlignment="Right" CornerRadius="18" Background="#0E0C17" BorderBrush="{StaticResource Acd}" BorderThickness="1">
+      <Border x:Name="Velo" Background="{StaticResource Velo}" MouseLeftButtonDown="Velo_Click"/>
+      <Border Width="390" HorizontalAlignment="Right" CornerRadius="18" Background="{StaticResource Scheda}" BorderBrush="{StaticResource Acd}" BorderThickness="1">
         <Border.RenderTransform><TranslateTransform x:Name="SchedaX"/></Border.RenderTransform>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="18">
@@ -103,7 +103,7 @@
             </Grid>
             <TextBlock x:Name="SNome" Style="{StaticResource H1}" FontSize="26" TextWrapping="Wrap" Margin="0,14,0,6"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-              <Border CornerRadius="6" Padding="8,2" Background="#262A173F" BorderBrush="{StaticResource Acc}" BorderThickness="1" Margin="0,0,8,0"><TextBlock x:Name="SNegozio" FontSize="11" FontWeight="SemiBold"/></Border>
+              <Border CornerRadius="6" Padding="8,2" Background="{StaticResource Acd}" BorderBrush="{StaticResource Acc}" BorderThickness="1" Margin="0,0,8,0"><TextBlock x:Name="SNegozio" FontSize="11" FontWeight="SemiBold"/></Border>
               <TextBlock x:Name="SStato" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </StackPanel>
             <UniformGrid Columns="3" Margin="0,0,0,18">

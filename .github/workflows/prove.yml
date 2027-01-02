@@ -110,3 +110,5 @@ jobs:
         run: dotnet run --project app/Prove
       - name: Crea Stellar.exe
         run: dotnet build app/Stellar -c Release
+      - name: Contatore FPS sopra un finto gioco
+        run: dotnet run --project app/Prove -- --contatore "$PWD/app/Stellar/bin/Release/net48/Stellar.exe"
