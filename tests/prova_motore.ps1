@@ -87,7 +87,7 @@ Get-Process chiusuralenta -ErrorAction SilentlyContinue | Stop-Process -Force; S
 
 'Rapporto errori'
 $env:USERPROFILE = 'C:\Users\Mario'
-$t = Hide-PrivateText 'File C:\Users\Mario\x su \\casa\Stellar\a da 192.168.1.40 di mario rossi' @('Mario Rossi', 'pc')
+$t = Hide-PrivateText 'File C:\Users\Mario\x su \\casa\Stellar\a da 192.0.2.10 di mario rossi' @('Mario Rossi', 'pc')
 Check "dati personali nascosti: $t" ($t -notmatch 'Mario|casa|192')
 
 'Novità e Discord'

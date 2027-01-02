@@ -250,7 +250,7 @@ static partial class Prove
         });
         Verifica("rapporto: nomi, indirizzi e cartelle personali nascosti", () =>
         {
-            string t = Rapporto.Nascondi(@"File c:\users\mario\x su \\casa\Stellar\a da 192.168.1.40 di mario rossi", new[] { "Mario Rossi", "di" }, @"C:\Users\Mario");
+            string t = Rapporto.Nascondi(@"File c:\users\mario\x su \\casa\Stellar\a da 192.0.2.10 di mario rossi", new[] { "Mario Rossi", "di" }, @"C:\Users\Mario");
             return t == @"File %USERPROFILE%\x su \\server\Stellar\a da x.x.x.x di ***";
         });
         Con((p, diario, json) => Verifica("rapporto: contiene le ultime 300 righe del registro", () =>
