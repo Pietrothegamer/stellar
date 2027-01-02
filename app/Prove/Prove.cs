@@ -44,6 +44,23 @@ static class Prove
             Copertine.Assegna(g, Copertine.IndiceSteam(Path.Combine(d, "steam")), img);
             Prova("copertina con il nome vecchio di Steam", g[1].Verticale);
             Prova("Steam assente", Copertine.IndiceSteam(null).Count == 0 && Copertine.IndiceSteam(Path.Combine(d, "no")).Count == 0);
+
+            File.WriteAllText(Path.Combine(d, "stats.json"), @"{""games"":{""STEAM:10"":7200.5},""last"":{""steam:10"":""2027-01-01T15:52:37.6244542Z"",""steam:20"":""boh""}}");
+            File.WriteAllText(Path.Combine(d, "sessions.json"), @"{""id"":""steam:10"",""sec"":5}");
+            File.WriteAllText(Path.Combine(d, "settings.json"), @"{""favs"":""steam:20""}");
+            Libreria.AggiungiOre(g, d);
+            Prova("ore e ultima partita, maiuscole ignorate", g[0].Secondi == 7200.5 && g[0].Ultima == new DateTime(2027, 1, 1, 15, 52, 37, DateTimeKind.Utc).AddTicks(6244542).ToLocalTime() && g[1].Ultima == null);
+            Prova("una sola sessione e un solo preferito salvati senza elenco", g[0].Sessioni == 1 && !g[0].Preferito && g[1].Preferito);
+            Libreria.AggiungiOre(Libreria.Leggi(f), Path.Combine(d, "no"));
+            Prova("senza ore salvate non si ferma", true);
+
+            var ora = new DateTime(2027, 1, 10, 1, 0, 0);
+            Prova("tempo di gioco", Testi.Ore(30) == "0 h" && Testi.Ore(308) == "5 min" && Testi.Ore(5400) == "1,5 h");
+            Prova("quanto fa", Testi.QuantoFa(null, ora) == "mai" && Testi.QuantoFa(ora.AddHours(-2), ora) == "ieri" && Testi.QuantoFa(ora, ora) == "oggi" && Testi.QuantoFa(ora.AddDays(-6), ora) == "6 giorni fa" && Testi.QuantoFa(ora.AddDays(-9), ora) == "1 gen 2027");
+
+            string exe = Path.Combine(d, "gioco.exe"); File.WriteAllText(exe, "");
+            Prova("collegamenti ammessi", Collegamenti.Consentito("steam://rungameid/10") && Collegamenti.Consentito(exe) && Collegamenti.Consentito("com.epicgames.launcher://apps/x?action=launch"));
+            Prova("collegamenti rifiutati", new[] { "", "file:///C:/a.bat", "C:\\a.bat", "powershell", Path.Combine(d, "manca.exe"), @"\\pc\x\a.exe", "ms-msdt:/id", "gioco.exe" }.All(x => !Collegamenti.Consentito(x)));
         }
         finally { Directory.Delete(d, true); }
         Console.WriteLine(errori == 0 ? "Tutte le prove superate" : errori + " prove non superate");

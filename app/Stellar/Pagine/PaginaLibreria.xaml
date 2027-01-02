@@ -1,0 +1,127 @@
+<UserControl x:Class="Stellar.Pagine.PaginaLibreria"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Stellar" xmlns:p="clr-namespace:Stellar.Pagine" x:Name="Pagina">
+  <UserControl.Resources>
+    <p:ImmagineConverter x:Key="Immagine"/>
+    <BooleanToVisibilityConverter x:Key="SeVero"/>
+    <DataTemplate DataType="{x:Type p:TitoloSezione}">
+      <TextBlock Text="{Binding Testo}" FontFamily="{StaticResource Disp}" FontSize="17" FontWeight="SemiBold" Foreground="White" Margin="-2,0,0,14" Width="{Binding LarghezzaRiga, ElementName=Pagina}"/>
+    </DataTemplate>
+    <DataTemplate x:Key="Copertina" DataType="{x:Type s:Gioco}">
+      <Button Style="{StaticResource CoverCard}" ToolTip="{Binding Nome}" AutomationProperties.Name="{Binding Nome}" Click="Gioco_Click" MouseDoubleClick="Gioco_DoppioClic">
+        <StackPanel Width="{Binding Larghezza, ElementName=Pagina}">
+          <Grid Width="{Binding Larghezza, ElementName=Pagina}" Height="{Binding Altezza, ElementName=Pagina}">
+            <Border CornerRadius="14" Background="{StaticResource Acd}"><TextBlock Text="{Binding Nome}" FontSize="13" FontWeight="Bold" Foreground="#F3EEFF" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" VerticalAlignment="Center" Margin="8"/></Border>
+            <Border CornerRadius="14" Background="{Binding Converter={StaticResource Immagine}}"/>
+            <TextBlock Text="&#xE735;" FontFamily="{StaticResource Ico}" FontSize="14" Foreground="#FDE68A" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,10,0" Visibility="{Binding Preferito, Converter={StaticResource SeVero}}"/>
+          </Grid>
+          <TextBlock Text="{Binding Nome}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="4,10,4,0"/>
+          <TextBlock Text="{Binding Stato}" FontSize="11" Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis" Margin="4,2,4,0"/>
+          <TextBlock Text="{Binding Tempo}" FontSize="11" Foreground="{StaticResource Acl}" TextTrimming="CharacterEllipsis" Margin="4,1,4,8"/>
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="Riga" DataType="{x:Type s:Gioco}">
+      <Button Style="{StaticResource Tile}" Margin="0,0,0,8" Padding="10" Width="{Binding LarghezzaRiga, ElementName=Pagina}" AutomationProperties.Name="{Binding Nome}" Click="Gioco_Click">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="126"/><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+          <Grid Width="112" Height="52">
+            <Border CornerRadius="8" Background="{StaticResource Acd}"><TextBlock Text="{Binding Nome}" FontSize="13" FontWeight="Bold" Foreground="#F3EEFF" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center" VerticalAlignment="Center" Margin="8"/></Border>
+            <Border CornerRadius="8" Background="{Binding Converter={StaticResource Immagine}}"/>
+          </Grid>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Nome}" FontSize="14" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Stato}" FontSize="12" Foreground="{StaticResource Sub}"/>
+          </StackPanel>
+          <TextBlock Grid.Column="2" Text="{Binding Tempo}" FontSize="12" Foreground="{StaticResource Acl}" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="3" Text="{Binding UltimaVolta}" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
+        </Grid>
+      </Button>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Border Grid.RowSpan="2" CornerRadius="12" Background="#99130E20" BorderBrush="{StaticResource Line}" BorderThickness="1" Margin="0,0,14,10"/>
+    <DockPanel Margin="12,12,26,10">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" x:Name="Ordini">
+        <Button Tag="name" Style="{StaticResource LibChip}" Content="A-Z" ToolTip="Ordine alfabetico" Margin="0,0,6,0" Padding="12,0" Click="Ordine_Click"/>
+        <Button Tag="hours" Style="{StaticResource LibChip}" Content="Ore giocate" ToolTip="Prima i più giocati" Margin="0,0,6,0" Padding="12,0" Click="Ordine_Click"/>
+        <Button Tag="recent" Style="{StaticResource LibChip}" Content="Ultima sessione" ToolTip="Prima quelli giocati di recente" Margin="0,0,14,0" Padding="12,0" Click="Ordine_Click"/>
+        <Button x:Name="VistaGriglia" Style="{StaticResource LibChip}" ToolTip="Copertine" AutomationProperties.Name="Copertine" Padding="9,0" Margin="0,0,6,0" Click="Vista_Click"><TextBlock Text="&#xE8A9;" FontFamily="{StaticResource Ico}"/></Button>
+        <Button x:Name="VistaElenco" Style="{StaticResource LibChip}" ToolTip="Elenco" AutomationProperties.Name="Elenco" Padding="9,0" Margin="0" Click="Vista_Click"><TextBlock Text="&#xE8FD;" FontFamily="{StaticResource Ico}"/></Button>
+      </StackPanel>
+      <Border CornerRadius="7" Background="#0C0A14" BorderBrush="#807A00FF" BorderThickness="1" Height="34" Margin="0,0,10,0">
+        <Grid>
+          <TextBlock Text="&#xE721;" FontFamily="{StaticResource Ico}" Foreground="{StaticResource Sub}" FontSize="13" VerticalAlignment="Center" Margin="14,0,0,0"/>
+          <TextBlock x:Name="Suggerimento" Text="Cerca un gioco" Foreground="#8C80AB" FontSize="13" VerticalAlignment="Center" Margin="40,0,0,0" IsHitTestVisible="False"/>
+          <TextBox x:Name="Cerca" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" Padding="2,0" FontSize="13" VerticalContentAlignment="Center" Margin="36,0,10,0"
+                   AutomationProperties.Name="Cerca un gioco" TextChanged="Cerca_TextChanged"/>
+        </Grid>
+      </Border>
+    </DockPanel>
+    <DockPanel Grid.Row="1" Margin="12,0,26,14">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Height="34" VerticalAlignment="Top">
+        <TextBlock x:Name="Conteggio" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+        <Slider x:Name="Grandezza" Style="{StaticResource Slide}" Minimum="130" Maximum="260" SmallChange="10" LargeChange="30" Value="160" Width="110" Margin="18,0,0,0" VerticalAlignment="Center"
+                ToolTip="Grandezza delle copertine" AutomationProperties.Name="Grandezza delle copertine" ValueChanged="Grandezza_ValueChanged"/>
+      </StackPanel>
+      <WrapPanel x:Name="Filtri">
+          <Button Tag="all" Style="{StaticResource LibChip}" Content="Installati" Click="Filtro_Click"/>
+          <Button Tag="todo" Style="{StaticResource LibChip}" Content="Da installare" Click="Filtro_Click"/>
+          <Button Tag="fav" Style="{StaticResource LibChip}" Content="Preferiti" Click="Filtro_Click"/>
+          <Button Tag="recent" Style="{StaticResource LibChip}" Content="Recenti" Click="Filtro_Click"/>
+          <Button Tag="Steam" Style="{StaticResource LibChip}" Content="Steam" Click="Filtro_Click"/>
+          <Button Tag="Epic" Style="{StaticResource LibChip}" Content="Epic" Click="Filtro_Click"/>
+          <Button Tag="GOG" Style="{StaticResource LibChip}" Content="GOG" Click="Filtro_Click"/>
+          <Button Tag="Xbox" Style="{StaticResource LibChip}" Content="Xbox" Click="Filtro_Click"/>
+          <Button Tag="EA" Style="{StaticResource LibChip}" Content="EA" Click="Filtro_Click"/>
+          <Button Tag="Ubisoft" Style="{StaticResource LibChip}" Content="Ubisoft" Click="Filtro_Click"/>
+          <Button Tag="Manuale" Style="{StaticResource LibChip}" Content="Aggiunti a mano" Click="Filtro_Click"/>
+      </WrapPanel>
+    </DockPanel>
+    <ScrollViewer x:Name="Scorri" Grid.Row="2" VerticalScrollBarVisibility="Auto" ScrollChanged="Scorri_ScrollChanged" SizeChanged="Scorri_SizeChanged">
+      <ItemsControl x:Name="Griglia" Margin="8,14,0,0">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      </ItemsControl>
+    </ScrollViewer>
+    <StackPanel x:Name="Vuoto" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+      <TextBlock x:Name="VuotoTitolo" FontFamily="{StaticResource Disp}" FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+      <TextBlock x:Name="VuotoTesto" FontSize="13" Foreground="{StaticResource Sub}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,6,0,0"/>
+    </StackPanel>
+
+    <Grid x:Name="Scheda" Grid.RowSpan="3" Visibility="Collapsed">
+      <Border x:Name="Velo" Background="#99080611" MouseLeftButtonDown="Velo_Click"/>
+      <Border Width="390" HorizontalAlignment="Right" CornerRadius="18" Background="#0E0C17" BorderBrush="{StaticResource Acd}" BorderThickness="1">
+        <Border.RenderTransform><TranslateTransform x:Name="SchedaX"/></Border.RenderTransform>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="18">
+            <Grid Height="196">
+              <Border CornerRadius="14" Background="{StaticResource Acd}"/>
+              <Border x:Name="SImmagine" CornerRadius="14"/>
+              <Button x:Name="SChiudi" Style="{StaticResource BtnRound}" Content="&#xE8BB;" FontSize="11" Width="34" Height="34" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0" AutomationProperties.Name="Chiudi la scheda" Click="ChiudiScheda_Click"/>
+            </Grid>
+            <TextBlock x:Name="SNome" Style="{StaticResource H1}" FontSize="26" TextWrapping="Wrap" Margin="0,14,0,6"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+              <Border CornerRadius="6" Padding="8,2" Background="#262A173F" BorderBrush="{StaticResource Acc}" BorderThickness="1" Margin="0,0,8,0"><TextBlock x:Name="SNegozio" FontSize="11" FontWeight="SemiBold"/></Border>
+              <TextBlock x:Name="SStato" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </StackPanel>
+            <UniformGrid Columns="3" Margin="0,0,0,18">
+              <StackPanel><TextBlock x:Name="SOre" Style="{StaticResource Big}" FontSize="20"/><TextBlock Text="tempo di gioco" Style="{StaticResource Small}"/></StackPanel>
+              <StackPanel><TextBlock x:Name="SUltima" Style="{StaticResource Big}" FontSize="20" TextTrimming="CharacterEllipsis"/><TextBlock Text="ultima sessione" Style="{StaticResource Small}"/></StackPanel>
+              <StackPanel><TextBlock x:Name="SSessioni" Style="{StaticResource Big}" FontSize="20"/><TextBlock Text="sessioni" Style="{StaticResource Small}"/></StackPanel>
+            </UniformGrid>
+            <Button x:Name="SAvvia" Style="{StaticResource BtnPrimary}" Height="46" Margin="0,0,0,14" Click="Avvia_Click"/>
+            <WrapPanel>
+              <Button x:Name="SCartella" Style="{StaticResource BtnSmall}" Content="Apri cartella" Margin="0,0,8,8" Click="Cartella_Click"/>
+              <Button x:Name="SVerifica" Style="{StaticResource BtnSmall}" Content="Verifica file" Margin="0,0,8,8" Click="Verifica_Click"/>
+              <Button x:Name="SNegozioApri" Style="{StaticResource BtnSmall}" Content="Pagina del negozio" Margin="0,0,8,8" Click="Negozio_Click"/>
+            </WrapPanel>
+            <TextBlock x:Name="SMessaggio" Style="{StaticResource Small}" Foreground="#FFB547" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            <TextBlock x:Name="SPercorso" Style="{StaticResource Small}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>
