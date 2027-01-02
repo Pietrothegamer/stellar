@@ -98,3 +98,15 @@ jobs:
       - name: Installa e disinstalla
         shell: cmd
         run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\prova_installer.ps1 -Vera
+  csharp:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Prove del motore
+        run: dotnet run --project app/Prove
+      - name: Crea Stellar.exe
+        run: dotnet build app/Stellar -c Release
