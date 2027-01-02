@@ -71,6 +71,7 @@ static partial class Prove
         finally { Directory.Delete(d, true); }
         ProveFps();
         ProveDati();
+        ProveLibreria();
         Console.WriteLine(errori == 0 ? "Tutte le prove superate" : errori + " prove non superate");
         return errori == 0 ? 0 : 1;
     }

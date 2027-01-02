@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
 
 namespace Stellar;
 
@@ -20,6 +18,12 @@ public sealed class Gioco
     public bool Installato { get; }
     public string Avvio { get; set; } = "";
     public string Cartella { get; set; } = "";
+    public string Processo { get; set; } = "";
+    public string Eseguibile { get; set; } = "";
+    public string Prova { get; set; } = "";   // scheda del negozio: se sparisce, il gioco non c'è più
+    public bool Extra { get; set; }   // trovato in una cartella extra
+    public IReadOnlyList<string> AltriNegozi { get; set; } = Array.Empty<string>();
+    public bool CopertinaScelta { get; set; }
     public double Secondi { get; set; }
     public DateTime? Ultima { get; set; }
     public int Sessioni { get; set; }
@@ -34,79 +38,63 @@ public sealed class Gioco
     public string? SteamId => Id.StartsWith("steam:", StringComparison.Ordinal) ? Id.Substring(6) : null;
 }
 
-// Legge i dati salvati da Stellar 3.6. Non scrive mai niente.
+// Legge i dati salvati. Non scrive mai la libreria (se deve recuperare un file rovinato lo annota nel registro).
 public static class Libreria
 {
     // STELLAR_DATI: cartella di dati finti per le prove, così non si toccano quelli veri
     public static string CartellaDati => Environment.GetEnvironmentVariable("STELLAR_DATI") is { Length: > 0 } prova ? prova : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StellarLauncher");
 
-    public static List<Gioco> Leggi(string file)
+    // presente: quali giochi installati ci sono ancora (di solito ControlloInstallato). Gli altri restano solo tra quelli da installare.
+    public static List<Gioco> Leggi(string file, Func<Gioco, bool>? presente = null)
     {
-        if (LeggiOggetto(file) is not { } radice) return new List<Gioco>();
-        var visti = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var giochi = new List<Gioco>();
-        // prima quelli installati: se un gioco è in più elenchi vale il primo
-        foreach (var (elenco, installato) in new[] { ("scanned", true), ("manual", true), ("owned", false) })
-        {
-            if (!radice.TryGetValue(elenco, out var v) || v is not object[] voci) continue;
-            foreach (var g in voci.OfType<Dictionary<string, object?>>().Select(SenzaMaiuscole))
-            {
-                string id = Testo(g, "Id"), nome = Testo(g, "Name");
-                if (id.Length == 0 || nome.Length == 0 || !visti.Add(id)) continue;
-                giochi.Add(new Gioco(id, nome, Testo(g, "Source"), installato) { Avvio = Testo(g, "Launch"), Cartella = Testo(g, "Dir") });
-            }
-        }
+        var (_, _, json) = Dati(Path.GetDirectoryName(Path.GetFullPath(file))!);
+        if (json.Leggi(file) is not Dictionary<string, object?> radice) return new List<Gioco>();
+        List<Gioco> Elenco(string nome, bool installato) => Json.Elenco(radice, nome).OfType<Dictionary<string, object?>>()
+            .Select(d => VociLibreria.Leggi(d, installato)).Where(g => g.Id.Length > 0 && g.Nome.Length > 0).ToList();
+
+        var giochi = UnioneLibreria.Unisci(Elenco("scanned", true).Where(g => presente == null || presente(g)),
+                                           Elenco("manual", true).Where(g => presente == null || presente(g)));
+        var visti = new HashSet<string>(giochi.Select(g => g.Id), StringComparer.OrdinalIgnoreCase);
+        giochi.AddRange(Elenco("owned", false).Where(g => visti.Add(g.Id)));
         return giochi;
     }
 
     // Ore totali, anche dei giochi disinstallati, e numero di partite registrate
     public static (double Secondi, int Partite) Totali(string cartella)
     {
-        var ore = LeggiOggetto(Path.Combine(cartella, "stats.json"));
-        double tot = ore != null && ore.TryGetValue("games", out var a) && a is Dictionary<string, object?> d
-            ? d.Values.Where(v => v is IConvertible and not string).Sum(v => Convert.ToDouble(v, CultureInfo.InvariantCulture)) : 0;
-        return (tot, LeggiJson(Path.Combine(cartella, "sessions.json")) switch { object[] e => e.Length, Dictionary<string, object?> => 1, _ => 0 });
+        var (percorsi, _, json) = Dati(cartella);
+        return (Statistiche.Carica(json, percorsi).Giochi.Values.Sum(), Sessioni.Carica(json, percorsi).Elenco.Count);
     }
 
-    // Ore, ultima partita, sessioni e preferiti salvati da Stellar
+    // Ore, ultima partita, sessioni, preferiti e copertine scelte salvati da Stellar
     public static void AggiungiOre(List<Gioco> giochi, string cartella)
     {
-        var ore = LeggiOggetto(Path.Combine(cartella, "stats.json"));
-        var perGioco = ore != null && ore.TryGetValue("games", out var a) ? a as Dictionary<string, object?> : null;
-        var ultime = ore != null && ore.TryGetValue("last", out var b) ? b as Dictionary<string, object?> : null;
-        var sessioni = (LeggiJson(Path.Combine(cartella, "sessions.json")) switch
-        {
-            object[] elenco => elenco.OfType<Dictionary<string, object?>>(),
-            Dictionary<string, object?> una => new[] { una },   // PowerShell salva un elenco di un solo elemento senza parentesi
-            _ => Enumerable.Empty<Dictionary<string, object?>>()
-        }).GroupBy(s => Testo(s, "id")).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
-        var impostazioni = LeggiOggetto(Path.Combine(cartella, "settings.json"));
-        object? favs = null;
-        impostazioni?.TryGetValue("favs", out favs);
-        var preferiti = new HashSet<string>(favs switch { object[] e => e.OfType<string>(), string s => new[] { s }, _ => Enumerable.Empty<string>() }, StringComparer.OrdinalIgnoreCase);
+        var (percorsi, diario, json) = Dati(cartella);
+        var ore = Statistiche.Carica(json, percorsi);
+        var sessioni = Sessioni.Carica(json, percorsi).Elenco.GroupBy(s => s.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        var impostazioni = Impostazioni.Carica(json, percorsi, diario);
         foreach (var g in giochi)
         {
-            if (perGioco != null && perGioco.TryGetValue(g.Id, out var s) && s is IConvertible and not string) g.Secondi = Convert.ToDouble(s, CultureInfo.InvariantCulture);
-            if (ultime != null && DateTime.TryParse(Testo(ultime, g.Id), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d)) g.Ultima = d.ToLocalTime();
+            g.Secondi = ore.Secondi(g.Id);
+            g.Ultima = ore.UltimaVolta(g.Id);
             g.Sessioni = sessioni.TryGetValue(g.Id, out int n) ? n : 0;
-            g.Preferito = preferiti.Contains(g.Id);
+            g.Preferito = impostazioni.Preferito(g.Id);
+            if (impostazioni.CopertinaScelta(g.Id) is not { } nome) continue;
+            string immagine = Path.Combine(percorsi.CopertineScelte, nome);
+            if (!File.Exists(immagine)) continue;
+            g.Copertina = g.Sfondo = immagine;
+            g.Verticale = nome.EndsWith("_v.jpg", StringComparison.OrdinalIgnoreCase);
+            g.CopertinaScelta = true;
         }
     }
 
-    static object? LeggiJson(string file) =>
-        File.Exists(file) ? new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 }.DeserializeObject(File.ReadAllText(file)) : null;
-
-    // i nomi dei campi si leggono senza distinguere maiuscole e minuscole, come faceva PowerShell
-    static Dictionary<string, object?>? LeggiOggetto(string file) => LeggiJson(file) is Dictionary<string, object?> d ? SenzaMaiuscole(d) : null;
-
-    static Dictionary<string, object?> SenzaMaiuscole(Dictionary<string, object?> d)
+    static (Percorsi, Diario, FileJson) Dati(string cartella)
     {
-        var r = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var v in d) r[v.Key] = v.Value is Dictionary<string, object?> f ? SenzaMaiuscole(f) : v.Value;
-        return r;
+        var percorsi = new Percorsi(cartella);
+        var diario = new Diario(percorsi);
+        return (percorsi, diario, new FileJson(percorsi, diario));
     }
-
-    static string Testo(Dictionary<string, object?> g, string campo) => g.TryGetValue(campo, out var v) ? v as string ?? "" : "";
 }
 
 // Cerca le copertine tra le immagini di Steam e quelle già scaricate da Stellar
@@ -136,7 +124,7 @@ public static class Copertine
     {
         foreach (var g in giochi)
         {
-            if (g.SteamId is not { } id) continue;
+            if (g.CopertinaScelta || g.SteamId is not { } id) continue;
             string? f = Verticali.Select(n => indice.TryGetValue(id + "|" + n, out var p) ? p : null).FirstOrDefault(p => p != null)
                         ?? Esiste(Path.Combine(cartellaImmagini, id + "_portrait.jpg"));
             g.Verticale = f != null;
