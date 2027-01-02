@@ -15,6 +15,7 @@
     <Compile Include="..\Stellar\Libreria.cs" />
     <Compile Include="..\Stellar\Testi.cs" />
     <Compile Include="..\Stellar\Tema.cs" />
+    <Compile Include="..\Stellar\Tinta.cs" />
     <Compile Include="..\Stellar\Contatore\ContaFotogrammi.cs" />
     <Compile Include="..\Stellar\Contatore\TracciaFps.cs" />
     <Compile Include="..\Stellar\Contatore\Primo.cs" />

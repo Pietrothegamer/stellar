@@ -372,6 +372,7 @@
           <ControlTemplate TargetType="Button">
             <Grid Background="Transparent">
               <Border x:Name="hv" CornerRadius="12" Background="#FFFFFF" Opacity="0"/>
+              <Border x:Name="riflesso" CornerRadius="12" Opacity="0" IsHitTestVisible="False"/>
               <ContentPresenter Margin="16,0,10,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
             </Grid>
             <ControlTemplate.Triggers>
@@ -641,4 +642,72 @@
         </Setter.Value>
       </Setter>
     </Style>
-  </ResourceDictionary>
+    <!-- contorno che compare solo muovendosi con la tastiera -->
+    <Style x:Key="Fuoco"><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Border CornerRadius="14" BorderThickness="2" BorderBrush="#FFFFFF" Margin="-3"/></ControlTemplate></Setter.Value></Setter></Style>
+    <!-- vetro: lo sfondo (immagine sfocata) lo mette la pagina; "riflesso" e "bordo" li muove Movimento.cs -->
+    <LinearGradientBrush x:Key="VetroTinta" StartPoint="0,0" EndPoint="0.35,1"><GradientStop Color="#40FFFFFF" Offset="0"/><GradientStop Color="#1EFFFFFF" Offset="0.45"/><GradientStop Color="#14FFFFFF" Offset="1"/></LinearGradientBrush>
+    <LinearGradientBrush x:Key="VetroBordo" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#70FFFFFF" Offset="0"/><GradientStop Color="#2CFFFFFF" Offset="0.25"/><GradientStop Color="#20FFFFFF" Offset="1"/></LinearGradientBrush>
+    <Style x:Key="Vetro" TargetType="ContentControl">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Background" Value="#66080611"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContentControl">
+        <Grid>
+          <Border CornerRadius="16" Background="{TemplateBinding Background}"/>
+          <Border CornerRadius="16" Background="#8C080611"/>
+          <Border CornerRadius="16" Background="{StaticResource VetroTinta}" BorderBrush="{StaticResource VetroBordo}" BorderThickness="1"/>
+          <ContentPresenter Margin="{TemplateBinding Padding}"/>
+        </Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="BtnVetro" TargetType="Button">
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="Background" Value="#66080611"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="24,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Fuoco}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Border CornerRadius="13" Background="{TemplateBinding Background}"/>
+          <Border CornerRadius="13" Background="#8C080611"/>
+          <Border x:Name="filo" CornerRadius="13" Background="{StaticResource VetroTinta}" BorderBrush="{StaticResource VetroBordo}" BorderThickness="1"/>
+          <Border x:Name="riflesso" CornerRadius="13" Opacity="0" IsHitTestVisible="False"/>
+          <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="BtnGioco" TargetType="Button">
+      <Setter Property="FontFamily" Value="{StaticResource Disp}"/>
+      <Setter Property="FontSize" Value="18"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource Fuoco}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Grid>
+          <Border CornerRadius="13" Background="{TemplateBinding Background}"/>
+          <Border x:Name="filo" CornerRadius="13" BorderThickness="1"><Border.BorderBrush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#8CFFFFFF" Offset="0"/><GradientStop Color="#10FFFFFF" Offset="0.4"/><GradientStop Color="#30000000" Offset="1"/></LinearGradientBrush></Border.BorderBrush></Border>
+          <Border CornerRadius="13" IsHitTestVisible="False"><Border.Background>
+            <LinearGradientBrush StartPoint="0,0.35" EndPoint="1,0.65"><LinearGradientBrush.RelativeTransform><TranslateTransform x:Name="fascia" X="-1.3"/></LinearGradientBrush.RelativeTransform><GradientStop Color="#00FFFFFF" Offset="0.35"/><GradientStop Color="#73FFFFFF" Offset="0.5"/><GradientStop Color="#00FFFFFF" Offset="0.65"/></LinearGradientBrush>
+          </Border.Background></Border>
+          <Border x:Name="riflesso" CornerRadius="13" Opacity="0" IsHitTestVisible="False"/>
+          <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="fascia" Storyboard.TargetProperty="X" From="-1.3" To="1.3" Duration="0:0:0.8"/></Storyboard></BeginStoryboard></Trigger.EnterActions></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Riquadro" TargetType="ContentControl">
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContentControl">
+        <Grid>
+          <Border CornerRadius="18" BorderThickness="1"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#B8181525" Offset="0"/><GradientStop Color="#80181525" Offset="1"/></LinearGradientBrush></Border.Background>
+            <Border.BorderBrush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#2CFFFFFF" Offset="0"/><GradientStop Color="#12FFFFFF" Offset="0.2"/></LinearGradientBrush></Border.BorderBrush></Border>
+          <ContentPresenter Margin="{TemplateBinding Padding}"/>
+          <Border x:Name="bordo" CornerRadius="18" BorderThickness="1.2" Opacity="0" IsHitTestVisible="False"/>
+        </Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+</ResourceDictionary>

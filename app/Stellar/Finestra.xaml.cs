@@ -14,7 +14,11 @@ public partial class Finestra : Window
         InitializeComponent();
         PgHome.ApriLibreria += () => Mostra("Libreria");
         PgHome.ApriGioco += g => { Mostra("Libreria"); PgLibreria.ApriScheda(g); };
+        foreach (Button b in Voci.Children) Movimento.SetTocco(b, true);
         Mostra("Home");
+        // mentre giochi, Stellar resta fermo in sottofondo
+        Activated += (_, _) => PgHome.Muovi(true);
+        Deactivated += (_, _) => PgHome.Muovi(false);
         Loaded += async (_, _) =>
         {
             var a = await Archivio.Leggi();
@@ -42,7 +46,7 @@ public partial class Finestra : Window
             testi[0].Foreground = (Brush)FindResource(scelta ? "Acl" : "Sub");
             testi[1].Foreground = scelta ? Brushes.White : (Brush)FindResource("Sub");
         }
-        Indicatore.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(i * 48, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase() });
+        Movimento.Anima(Indicatore, TranslateTransform.YProperty, i * 48, 380, Movimento.Morbido);
         Titolo.Text = InArrivo.Text = pagina;
         PgLibreria.Visibility = pagina == "Libreria" ? Visibility.Visible : Visibility.Collapsed;
         PgHome.Visibility = pagina == "Home" ? Visibility.Visible : Visibility.Collapsed;
