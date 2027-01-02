@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using Microsoft.Win32;
 
 namespace Stellar;
 
@@ -20,11 +19,13 @@ public sealed class Archivio
         try
         {
             string dati = Libreria.CartellaDati;
-            string? steam = (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string)?.Replace('/', '\\');
+            var pc = Ambiente.Questo();
+            string steam = SteamLocale.Cartella(pc);
+            var oreSteam = SteamLocale.Giochi(pc);
             var giochi = Libreria.Leggi(Path.Combine(dati, "library.json"), g => ControlloInstallato.Installato(g, saltaRete: true));
-            Libreria.AggiungiOre(giochi, dati);
+            Libreria.AggiungiOre(giochi, dati, oreSteam);
             Copertine.Assegna(giochi, Copertine.IndiceSteam(steam), Path.Combine(dati, "cache", "img"));
-            (a.SecondiTotali, a.Partite) = Libreria.Totali(dati);
+            (a.SecondiTotali, a.Partite) = Libreria.Totali(dati, oreSteam);
             a.Giochi = giochi;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or FormatException or OverflowException) { a.Errore = e.Message; }

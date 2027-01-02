@@ -60,14 +60,19 @@ public static class Libreria
     }
 
     // Ore totali, anche dei giochi disinstallati, e numero di partite registrate
-    public static (double Secondi, int Partite) Totali(string cartella)
+    public static (double Secondi, int Partite) Totali(string cartella, IReadOnlyDictionary<string, DatiSteam>? steam = null)
     {
         var (percorsi, _, json) = Dati(cartella);
-        return (Statistiche.Carica(json, percorsi).Giochi.Values.Sum(), Sessioni.Carica(json, percorsi).Elenco.Count);
+        var ore = Statistiche.Carica(json, percorsi).Giochi.ToDictionary(g => g.Key, g => g.Value, StringComparer.OrdinalIgnoreCase);
+        // contano anche i giochi disinstallati: le ore restano tue
+        if (steam != null)
+            foreach (var s in steam)
+                ore["steam:" + s.Key] = Math.Max(ore.TryGetValue("steam:" + s.Key, out var nostre) ? nostre : 0, s.Value.Minuti * 60.0);
+        return (ore.Values.Sum(), Sessioni.Carica(json, percorsi).Elenco.Count);
     }
 
     // Ore, ultima partita, sessioni, preferiti e copertine scelte salvati da Stellar
-    public static void AggiungiOre(List<Gioco> giochi, string cartella)
+    public static void AggiungiOre(List<Gioco> giochi, string cartella, IReadOnlyDictionary<string, DatiSteam>? steam = null)
     {
         var (percorsi, diario, json) = Dati(cartella);
         var ore = Statistiche.Carica(json, percorsi);
@@ -80,6 +85,11 @@ public static class Libreria
             g.Ultima = ore.UltimaVolta(g.Id);
             g.Sessioni = sessioni.TryGetValue(g.Id, out int n) ? n : 0;
             g.Preferito = impostazioni.Preferito(g.Id);
+            if (steam != null && g.SteamId is { } numero && steam.TryGetValue(numero, out var dati))
+            {
+                g.Secondi = Math.Max(g.Secondi, dati.Minuti * 60.0);
+                if (dati.Ultima is { } u && !(g.Ultima >= u)) g.Ultima = u;
+            }
             if (impostazioni.CopertinaScelta(g.Id) is not { } nome) continue;
             string immagine = Path.Combine(percorsi.CopertineScelte, nome);
             if (!File.Exists(immagine)) continue;

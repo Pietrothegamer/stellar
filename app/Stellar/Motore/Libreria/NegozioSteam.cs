@@ -12,18 +12,9 @@ public sealed class NegozioSteam : INegozio
     public NegozioSteam(Ambiente pc) { this.pc = pc; }
     public string Nome => "Steam";
 
-    // "" se Steam non c'è
-    internal static string Radice_(Ambiente pc)
-    {
-        string radice = pc.Registro.Valore(Radice.Utente, @"Software\Valve\Steam", "SteamPath") ?? "";
-        if (radice.Length == 0)
-            radice = new[] { pc.ProgrammiX86, pc.Programmi }.Where(c => c.Length > 0).Select(c => Path.Combine(c, "Steam")).FirstOrDefault(Directory.Exists) ?? "";
-        return radice.Replace('/', '\\');
-    }
-
     List<string> Librerie()
     {
-        string radice = Radice_(pc);
+        string radice = SteamLocale.Cartella(pc);
         if (radice.Length == 0) return new List<string>();
         var librerie = new List<string> { radice };
         string vdf = Path.Combine(radice, "steamapps", "libraryfolders.vdf");

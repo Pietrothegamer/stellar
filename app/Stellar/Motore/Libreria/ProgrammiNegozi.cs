@@ -23,7 +23,7 @@ public static class ProgrammiNegozi
     public static IReadOnlyList<ProgrammaNegozio> Elenco(Ambiente pc)
     {
         var steam = new ProgrammaNegozio("Steam", "Steam", "https://store.steampowered.com/about/");
-        string radice = NegozioSteam.Radice_(pc);
+        string radice = SteamLocale.Cartella(pc);
         if (radice.Length > 0) steam.Programma = Path.Combine(radice, "steam.exe");
         steam.Installato = File.Exists(steam.Programma);
 
