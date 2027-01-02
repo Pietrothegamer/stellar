@@ -1,0 +1,52 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Stellar;
+
+// Prove del motore in C#. Uso: dotnet run --project app/Prove
+static class Prove
+{
+    static int errori;
+    static void Prova(string nome, bool ok)
+    {
+        Console.WriteLine((ok ? "  ok   " : "  ERRORE   ") + nome);
+        if (!ok) { errori++; Console.WriteLine("::error::C#: " + nome); }
+    }
+
+    static int Main()
+    {
+        string d = Path.Combine(Path.GetTempPath(), "stellar prove " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(d);
+        try
+        {
+            string f = Path.Combine(d, "library.json");
+            Prova("senza file: libreria vuota", Libreria.Leggi(f).Count == 0);
+            File.WriteAllText(f, "[]");
+            Prova("formato inatteso: libreria vuota", Libreria.Leggi(f).Count == 0);
+            File.WriteAllText(f, @"{""scanned"":[{""Id"":""steam:10"",""Name"":""Perché No"",""Source"":""Steam""},null,{""Name"":""senza id""}],
+                ""manual"":null,""owned"":[{""Id"":""steam:10"",""Name"":""doppio"",""Source"":""Steam""},{""Id"":""steam:20"",""Name"":""Due"",""Source"":""Steam""},{""Id"":""epic:x"",""Name"":""Tre"",""Source"":""Epic""}]}");
+            string prima = File.ReadAllText(f);
+            List<Gioco> g = Libreria.Leggi(f);
+            Prova("tre giochi, senza doppioni né voci rotte", g.Count == 3 && g[0].Nome == "Perché No" && g[0].Installato && !g[1].Installato);
+            Prova("il file non viene modificato", File.ReadAllText(f) == prima);
+
+            string lc = Path.Combine(d, "steam", "appcache", "librarycache"), img = Path.Combine(d, "img");
+            Directory.CreateDirectory(Path.Combine(lc, "10", "abc")); Directory.CreateDirectory(img);
+            File.WriteAllText(Path.Combine(lc, "10", "header.jpg"), ""); File.WriteAllText(Path.Combine(lc, "10", "abc", "library_capsule.jpg"), "");
+            File.WriteAllText(Path.Combine(img, "20_header.jpg"), "");
+            var i = Copertine.IndiceSteam(Path.Combine(d, "steam"));
+            Copertine.Assegna(g, i, img);
+            Prova("copertina verticale con il nome nuovo di Steam", g[0].Verticale && g[0].Copertina!.EndsWith("library_capsule.jpg"));
+            Prova("senza verticale usa quella larga", !g[1].Verticale && g[1].Copertina!.EndsWith("20_header.jpg"));
+            Prova("gioco non di Steam: nessuna copertina", g[2].Copertina == null);
+            File.WriteAllText(Path.Combine(lc, "20_library_600x900.jpg"), "");
+            Copertine.Assegna(g, Copertine.IndiceSteam(Path.Combine(d, "steam")), img);
+            Prova("copertina con il nome vecchio di Steam", g[1].Verticale);
+            Prova("Steam assente", Copertine.IndiceSteam(null).Count == 0 && Copertine.IndiceSteam(Path.Combine(d, "no")).Count == 0);
+        }
+        finally { Directory.Delete(d, true); }
+        Console.WriteLine(errori == 0 ? "Tutte le prove superate" : errori + " prove non superate");
+        return errori == 0 ? 0 : 1;
+    }
+}
