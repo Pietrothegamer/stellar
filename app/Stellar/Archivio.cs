@@ -21,7 +21,7 @@ public sealed class Archivio
         {
             string dati = Libreria.CartellaDati;
             string? steam = (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string)?.Replace('/', '\\');
-            var giochi = Libreria.Leggi(Path.Combine(dati, "library.json"));
+            var giochi = Libreria.Leggi(Path.Combine(dati, "library.json"), g => ControlloInstallato.Installato(g, saltaRete: true));
             Libreria.AggiungiOre(giochi, dati);
             Copertine.Assegna(giochi, Copertine.IndiceSteam(steam), Path.Combine(dati, "cache", "img"));
             (a.SecondiTotali, a.Partite) = Libreria.Totali(dati);
