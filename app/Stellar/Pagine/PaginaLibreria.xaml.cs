@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -12,7 +11,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 
 namespace Stellar.Pagine;
 
@@ -37,29 +35,13 @@ public partial class PaginaLibreria : UserControl
     {
         InitializeComponent();
         Griglia.ItemsSource = mostrati;
-        Loaded += Carica;
     }
 
-    async void Carica(object sender, RoutedEventArgs e)
+    public void Imposta(Archivio a)
     {
-        Loaded -= Carica;
-        try
-        {
-            string dati = Libreria.CartellaDati;
-            string? steam = (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string)?.Replace('/', '\\');
-            giochi = await Task.Run(() =>
-            {
-                var l = Libreria.Leggi(Path.Combine(dati, "library.json"));
-                Libreria.AggiungiOre(l, dati);
-                Copertine.Assegna(l, Copertine.IndiceSteam(steam), Path.Combine(dati, "cache", "img"));
-                return l;
-            });
-            Mostra();
-        }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or FormatException or OverflowException)
-        {
-            Avviso("Non riesco a leggere la libreria", x.Message);
-        }
+        if (a.Errore != null) { Avviso("Non riesco a leggere la libreria", a.Errore); return; }
+        giochi = a.Giochi;
+        Mostra();
     }
 
     void Mostra()
@@ -166,11 +148,12 @@ public partial class PaginaLibreria : UserControl
     }
 
     // ------------------------------------------------ scheda del gioco
-    void Gioco_Click(object sender, RoutedEventArgs e)
+    void Gioco_Click(object sender, RoutedEventArgs e) => ApriScheda((Gioco)((Button)sender).DataContext);
+
+    public void ApriScheda(Gioco g)
     {
-        var g = (Gioco)((Button)sender).DataContext;
         aperto = g;
-        SImmagine.Background = ImmagineConverter.Pennello(g, 800);
+        SImmagine.Background = ImmagineConverter.Leggi(g.Sfondo ?? g.Copertina, 800);
         SNome.Text = g.Nome; SNegozio.Text = g.Negozio;
         SStato.Text = g.Installato ? "installato" : "da installare";
         SStato.Foreground = (Brush)new BrushConverter().ConvertFromString(g.Installato ? "#00D26A" : "#FFB547")!;
@@ -233,17 +216,17 @@ public sealed class TitoloSezione
 // Immagine del gioco, letta già rimpicciolita per usare meno RAM
 public sealed class ImmagineConverter : IValueConverter
 {
-    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is Gioco g ? Pennello(g, g.Verticale ? 300 : 460) : null;
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is Gioco g ? Leggi(g.Copertina, g.Verticale ? 300 : 460) : null;
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 
-    public static ImageBrush? Pennello(Gioco g, int larghezza)
+    public static ImageBrush? Leggi(string? file, int larghezza)
     {
-        if (g.Copertina == null) return null;
+        if (file == null) return null;
         try
         {
             var b = new BitmapImage();
             b.BeginInit();
-            b.UriSource = new Uri(g.Copertina);
+            b.UriSource = new Uri(file);
             b.DecodePixelWidth = larghezza;
             b.CacheOption = BitmapCacheOption.OnLoad;
             b.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;

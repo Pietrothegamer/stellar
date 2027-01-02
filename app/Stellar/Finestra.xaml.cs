@@ -12,9 +12,18 @@ public partial class Finestra : Window
     public Finestra()
     {
         InitializeComponent();
-        Mostra("Libreria");
+        PgHome.ApriLibreria += () => Mostra("Libreria");
+        PgHome.ApriGioco += g => { Mostra("Libreria"); PgLibreria.ApriScheda(g); };
+        Mostra("Home");
+        Loaded += async (_, _) =>
+        {
+            var a = await Archivio.Leggi();
+            PgHome.Imposta(a); PgLibreria.Imposta(a);
+        };
         StateChanged += (_, _) =>
         {
+            PgHome.Attiva(PgHome.Visibility == Visibility.Visible && WindowState != WindowState.Minimized);
+            if (WindowState == WindowState.Minimized) return;
             bool grande = WindowState == WindowState.Maximized;
             Tutto.Margin = grande ? new Thickness(8) : new Thickness(0);   // Windows taglia i bordi delle finestre ingrandite
             Ingrandisci.Content = grande ? "\uE923" : "\uE922";
@@ -36,7 +45,9 @@ public partial class Finestra : Window
         Indicatore.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(i * 48, TimeSpan.FromMilliseconds(260)) { EasingFunction = new CubicEase() });
         Titolo.Text = InArrivo.Text = pagina;
         PgLibreria.Visibility = pagina == "Libreria" ? Visibility.Visible : Visibility.Collapsed;
-        PgInArrivo.Visibility = pagina == "Libreria" ? Visibility.Collapsed : Visibility.Visible;
+        PgHome.Visibility = pagina == "Home" ? Visibility.Visible : Visibility.Collapsed;
+        PgInArrivo.Visibility = pagina is "Libreria" or "Home" ? Visibility.Collapsed : Visibility.Visible;
+        PgHome.Attiva(pagina == "Home");
     }
 
     void Voce_Click(object sender, RoutedEventArgs e) => Mostra((string)((Button)sender).Tag);

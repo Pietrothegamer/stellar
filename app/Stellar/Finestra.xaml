@@ -61,7 +61,8 @@
     </StackPanel>
 
     <Grid Grid.Row="1" Grid.Column="1" Margin="24,4,18,18">
-      <p:PaginaLibreria x:Name="PgLibreria"/>
+      <p:PaginaHome x:Name="PgHome"/>
+      <p:PaginaLibreria x:Name="PgLibreria" Visibility="Collapsed"/>
       <StackPanel x:Name="PgInArrivo" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
         <TextBlock Text="&#xE90F;" FontFamily="{StaticResource Ico}" FontSize="34" Foreground="{StaticResource Acl}" HorizontalAlignment="Center"/>
         <TextBlock x:Name="InArrivo" FontFamily="{StaticResource Disp}" FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,6"/>

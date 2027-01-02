@@ -26,6 +26,7 @@ public sealed class Gioco
     public bool Preferito { get; set; }
     public string? Copertina { get; set; }
     public bool Verticale { get; set; }
+    public string? Sfondo { get; set; }
     public string Stato => Installato ? Negozio : Negozio + ", da installare";
     public string Tempo => Secondi > 0 ? Testi.Ore(Secondi) + (Ultima is { } u ? ", " + Testi.QuantoFa(u, DateTime.Now) : "") : "mai giocato";
     public string UltimaVolta => "ultima: " + Testi.QuantoFa(Ultima, DateTime.Now);
@@ -56,6 +57,15 @@ public static class Libreria
             }
         }
         return giochi;
+    }
+
+    // Ore totali, anche dei giochi disinstallati, e numero di partite registrate
+    public static (double Secondi, int Partite) Totali(string cartella)
+    {
+        var ore = LeggiOggetto(Path.Combine(cartella, "stats.json"));
+        double tot = ore != null && ore.TryGetValue("games", out var a) && a is Dictionary<string, object?> d
+            ? d.Values.Where(v => v is IConvertible and not string).Sum(v => Convert.ToDouble(v, CultureInfo.InvariantCulture)) : 0;
+        return (tot, LeggiJson(Path.Combine(cartella, "sessions.json")) switch { object[] e => e.Length, Dictionary<string, object?> => 1, _ => 0 });
     }
 
     // Ore, ultima partita, sessioni e preferiti salvati da Stellar
@@ -130,6 +140,7 @@ public static class Copertine
             string? f = Verticali.Select(n => indice.TryGetValue(id + "|" + n, out var p) ? p : null).FirstOrDefault(p => p != null)
                         ?? Esiste(Path.Combine(cartellaImmagini, id + "_portrait.jpg"));
             g.Verticale = f != null;
+            g.Sfondo = (indice.TryGetValue(id + "|library_hero.jpg", out var s) ? s : null) ?? Esiste(Path.Combine(cartellaImmagini, id + "_bg.jpg"));
             g.Copertina = f ?? Esiste(Path.Combine(cartellaImmagini, id + "_header.jpg"))
                             ?? (indice.TryGetValue(id + "|header.jpg", out var h) ? h : null);
         }
