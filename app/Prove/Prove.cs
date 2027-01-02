@@ -5,7 +5,7 @@ using System.Linq;
 using Stellar;
 
 // Prove del motore in C#. Uso: dotnet run --project app/Prove
-static class Prove
+static partial class Prove
 {
     static int errori;
     static void Prova(string nome, bool ok)
@@ -46,6 +46,7 @@ static class Prove
             Prova("Steam assente", Copertine.IndiceSteam(null).Count == 0 && Copertine.IndiceSteam(Path.Combine(d, "no")).Count == 0);
         }
         finally { Directory.Delete(d, true); }
+        ProveDati();
         Console.WriteLine(errori == 0 ? "Tutte le prove superate" : errori + " prove non superate");
         return errori == 0 ? 0 : 1;
     }
