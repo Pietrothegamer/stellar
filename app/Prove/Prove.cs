@@ -14,8 +14,10 @@ static partial class Prove
         if (!ok) { errori++; Console.WriteLine("::error::C#: " + nome); }
     }
 
-    static int Main()
+    static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--finto-gioco") { FintoGioco(); return 0; }
+        if (args.Length == 2 && args[0] == "--contatore") { ProvaContatore(args[1]); return errori == 0 ? 0 : 1; }
         string d = Path.Combine(Path.GetTempPath(), "stellar prove " + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(d);
         try

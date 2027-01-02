@@ -1,8 +1,10 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
+using System.Windows.Automation;
 using Stellar;
 
 static partial class Prove
@@ -28,7 +30,7 @@ static partial class Prove
 
         if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) { Console.WriteLine("  --   misura vera: saltata, servono i diritti di amministratore (si fa su GitHub)"); return; }
         var vera = MisuraVera(40);
-        Console.WriteLine($"       disegnate {vera.Vere:N1} al secondo, contate {vera.Contate:N1}");
+        Console.WriteLine($"::notice::FPS: disegnate {vera.Vere:N1} al secondo, contate {vera.Contate:N1}");
         Prova("misura vera: conta le immagini di un programma Direct3D", vera.Contate is { } n && Math.Abs(n - vera.Vere) < vera.Vere * 0.1);
     }
 
@@ -37,23 +39,61 @@ static partial class Prove
     {
         var conta = new ContaFotogrammi();
         using var traccia = new TracciaFps(conta) { Processo = Process.GetCurrentProcess().Id };
+        double vere = Disegna(ritmo, 5);
+        Thread.Sleep(1300);   // i segnali arrivano con al massimo un secondo di ritardo
+        return (vere, conta.Leggi(DateTime.UtcNow.ToFileTimeUtc()));
+    }
+
+    static double Disegna(int ritmo, int secondi)
+    {
         IntPtr finestra = CreateWindowEx(0, "STATIC", "prova", 0x10CF0000, 50, 50, 320, 200, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         var d = new Catena { L = 320, A = 200, Num = 60, Den = 1, Formato = 28, Campioni = 1, Uso = 0x20, Quante = 2, Finestra = finestra, InFinestra = 1 };
         Marshal.ThrowExceptionForHR(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 5, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, ref d, out var catena, out _, out _, out _));
         var mostra = (Mostra)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(catena), 8 * IntPtr.Size), typeof(Mostra));
         var t = Stopwatch.StartNew();
         int n = 0;
-        while (t.Elapsed.TotalSeconds < 5)
+        while (t.Elapsed.TotalSeconds < secondi)
         {
             mostra(catena, 0, 1);   // solo un controllo: non va contato
             Marshal.ThrowExceptionForHR(mostra(catena, 0, 0)); n++;
             while (t.Elapsed.TotalSeconds < (double)n / ritmo) Thread.Sleep(1);
         }
         double vere = n / t.Elapsed.TotalSeconds;
-        Thread.Sleep(1300);   // i segnali arrivano con al massimo un secondo di ritardo
-        var contate = conta.Leggi(DateTime.UtcNow.ToFileTimeUtc());
         DestroyWindow(finestra);
-        return (vere, contate);
+        return vere;
+    }
+
+    static void FintoGioco() => Disegna(40, 14);
+
+    // tutto insieme: un finto gioco in primo piano, Stellar.exe --fps, e si legge il numero sull'etichetta. Serve l'amministratore.
+    static void ProvaContatore(string stellar)
+    {
+        string radice = Path.Combine(Path.GetTempPath(), "stellar " + Guid.NewGuid().ToString("N")), cartella = Path.Combine(radice, "steamapps", "common", "Prova");
+        Directory.CreateDirectory(cartella);
+        string gioco = Path.Combine(cartella, "gioco.exe");
+        File.Copy(typeof(Prove).Assembly.Location, gioco);
+        using var ferma = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\StellarFpsFerma");
+        using var contatore = Process.Start(new ProcessStartInfo(stellar, "--fps " + Process.GetCurrentProcess().Id) { UseShellExecute = false })!;
+        Thread.Sleep(3000);
+        Prova("senza gioco l'etichetta non si vede", !contatore.HasExited && Etichetta(contatore.Id) == null);
+        using var finto = Process.Start(new ProcessStartInfo(gioco, "--finto-gioco") { UseShellExecute = false })!;
+        string? letto = null;
+        for (int i = 0; i < 20 && !(int.TryParse(letto, out int n) && n is >= 34 and <= 44); i++) { Thread.Sleep(500); letto = Etichetta(contatore.Id); }
+        Console.WriteLine($"::notice::Etichetta: {letto ?? "non visibile"}, primo piano: {Primo.Programma(Primo.Adesso().Processo)}");
+        Prova("sopra il gioco si legge il numero giusto", int.TryParse(letto, out int fps) && fps is >= 34 and <= 44);
+        finto.WaitForExit();
+        Thread.Sleep(3500);
+        Prova("chiuso il gioco l'etichetta sparisce", Etichetta(contatore.Id) == null);
+        ferma.Set();
+        Prova("si spegne quando Stellar lo chiede", contatore.WaitForExit(6000) && contatore.ExitCode == 0);
+        if (!contatore.HasExited) contatore.Kill();
+        Directory.Delete(radice, true);
+    }
+
+    static string? Etichetta(int processo)
+    {
+        var w = AutomationElement.RootElement.FindFirst(TreeScope.Children, new AndCondition(new PropertyCondition(AutomationElement.ProcessIdProperty, processo), new PropertyCondition(AutomationElement.NameProperty, "Contatore FPS di Stellar")));
+        return w?.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "Numero"))?.Current.Name;
     }
 
     delegate int Mostra(IntPtr catena, uint sincronia, uint opzioni);
