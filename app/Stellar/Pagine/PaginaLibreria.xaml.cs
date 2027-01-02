@@ -117,9 +117,9 @@ public partial class PaginaLibreria : UserControl
 
     void Scegli(Button b, bool si)
     {
-        b.Background = si ? (Brush)FindResource("Acc") : (Brush)new BrushConverter().ConvertFromString("#0C0A14")!;
-        b.BorderBrush = (Brush)new BrushConverter().ConvertFromString(si ? "#FF8AC8" : "#807A00FF")!;
-        b.Foreground = si ? Brushes.White : (Brush)new BrushConverter().ConvertFromString("#E9DDFF")!;
+        b.Background = (Brush)FindResource(si ? "Acc" : "Campo");
+        b.BorderBrush = (Brush)FindResource(si ? "Acl" : "Acc80");
+        b.Foreground = (Brush)FindResource(si ? "On" : "Chiaro");
     }
 
     // almeno la larghezza scelta con il cursore, poi quanto basta per riempire la riga (18 = distanza tra le schede)

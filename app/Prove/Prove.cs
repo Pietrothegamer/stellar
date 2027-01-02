@@ -20,6 +20,10 @@ static partial class Prove
         Directory.CreateDirectory(d);
         try
         {
+            const string stile = "x:Key=\"On\" Color=\"#FFFFFF\" a #557A00FF b #B66AFF c #080611 d #00D26A";
+            Prova("tema viola: lo stile resta uguale", Tema.Converti(stile, "viola") == stile && Tema.Converti(stile, "inventato") == stile);
+            Prova("tema verde: colori e trasparenza", Tema.Converti(stile, "Verde") == "x:Key=\"On\" Color=\"#04190E\" a #5500B85C b #5CF0A0 c #080611 d #00D26A");
+            Prova("tema ciano: cambiano anche i fondi", Tema.Converti(stile, "ciano").Contains("c #05090C"));
             string f = Path.Combine(d, "library.json");
             Prova("senza file: libreria vuota", Libreria.Leggi(f).Count == 0);
             File.WriteAllText(f, "[]");

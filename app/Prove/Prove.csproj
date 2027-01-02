@@ -11,6 +11,7 @@
     <Reference Include="System.Web.Extensions" />
     <Compile Include="..\Stellar\Libreria.cs" />
     <Compile Include="..\Stellar\Testi.cs" />
+    <Compile Include="..\Stellar\Tema.cs" />
     <Compile Include="..\Stellar\Collegamenti.cs" />
     <Compile Include="..\Stellar\Motore\**\*.cs" />
   </ItemGroup>

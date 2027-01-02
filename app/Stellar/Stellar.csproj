@@ -13,7 +13,7 @@
     <AssemblyTitle>Stellar Launcher</AssemblyTitle>
     <Company>Stellar</Company>
     <Copyright>Licenza GPL-3.0</Copyright>
-    <Version>3.7.0-prova2</Version>
+    <Version>3.7.0-prova3</Version>
     <ApplicationIcon>..\..\Stellar.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <DebugType>none</DebugType>
@@ -23,6 +23,9 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="System.Web" />
     <Reference Include="System.Web.Extensions" />
+    <!-- lo stile si legge come testo: i colori cambiano con il tema -->
+    <Page Remove="Stile.xaml" />
+    <EmbeddedResource Include="Stile.xaml" LogicalName="Stellar.Stile.xaml" />
     <Resource Include="..\..\Stellar_Logo.png" Link="Stellar_Logo.png" />
     <Resource Include="..\..\Stellar.ico" Link="Stellar.ico" />
   </ItemGroup>

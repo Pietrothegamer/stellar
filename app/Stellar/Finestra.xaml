@@ -11,14 +11,14 @@
   <Grid x:Name="Tutto">
     <Grid.Background>
       <RadialGradientBrush Center="0.86,0.62" GradientOrigin="0.86,0.62" RadiusX="0.55" RadiusY="0.6">
-        <GradientStop Color="#3D7A00FF" Offset="0"/><GradientStop Color="#1A7A00FF" Offset="0.45"/><GradientStop Color="#007A00FF" Offset="1"/>
+        <GradientStop Color="{StaticResource ColAcc3D}" Offset="0"/><GradientStop Color="{StaticResource ColAcc1A}" Offset="0.45"/><GradientStop Color="{StaticResource ColAcc00}" Offset="1"/>
       </RadialGradientBrush>
     </Grid.Background>
     <Grid.ColumnDefinitions><ColumnDefinition Width="232"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="72"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 
-    <Border Grid.RowSpan="2" BorderBrush="#15111F" BorderThickness="0,0,1,0">
-      <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#0B0716" Offset="0"/><GradientStop Color="#05030A" Offset="1"/></LinearGradientBrush></Border.Background>
+    <Border Grid.RowSpan="2" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="{StaticResource ColBarra1}" Offset="0"/><GradientStop Color="{StaticResource ColBarra2}" Offset="1"/></LinearGradientBrush></Border.Background>
     </Border>
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,10,0">
       <Image Source="Stellar_Logo.png" Width="38" Height="38" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -29,10 +29,11 @@
     </StackPanel>
 
     <Grid Grid.Row="1" Margin="14,10,14,16" VerticalAlignment="Top">
-      <Border Height="44" VerticalAlignment="Top" CornerRadius="12" BorderBrush="#447A00FF" BorderThickness="1" IsHitTestVisible="False">
+      <Border Height="44" VerticalAlignment="Top" CornerRadius="12" BorderThickness="1" IsHitTestVisible="False">
+        <Border.BorderBrush><SolidColorBrush Color="{StaticResource ColAcc44}"/></Border.BorderBrush>
         <Border.RenderTransform><TranslateTransform x:Name="Indicatore"/></Border.RenderTransform>
         <Border.Background>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#557A00FF" Offset="0"/><GradientStop Color="#1A7A00FF" Offset="0.7"/><GradientStop Color="#0A7A00FF" Offset="1"/></LinearGradientBrush>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="{StaticResource ColAcc55}" Offset="0"/><GradientStop Color="{StaticResource ColAcc1A}" Offset="0.7"/><GradientStop Color="{StaticResource ColAcc0A}" Offset="1"/></LinearGradientBrush>
         </Border.Background>
         <Border Width="3" Height="24" CornerRadius="2" Background="{StaticResource Acl}" HorizontalAlignment="Left" Margin="-1,0,0,0"/>
       </Border>
@@ -52,7 +53,7 @@
 
     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="24,0,0,0">
       <TextBlock x:Name="Titolo" Style="{StaticResource H1}" FontSize="22" VerticalAlignment="Center"/>
-      <Border Background="{StaticResource Acd}" CornerRadius="6" Padding="8,3" Margin="14,2,0,0" VerticalAlignment="Center"><TextBlock Text="3.7 in prova" FontSize="11.5" Foreground="#E9DDFF"/></Border>
+      <Border Background="{StaticResource Acd}" CornerRadius="6" Padding="8,3" Margin="14,2,0,0" VerticalAlignment="Center"><TextBlock Text="3.7 in prova" FontSize="11.5" Foreground="{StaticResource Chiaro}"/></Border>
     </StackPanel>
     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0">
       <Button x:Name="Riduci" Style="{StaticResource BtnIcon}" FontSize="10" Content="&#xE921;" ToolTip="Riduci a icona" WindowChrome.IsHitTestVisibleInChrome="True" Click="Riduci_Click"/>
