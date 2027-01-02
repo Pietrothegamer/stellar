@@ -17,6 +17,9 @@ static partial class Prove
     static int Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "--finto-gioco") { FintoGioco(); return 0; }
+        if (args.Length == 1 && args[0] == "--dorme") { System.Threading.Thread.Sleep(120000); return 0; }
+        if (args.Length == 3 && args[0] == "--ottimizza-e-resta") { OttimizzaEResta(args[1], args[2]); return 0; }
+        if (args.Length == 1 && args[0] == "--ottimizzazione-vera") { ProvaOttimizzazioneVera(); return errori == 0 ? 0 : 1; }
         if (args.Length == 2 && args[0] == "--contatore") { ProvaContatore(args[1]); return errori == 0 ? 0 : 1; }
         string d = Path.Combine(Path.GetTempPath(), "stellar prove " + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(d);
@@ -78,6 +81,8 @@ static partial class Prove
         ProveDati();
         ProveLibreria();
         ProveSteam();
+        ProveOttimizzazione();
+        ProvePcVero();
         Console.WriteLine(errori == 0 ? "Tutte le prove superate" : errori + " prove non superate");
         return errori == 0 ? 0 : 1;
     }

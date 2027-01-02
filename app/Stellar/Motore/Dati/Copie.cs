@@ -101,10 +101,11 @@ public sealed class Copie
         }
     }
 
-    // i file dei dati: state.json no, descrive solo questo PC in questo momento
+    // i file dei dati: state.json e regolazioni.json no, descrivono solo questo PC
     string[] FileDati() => Directory.Exists(percorsi.Dati)
         ? Directory.GetFiles(percorsi.Dati, "*.json").Where(f => Path.GetExtension(f).Equals(".json", StringComparison.OrdinalIgnoreCase)
-            && !Path.GetFileName(f).Equals("state.json", StringComparison.OrdinalIgnoreCase)).ToArray()
+            && !Path.GetFileName(f).Equals("state.json", StringComparison.OrdinalIgnoreCase)
+            && !Path.GetFileName(f).Equals("regolazioni.json", StringComparison.OrdinalIgnoreCase)).ToArray()
         : new string[0];
 
     static void Sfoltisci(string radice, string modello, int tieni)

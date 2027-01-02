@@ -18,6 +18,7 @@ public sealed class Percorsi
     public string Sessioni => Path.Combine(Dati, "sessions.json");
     public string NomiSteam => Path.Combine(Dati, "steam_names.json");
     public string Stato => Path.Combine(Dati, "state.json");
+    public string Regolazioni => Path.Combine(Dati, "regolazioni.json");
     public string Hardware => Path.Combine(Cache, "hwinfo.json");
     public string Online => Path.Combine(Cache, "online.json");
     public string Registro => Path.Combine(Dati, "stellar.log");

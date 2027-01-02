@@ -42,7 +42,13 @@ public sealed class FileJson
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             string provvisorio = file + ".tmp";
-            File.WriteAllText(provvisorio, Json.Scrivi(valore), new UTF8Encoding(false));
+            // fino sul disco, non solo nella memoria di Windows: serve se il PC si spegne di colpo
+            var byteDaScrivere = new UTF8Encoding(false).GetBytes(Json.Scrivi(valore));
+            using (var f = new FileStream(provvisorio, FileMode.Create, FileAccess.Write))
+            {
+                f.Write(byteDaScrivere, 0, byteDaScrivere.Length);
+                f.Flush(true);
+            }
             Json.Leggi(File.ReadAllText(provvisorio, Encoding.UTF8));   // controllo che si rilegga
             if (File.Exists(file))
             {

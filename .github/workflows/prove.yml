@@ -108,6 +108,8 @@ jobs:
           dotnet-version: 10.0.x
       - name: Prove del motore
         run: dotnet run --project app/Prove
+      - name: Ottimizzazione vera, chiusura improvvisa e ripristino
+        run: dotnet run --project app/Prove -- --ottimizzazione-vera
       - name: Crea Stellar.exe
         run: dotnet build app/Stellar -c Release
       - name: Contatore FPS sopra un finto gioco

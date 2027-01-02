@@ -1,6 +1,6 @@
 # Motore di Stellar in C#: piano
 
-Data: 2 gennaio 2027. Stato: approvato dal proprietario. Fatto il pezzo 1 (Dati).
+Data: 2 gennaio 2027. Stato: approvato dal proprietario. Fatti i pezzi 1-4.
 Partenza: `main` `559beaa` (Stellar 3.6.1). Esempio di stile: `claude/stellar-csharp` `88322c9`.
 "Riga N" senza altro indica `Stellar_Core.ps1`.
 
