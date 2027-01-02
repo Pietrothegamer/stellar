@@ -44,9 +44,11 @@ static partial class Prove
         return (vere, conta.Leggi(DateTime.UtcNow.ToFileTimeUtc()));
     }
 
-    static double Disegna(int ritmo, int secondi)
+    static double Disegna(int ritmo, int secondi, bool davanti = false)
     {
         IntPtr finestra = CreateWindowEx(0, "STATIC", "prova", 0x10CF0000, 50, 50, 320, 200, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        // Windows lascia venire davanti solo chi ha appena ricevuto un tasto: si simula Alt
+        if (davanti) { keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero); SetForegroundWindow(finestra); }
         var d = new Catena { L = 320, A = 200, Num = 60, Den = 1, Formato = 28, Campioni = 1, Uso = 0x20, Quante = 2, Finestra = finestra, InFinestra = 1 };
         Marshal.ThrowExceptionForHR(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 5, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, ref d, out var catena, out _, out _, out _));
         var mostra = (Mostra)Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(catena), 8 * IntPtr.Size), typeof(Mostra));
@@ -63,7 +65,7 @@ static partial class Prove
         return vere;
     }
 
-    static void FintoGioco() => Disegna(40, 14);
+    static void FintoGioco() => Disegna(40, 14, true);
 
     // tutto insieme: un finto gioco in primo piano, Stellar.exe --fps, e si legge il numero sull'etichetta. Serve l'amministratore.
     static void ProvaContatore(string stellar)
@@ -101,5 +103,7 @@ static partial class Prove
     struct Catena { public uint L, A, Num, Den, Formato, Righe, Scala, Campioni, Qualita, Uso, Quante; public IntPtr Finestra; public int InFinestra; public uint Effetto, Opzioni; }
     [DllImport("d3d11.dll")] static extern int D3D11CreateDeviceAndSwapChain(IntPtr scheda, int tipo, IntPtr modulo, uint opzioni, IntPtr livelli, uint quanti, uint versione, ref Catena d, out IntPtr catena, out IntPtr dispositivo, out int livello, out IntPtr contesto);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateWindowExW")] static extern IntPtr CreateWindowEx(int ex, string classe, string titolo, int stile, int x, int y, int l, int a, IntPtr padre, IntPtr menu, IntPtr modulo, IntPtr dato);
+    [DllImport("user32.dll")] static extern void keybd_event(byte tasto, byte codice, uint opzioni, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
 }
